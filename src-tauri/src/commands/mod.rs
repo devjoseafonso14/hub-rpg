@@ -1,0 +1,17 @@
+//! Comandos que o front chama com `invoke()`. Cada um é uma casca fina:
+//! pega a pasta raiz e chama a função testável do mesmo arquivo.
+
+pub mod criar;
+pub mod file;
+pub mod layouts;
+pub mod root;
+pub mod rpgs;
+pub mod tree;
+
+use crate::config;
+use crate::error::{HubError, HubResult};
+use std::path::PathBuf;
+
+fn raiz(app: &tauri::AppHandle) -> HubResult<PathBuf> {
+    config::root(app).ok_or(HubError::SemPasta)
+}

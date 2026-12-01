@@ -1,0 +1,14 @@
+# Arquivos binários: o Git nunca mexe nas quebras de linha deles
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.docx binary
+*.db binary
+
+# Script do Windows precisa de CRLF
+*.bat text eol=crlf

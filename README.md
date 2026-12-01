@@ -1,0 +1,73 @@
+# HUB de RPG
+
+Escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o conteúdo em painéis que você monta, redimensiona e salva. App de desktop feito com Tauri (Rust + React). Não tem servidor nem internet: tudo fica nas suas pastas.
+
+O plano completo está no [BRIEFING.md](BRIEFING.md).
+
+## Usar (app instalado)
+
+1. Rode o instalador `HUB de RPG_<versão>_x64-setup.exe` (ver "Gerar o instalador"). Não pede administrador: instala só pro seu usuário e cria atalho no menu Iniciar.
+2. Na tela inicial, escolha a pasta onde ficam seus RPGs. Cada subpasta dela é um RPG.
+
+A pasta escolhida fica salva em `%APPDATA%\app.hubrpg\config.json`. Pra desinstalar: Configurações do Windows › Aplicativos.
+
+### Organizar um RPG
+
+- **Sidebar = pastas.** Cada pasta vira um grupo, cada arquivo um item. Regras completas (ordem, prefixo `01-`, cabeçalho `titulo`/`ordem`/`oculto`, página da pasta) no [BRIEFING.md](BRIEFING.md), em "Como o HUB lê uma pasta".
+- **Formatos que abrem:** markdown (`.md`), PDF e imagens (`png`, `jpg`, `gif`, `webp`, `avif`, `bmp`, `svg`). Os outros aparecem apagados.
+- **`.hub/`** dentro do RPG é do HUB: `rpg.json` (nome, descrição, capa), `layouts/` (layouts salvos) e `modelos/`.
+- **Modelos:** todo `.md` em `<RPG>/.hub/modelos/` aparece como modelo no "+ Novo arquivo". No texto, `{{nome}}` vira o nome digitado. Veja `exemplo/RPG Teste/.hub/modelos/Encontro.md`.
+- O HUB **nunca altera** os arquivos do RPG: só cria arquivos novos (e recusa se o nome já existir). Pra editar, use seu editor; o painel atualiza sozinho ao salvar.
+
+## Desenvolver
+
+### Requisitos (Windows)
+
+- [Node.js](https://nodejs.org/) LTS (testado com a 24)
+- [Rust](https://rustup.rs/) (`rustup`, toolchain `stable-x86_64-pc-windows-msvc`)
+- Visual Studio Build Tools com "Desenvolvimento para desktop com C++"
+- WebView2 (já vem no Windows 10/11 atualizado)
+
+Instalação rápida pelo terminal:
+
+```powershell
+winget install --id Rustlang.Rustup -e
+winget install --id Microsoft.VisualStudio.BuildTools -e --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+### Comandos
+
+Atalho: dê dois cliques em **`Abrir HUB.bat`**, na raiz do repo. Ele confere as dependências e roda `npm run tauri dev`. A janela preta fecha junto com o app.
+
+```powershell
+npm install          # uma vez, e sempre que o package.json mudar
+npm run tauri dev    # abre o app em modo dev, recarregando ao salvar
+npm test             # testes do Rust (cargo test)
+npm run tauri build  # gera o instalador
+```
+
+Em modo dev, sem pasta escolhida, o app usa `exemplo/`, que tem o RPG de teste.
+
+Com o modo dev rodando, dá pra abrir as telas também num navegador comum em <http://127.0.0.1:1420>. Fora do Tauri o front usa dados falsos (`src/dev/mock.js`), o que ajuda a mexer no visual. Cenários: `?cenario=sem-pasta`, `?cenario=vazio`, `?cenario=sem-layouts`, `?cenario=erro`. Isso nunca entra no app instalado.
+
+### Gerar o instalador
+
+```powershell
+npm run tauri build
+```
+
+Sai em `src-tauri/target/release/bundle/nsis/HUB de RPG_<versão>_x64-setup.exe`. É esse arquivo que vai pros colegas. A versão fica em `src-tauri/tauri.conf.json` (`version`); suba ela a cada instalador novo pra o Windows tratar como atualização.
+
+A primeira vez demora alguns minutos e baixa as ferramentas do NSIS (só uma vez). Quem instala não precisa de Node nem Rust; só do WebView2, que já vem no Windows 10/11 (se faltar, o instalador baixa).
+
+O ícone sai de `src-tauri/app-icon.svg`: depois de mudar, rode `npx tauri icon src-tauri/app-icon.svg` (e apague as pastas `android/` e `ios/` que ele cria em `src-tauri/icons/`).
+
+### Atualizar
+
+Puxe as mudanças (`git pull`), rode `npm install`, suba a versão e gere o instalador de novo. Instalar por cima mantém a pasta escolhida e os layouts (que ficam nas pastas dos RPGs).
+
+## Estrutura
+
+- `src/`: front (React). `src/api.js` é o único arquivo que fala com o Rust.
+- `src-tauri/`: backend (Rust). Lê as pastas e grava só dentro de `.hub/`.
+- `exemplo/RPG Teste/`: RPG de exemplo, com um caso de cada regra de leitura da pasta. É a base dos testes.

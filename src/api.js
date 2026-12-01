@@ -1,0 +1,73 @@
+// Único lugar do front que chama o Rust. Toda leitura/escrita de disco passa por aqui.
+// Erros chegam como texto em português (ex.: "caminho inválido: ../x").
+import { invoke } from "@tauri-apps/api/core";
+
+/** Pasta raiz em uso, ou null se nenhuma foi escolhida. */
+export function getRoot() {
+  return invoke("get_root");
+}
+
+/** Abre o seletor de pasta do sistema. Devolve a pasta nova, ou null se cancelou. */
+export function pickRoot() {
+  return invoke("pick_root");
+}
+
+/** RPGs da pasta raiz: [{ pasta, nome, descricao?, capa? }]. `pasta` identifica o RPG. */
+export function listRpgs() {
+  return invoke("list_rpgs");
+}
+
+/**
+ * Árvore da sidebar de um RPG. Cada nó é
+ * { tipo: "pasta", nome, caminho, pagina?, icone?, filhos } ou
+ * { tipo: "arquivo", nome, caminho, extensao, icone? }.
+ */
+export function getTree(rpg) {
+  return invoke("get_tree", { rpg });
+}
+
+/** Texto de um arquivo: { caminho, cabecalho, conteudo } (conteúdo sem o cabeçalho). */
+export function readFile(rpg, path) {
+  return invoke("read_file", { rpg, path });
+}
+
+/** Bytes crus de um arquivo (PDF, imagem): ArrayBuffer. */
+export function readFileBytes(rpg, path) {
+  return invoke("read_file_bytes", { rpg, path });
+}
+
+/** Modelos do RPG (.hub/modelos/*.md): [{ arquivo, nome }]. */
+export function listTemplates(rpg) {
+  return invoke("list_templates", { rpg });
+}
+
+/**
+ * Cria um .md novo na pasta (relativa ao RPG; "" = a pasta do RPG). Nunca sobrescreve:
+ * se já existir, dá erro "já existe: ...". Devolve o caminho do arquivo criado.
+ */
+export function createFile(rpg, pasta, nome, modelo = null) {
+  return invoke("create_file", { rpg, pasta, nome, modelo });
+}
+
+/** Layouts salvos do RPG: [{ arquivo, nome, modificado? }] (modificado em ms). */
+export function listLayouts(rpg) {
+  return invoke("list_layouts", { rpg });
+}
+
+/** Conteúdo de um layout: { versao, nome, dockview }. */
+export function loadLayout(rpg, arquivo) {
+  return invoke("load_layout", { rpg, arquivo });
+}
+
+/**
+ * Salva um layout. Com `arquivo`, sobrescreve esse arquivo; sem, cria um novo
+ * (nome repetido ganha " (1)"). Devolve { arquivo, nome, modificado }.
+ */
+export function saveLayout(rpg, nome, dockview, arquivo = null) {
+  return invoke("save_layout", { rpg, nome, dockview, arquivo });
+}
+
+/** Apaga um layout (só o arquivo em .hub/layouts). */
+export function deleteLayout(rpg, arquivo) {
+  return invoke("delete_layout", { rpg, arquivo });
+}

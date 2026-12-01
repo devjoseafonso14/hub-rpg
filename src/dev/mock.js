@@ -1,0 +1,227 @@
+// Só em desenvolvimento, fora do Tauri (abrindo http://127.0.0.1:1420 num navegador comum):
+// responde aos comandos com dados falsos pra dar pra ver e testar as telas.
+// Nunca entra no app de verdade: main.jsx só carrega isto com import.meta.env.DEV e sem Tauri.
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
+
+const params = new URLSearchParams(location.search);
+// ?cenario=sem-pasta | vazio | sem-layouts | erro
+const cenario = params.get("cenario");
+
+let raiz = cenario === "sem-pasta" ? null : "C:\\Usuários\\Mestre\\Documentos\\RPG";
+
+const RPGS = [
+  {
+    pasta: "Campanha Sombria",
+    nome: "Campanha Sombria",
+    descricao: "Campanha de fantasia sombria (dados de teste).",
+  },
+  { pasta: "Heróis", nome: "Heróis" },
+  {
+    pasta: "RPG Teste",
+    nome: "RPG Teste",
+    descricao:
+      "RPG de exemplo do HUB, com um caso de cada regra de leitura da pasta. Descrição longa pra testar o corte em duas linhas do cartão.",
+    capa: "midia/mapa.png",
+  },
+];
+
+// Mesma árvore que o Rust devolve pro exemplo/RPG Teste.
+const md = (caminho, nome) => ({ tipo: "arquivo", nome, caminho, extensao: "md" });
+const ARVORE = [
+  { tipo: "pasta", nome: "bestiario", caminho: "bestiario", filhos: [md("bestiario/lobo-sombrio.md", "lobo-sombrio")] },
+  { tipo: "pasta", nome: "encontros", caminho: "encontros", filhos: [md("encontros/emboscada.md", "emboscada")] },
+  {
+    tipo: "pasta", nome: "midia", caminho: "midia",
+    filhos: [
+      { tipo: "arquivo", nome: "manual", caminho: "midia/manual.pdf", extensao: "pdf" },
+      { tipo: "arquivo", nome: "mapa", caminho: "midia/mapa.png", extensao: "png" },
+    ],
+  },
+  {
+    tipo: "pasta", nome: "personagens", caminho: "personagens",
+    filhos: [
+      { tipo: "pasta", nome: "jogadores", caminho: "personagens/jogadores", filhos: [md("personagens/jogadores/heroi-teste.md", "heroi-teste")] },
+      { tipo: "pasta", nome: "npcs", caminho: "personagens/npcs", filhos: [md("personagens/npcs/taverneiro.md", "taverneiro")] },
+    ],
+  },
+  {
+    tipo: "pasta", nome: "reinos", caminho: "reinos",
+    filhos: [
+      md("reinos/ilha-sul/ilha-sul.md", "ilha-sul"),
+      {
+        tipo: "pasta", nome: "reino-norte", caminho: "reinos/reino-norte", pagina: "reinos/reino-norte/reino-norte.md",
+        filhos: [
+          {
+            tipo: "pasta", nome: "cidades", caminho: "reinos/reino-norte/cidades",
+            filhos: [
+              md("reinos/reino-norte/cidades/01-vila-alta.md", "vila-alta"),
+              md("reinos/reino-norte/cidades/02-porto-cinza.md", "porto-cinza"),
+              md("reinos/reino-norte/cidades/forte-sul.md", "forte-sul"),
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tipo: "pasta", nome: "sistemas", caminho: "sistemas",
+    filhos: [
+      md("sistemas/combate.md", "combate"),
+      {
+        tipo: "pasta", nome: "alquimia", caminho: "sistemas/alquimia",
+        filhos: [
+          md("sistemas/alquimia/alquimia-geral.md", "Alquimia (Mestre)"),
+          { tipo: "arquivo", nome: "alquimia-rustica", caminho: "sistemas/alquimia/alquimia-rustica.pdf", extensao: "pdf" },
+        ],
+      },
+      md("sistemas/magia.md", "magia"),
+    ],
+  },
+  { tipo: "arquivo", nome: "notas", caminho: "notas.docx", extensao: "docx" },
+];
+
+// Textos trocados pelo console (pra testar o "arquivo mudou"): __textosMock["sistemas/magia.md"] = "# Novo"
+const TEXTOS = {};
+window.__textosMock = TEXTOS;
+
+function textoDe(caminho) {
+  if (TEXTOS[caminho]) return TEXTOS[caminho];
+  const nome = caminho.split("/").pop().replace(/\.md$/, "");
+  if (caminho === "sistemas/combate.md") {
+    return `# Combate
+
+1. Todos rolam **iniciativa** (1d20 + Agilidade).
+2. Na sua vez: um movimento e uma ação.
+
+| Ação | Custo |
+|---|---|
+| Atacar | ação |
+| Beber poção | movimento |
+
+Veja também [Magia](magia.md) e o [Lobo Sombrio](../bestiario/lobo-sombrio.md).
+Link externo (não navega): [site](https://exemplo.com).
+
+![mapa](../midia/mapa.png)
+`;
+  }
+  return `# ${nome}\n\n> Texto de exemplo do mock (\`${caminho}\`).\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\n`;
+}
+
+function todosCaminhos(nos, out = new Set()) {
+  for (const no of nos) {
+    out.add(no.pagina ?? no.caminho);
+    if (no.filhos) todosCaminhos(no.filhos, out);
+  }
+  return out;
+}
+const EXISTEM = todosCaminhos(ARVORE);
+
+// Layouts em memória (somem ao recarregar a página).
+const layouts = new Map([
+  ["Combate.json", { versao: 1, nome: "Combate", dockview: null, modificado: Date.now() - 3600e3 }],
+  ["Sessão 2.json", { versao: 1, nome: "Sessão 2", dockview: null, modificado: Date.now() - 86400e3 * 3 }],
+  ["Sessão em Pedravale.json", { versao: 1, nome: "Sessão em Pedravale", dockview: null, modificado: Date.now() - 86400e3 * 9 }],
+]);
+
+function nomeLivre(nome) {
+  const base = nome.replace(/[\\/:*?"<>|]/g, "").trim() || "Layout";
+  for (let n = 0; ; n++) {
+    const sufixo = n ? ` (${n})` : "";
+    const arquivo = `${base}${sufixo}.json`;
+    if (![...layouts.keys()].some((k) => k.toLowerCase() === arquivo.toLowerCase())) {
+      return { arquivo, nome: `${nome}${sufixo}` };
+    }
+  }
+}
+
+mockIPC((cmd, args) => {
+  if (cenario === "erro" && cmd !== "get_root") {
+    throw "não foi possível ler: C:\\Usuários\\Mestre\\Documentos\\RPG";
+  }
+  switch (cmd) {
+    case "get_root":
+      return raiz;
+    case "pick_root":
+      raiz = "C:\\Usuários\\Mestre\\Documentos\\RPG";
+      return raiz;
+    case "list_rpgs":
+      return cenario === "vazio" ? [] : RPGS;
+    case "get_tree":
+      return ARVORE;
+    case "read_file":
+      if (!EXISTEM.has(args.path)) throw `não encontrado: ${args.path}`;
+      return { caminho: args.path, cabecalho: {}, conteudo: textoDe(args.path) };
+    case "read_file_bytes":
+      // bytes de verdade: o Vite serve os arquivos do exemplo/ do repo
+      if (!EXISTEM.has(args.path)) throw `não encontrado: ${args.path}`;
+      return fetch(`/exemplo/RPG Teste/${args.path}`).then((r) => {
+        if (!r.ok) throw `não encontrado: ${args.path}`;
+        return r.arrayBuffer();
+      });
+    case "list_templates":
+      return [{ arquivo: "Encontro.md", nome: "Encontro" }];
+    case "create_file": {
+      const base = args.nome.replace(/\.md$/i, "").replace(/[\/:*?"<>|]/g, "").trim();
+      if (!base) throw `caminho inválido: ${args.nome}`;
+      const caminho = (args.pasta ? `${args.pasta}/` : "") + `${base}.md`;
+      if ([...EXISTEM].some((c) => c.toLowerCase() === caminho.toLowerCase())) throw `já existe: ${caminho}`;
+      EXISTEM.add(caminho);
+      TEXTOS[caminho] = args.modelo
+        ? `# ${base}
+
+- **Onde:**
+- **Inimigos:**
+- **Recompensa:**
+`
+        : `# ${base}
+`;
+      // põe na árvore (na pasta certa) e avisa como o vigia de verdade faria
+      const no = { tipo: "arquivo", nome: base, caminho, extensao: "md" };
+      const acharPasta = (nos) => {
+        for (const n of nos) {
+          if (n.tipo !== "pasta") continue;
+          if (n.caminho === args.pasta) return n;
+          const f = acharPasta(n.filhos);
+          if (f) return f;
+        }
+        return null;
+      };
+      (args.pasta ? acharPasta(ARVORE)?.filhos : ARVORE)?.push(no);
+      setTimeout(() => window.__simularMudanca(args.rpg, [caminho]), 300);
+      return caminho;
+    }
+    case "list_layouts":
+      if (cenario === "sem-layouts" || args.rpg === "Heróis") return [];
+      return [...layouts]
+        .map(([arquivo, l]) => ({ arquivo, nome: l.nome, modificado: l.modificado }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
+    case "load_layout": {
+      const l = layouts.get(args.arquivo);
+      if (!l) throw `não encontrado: ${args.arquivo}`;
+      return { versao: l.versao, nome: l.nome, dockview: l.dockview };
+    }
+    case "save_layout": {
+      const { arquivo, nome } = args.arquivo
+        ? { arquivo: args.arquivo, nome: args.nome }
+        : nomeLivre(args.nome);
+      const modificado = Date.now();
+      layouts.set(arquivo, { versao: 1, nome, dockview: args.dockview, modificado });
+      window.__ultimoLayoutSalvo = { versao: 1, nome, dockview: args.dockview };
+      return { arquivo, nome, modificado };
+    }
+    case "delete_layout":
+      if (!layouts.delete(args.arquivo)) throw `não encontrado: ${args.arquivo}`;
+      return null;
+    default:
+      throw `comando sem mock: ${cmd}`;
+  }
+}, { shouldMockEvents: true });
+
+// Simular uma mudança no disco pelo console: __simularMudanca("RPG Teste", ["sistemas/magia.md"])
+window.__simularMudanca = (rpg, caminhos) =>
+  emit("hub://mudou", { mudancas: [{ rpg, caminhos }], tudo: false });
+// Arquivos "existentes" no mock (dá pra apagar um pra testar o "não encontrado")
+window.__arquivosMock = EXISTEM;
+
+console.info("[HUB] rodando fora do Tauri: usando dados falsos (src/dev/mock.js)");

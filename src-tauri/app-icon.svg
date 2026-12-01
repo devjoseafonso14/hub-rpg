@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Ícone do HUB de RPG (escudo de mestre). Pode ser trocado na rodada de visual.
+       Gerar os tamanhos: npx tauri icon src-tauri/app-icon.svg -->
+  <rect x="32" y="32" width="960" height="960" rx="200" fill="#15141a"/>
+  <!-- escudo -->
+  <path d="M512 150 L812 250 L812 520 C812 700 680 820 512 890 C344 820 212 700 212 520 L212 250 Z"
+        fill="#d9a75a"/>
+  <path d="M512 215 L752 295 L752 520 C752 665 650 765 512 825 C374 765 272 665 272 520 L272 295 Z"
+        fill="#1e1d25"/>
+  <!-- "H" -->
+  <rect x="402" y="380" width="64" height="300" rx="10" fill="#d9a75a"/>
+  <rect x="558" y="380" width="64" height="300" rx="10" fill="#d9a75a"/>
+  <rect x="402" y="498" width="220" height="62" rx="10" fill="#d9a75a"/>
+</svg>

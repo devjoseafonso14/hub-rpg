@@ -1,0 +1,89 @@
+{
+  "versao": 1,
+  "nome": "Sessão Exemplo",
+  "dockview": {
+    "grid": {
+      "root": {
+        "type": "branch",
+        "data": [
+          {
+            "type": "leaf",
+            "data": {
+              "views": [
+                "sistemas/combate.md#1"
+              ],
+              "activeView": "sistemas/combate.md#1",
+              "id": "1"
+            },
+            "size": 505
+          },
+          {
+            "type": "branch",
+            "data": [
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "sistemas/magia.md#2"
+                  ],
+                  "activeView": "sistemas/magia.md#2",
+                  "id": "2"
+                },
+                "size": 375
+              },
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "bestiario/lobo-sombrio.md#3"
+                  ],
+                  "activeView": "bestiario/lobo-sombrio.md#3",
+                  "id": "3"
+                },
+                "size": 375
+              }
+            ],
+            "size": 505
+          }
+        ],
+        "size": 750
+      },
+      "width": 1010,
+      "height": 750,
+      "orientation": "HORIZONTAL"
+    },
+    "panels": {
+      "sistemas/combate.md#1": {
+        "id": "sistemas/combate.md#1",
+        "contentComponent": "arquivo",
+        "params": {
+          "caminho": "sistemas/combate.md",
+          "extensao": "md",
+          "nome": "combate"
+        },
+        "title": "combate"
+      },
+      "sistemas/magia.md#2": {
+        "id": "sistemas/magia.md#2",
+        "contentComponent": "arquivo",
+        "params": {
+          "caminho": "sistemas/magia.md",
+          "extensao": "md",
+          "nome": "magia"
+        },
+        "title": "magia"
+      },
+      "bestiario/lobo-sombrio.md#3": {
+        "id": "bestiario/lobo-sombrio.md#3",
+        "contentComponent": "arquivo",
+        "params": {
+          "caminho": "bestiario/lobo-sombrio.md",
+          "extensao": "md",
+          "nome": "lobo-sombrio"
+        },
+        "title": "lobo-sombrio"
+      }
+    },
+    "activeGroup": "1"
+  }
+}

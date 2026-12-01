@@ -1,0 +1,23 @@
+# Dependências e build
+node_modules/
+dist/
+dist-ssr/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Segredos e config local
+.env
+*.local
+
+# Pasta de dados do HUB: só a do exemplo vai pro git
+.hub/
+!exemplo/**/.hub/
+
+# Logs
+*.log
+
+# Editor e sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store

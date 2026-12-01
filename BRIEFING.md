@@ -1,0 +1,310 @@
+# Briefing: HUB de RPG (escudo de mestre local)
+
+> Escrito em 01/dez/2026. Copie este arquivo pra raiz do repo `hub-rpg`. Pra usar no Claude Code: "siga o BRIEFING.md, etapa N". Uma etapa por conversa.
+
+## Só local
+
+Este projeto é um app de desktop (Tauri) que roda só na máquina de quem usa. Não gastar tempo com servidor remoto, deploy, domínio, banco de dados, login, Docker ou nuvem. **Não existe servidor HTTP:** o front (React) chama funções em Rust direto pelo `invoke` do Tauri, e o Rust lê as pastas do próprio PC. Persistência = arquivos nas pastas (`.md`, `.json`). Se alguma etapa parecer pedir infraestrutura, a resposta é: não precisa.
+
+## Estrutura de diretórios
+
+### Repo do HUB
+
+```
+hub-rpg/
+├─ BRIEFING.md
+├─ README.md
+├─ package.json                   ← front + scripts do Tauri
+├─ vite.config.js
+├─ index.html
+├─ .gitignore
+├─ Abrir HUB.bat                 ← duplo clique: confere dependências e roda o modo dev
+├─ src/                           ← front (React)
+│  ├─ main.jsx
+│  ├─ App.jsx                     ← rotas: Início → RPG → Layout
+│  ├─ pages/
+│  │  ├─ Home.jsx                 ← lista de RPGs + "Trocar pasta"
+│  │  ├─ Layouts.jsx              ← layouts do RPG + "Criar layout"
+│  │  └─ Workspace.jsx            ← sidebar + dockview
+│  ├─ components/
+│  │  ├─ Sidebar.jsx
+│  │  └─ Dialogo.jsx              ← pedir nome / confirmar (sem prompt() do navegador)
+│  ├─ dnd.js                      ← arrastar item da sidebar (tipo application/x-hub-item)
+│  ├─ viewers/
+│  │  ├─ registry.js              ← extensão → viewer
+│  │  ├─ caminhos.js              ← links relativos entre arquivos
+│  │  ├─ MarkdownViewer.jsx
+│  │  ├─ PdfViewer.jsx
+│  │  └─ ImageViewer.jsx
+│  ├─ api.js                      ← único lugar que chama invoke() do Tauri
+│  ├─ store.js                    ← zustand (navegação entre telas)
+│  ├─ styles.css
+│  └─ dev/mock.js                 ← só dev, fora do Tauri: dados falsos pra ver as telas no navegador
+├─ src-tauri/                     ← backend (Rust)
+│  ├─ Cargo.toml
+│  ├─ tauri.conf.json
+│  ├─ capabilities/default.json   ← permissões do app (mínimas)
+│  └─ src/
+│     ├─ main.rs
+│     ├─ lib.rs                   ← registra os comandos
+│     ├─ config.rs                ← pasta raiz (AppData) ou exemplo/
+│     ├─ error.rs                 ← erros em português pro front
+│     ├─ paths.rs                 ← resolve e valida caminhos (bloqueia ../)
+│     ├─ sort.rs                  ← ordem sem acento/maiúscula, números naturais
+│     ├─ frontmatter.rs           ← cabeçalho dos .md (titulo, ordem, oculto, icone)
+│     ├─ tree.rs                  ← regras de leitura da pasta
+│     ├─ commands/
+│     │  ├─ root.rs               ← get_root, pick_root (seletor de pasta no Rust)
+│     │  ├─ rpgs.rs               ← list_rpgs
+│     │  ├─ tree.rs               ← get_tree
+│     │  ├─ file.rs               ← read_file, read_file_bytes, create_file
+│     │  └─ layouts.rs            ← list/load/save/delete_layout
+│     └─ watcher.rs               ← notify + eventos do Tauri
+└─ exemplo/
+   └─ RPG Teste/                  ← tem um caso de cada regra de leitura
+      ├─ .hub/                    ← ✎ única pasta que o HUB altera
+      │  ├─ rpg.json              ← ✎ nome, descrição, capa
+      │  └─ layouts/
+      │     └─ Sessão Exemplo.json ← ✎
+      ├─ sistemas/
+      │  ├─ magia.md
+      │  ├─ combate.md            (cabeçalho: ordem: 1)
+      │  └─ alquimia/
+      │     ├─ alquimia-geral.md  (cabeçalho: titulo: "Alquimia (Mestre)")
+      │     └─ alquimia-rustica.pdf
+      ├─ reinos/
+      │  ├─ reino-norte/
+      │  │  ├─ reino-norte.md     ← página da pasta
+      │  │  └─ cidades/
+      │  │     ├─ 02-porto-cinza.md
+      │  │     ├─ 01-vila-alta.md
+      │  │     └─ forte-sul.md    ← sem prefixo, fica por último
+      │  └─ ilha-sul/
+      │     └─ ilha-sul.md        ← pasta só com a própria página: vira item
+      ├─ personagens/
+      │  ├─ jogadores/
+      │  │  ├─ heroi-teste.md
+      │  │  └─ rascunho.md        (cabeçalho: oculto: true)
+      │  └─ npcs/
+      │     └─ taverneiro.md
+      ├─ bestiario/
+      │  └─ lobo-sombrio.md
+      ├─ encontros/
+      │  ├─ emboscada.md
+      │  └─ vazios/
+      │     └─ .gitkeep           ← mantém a pasta no git; ignorado, pasta não aparece
+      ├─ midia/
+      │  ├─ mapa.png
+      │  ├─ manual.pdf
+      │  └─ Thumbs.db             ← lixo do sistema, ignorado
+      └─ notas.docx               ← sem viewer: aparece apagado
+```
+
+O Git não guarda pasta vazia, então pasta vazia de exemplo leva um `.gitkeep`. Como começa com `.`, a leitura já ignora (o HUB nunca cria `.gitkeep` nas pastas do usuário).
+
+### Pasta de RPGs do usuário (fora do repo)
+
+```
+Documents/RPG/                    ← pasta raiz escolhida no app
+├─ Campanha Sombria/
+│  ├─ .hub/
+│  │  ├─ rpg.json
+│  │  ├─ layouts/
+│  │  └─ estado/                  ← só na etapa 10
+│  ├─ sistemas/ …
+│  ├─ reinos/ …
+│  ├─ personagens/ …
+│  └─ bestiario/ …
+└─ Heróis/
+   └─ …
+```
+
+`.hub/` é a única pasta que o HUB altera (layouts, estado): lá ele cria, sobrescreve e apaga à vontade. Os arquivos do RPG em si o HUB nunca altera; quem muda é a pessoa, à mão. A única escrita fora de `.hub/` é criar arquivo novo (etapa 8). Pastas e arquivos que começam com `.` não aparecem na sidebar.
+
+### Como o HUB lê uma pasta (exemplo)
+
+O que está no disco:
+
+```
+Campanha Sombria/
+L .hub/
+  L rpg.json
+  L layouts/
+    L combate.json
+L Sistemas/
+  L Alquimia/
+    L Alquimia Rustica.pdf
+    L Alquimia Geral.md          (cabeçalho: titulo: "Alquimia (Mestre)", ordem: 1)
+    L sigilos.png
+  L Paladinos.md
+L Reinos/
+  L Pedravale/
+    L Pedravale.md
+    L Cidades/
+      L Forte Velho.md
+      L 02-Vila do Moinho.md
+      L 01-Porto Raso.md
+  L Ventoluz/
+    L Ventoluz.md
+L Personagens/
+  L NPCs/
+    L Marta.md
+  L Jogadores/
+    L Caio.md
+    L Bruna.md
+    L rascunho.md                (cabeçalho: oculto: true)
+L Bestiario/
+  L Culto das Cinzas/
+    L Carniçal.md
+L notas.docx
+L Thumbs.db
+```
+
+O que aparece na sidebar:
+
+```
+Campanha Sombria
+L Bestiario
+  L Culto das Cinzas
+    L Carniçal                    [md]
+L Personagens
+  L Jogadores
+    L Bruna                     [md]
+    L Caio                    [md]
+  L NPCs
+    L Marta                        [md]
+L Reinos
+  L Pedravale                      [md: Pedravale.md abre ao clicar na pasta]
+    L Cidades
+      L Porto Raso                [md]
+      L Vila do Moinho            [md]
+      L Forte Velho                [md]
+  L Ventoluz                       [md: Ventoluz.md]
+L Sistemas
+  L Alquimia
+    L Alquimia (Mestre)            [md]
+    L Alquimia Rustica             [pdf]
+    L sigilos                      [img]
+  L Paladinos                      [md]
+L notas                            [sem viewer: aparece apagado, não abre]
+```
+
+Regras que o exemplo mostra:
+
+- **Pasta vira grupo (dropdown); arquivo vira item.** `Sistemas/Alquimia/Alquimia Rustica.pdf` = pasta mãe › pasta filha › arquivo. O nome mostrado é o nome do arquivo sem extensão.
+- **Ordem, dentro de cada nível:**
+  1. itens com `ordem` no cabeçalho, pelo número (vale pra pasta também, via página da pasta);
+  2. pastas;
+  3. arquivos com prefixo numérico, pelo número;
+  4. o resto.
+
+  Dentro de cada grupo, alfabética pelo nome mostrado (já com `titulo` aplicado), sem diferenciar maiúscula, ignorando acento e com números em ordem natural (`2` antes de `10`).
+- **Prefixo numérico** (`01-`, `02-`; regex `^\d+-`) define a ordem e some do nome mostrado (por isso Forte Velho fica por último).
+- **Cabeçalho manda mais que o nome do arquivo:** `titulo` troca o nome, `ordem` passa na frente, `oculto: true` esconde.
+- **Pasta com arquivo de mesmo nome** (`Pedravale/Pedravale.md`): o arquivo vira a página da pasta. Clicar na pasta abre ele, e ele não aparece repetido como item. O cabeçalho dele vale pra pasta (`titulo`, `ordem`, `oculto`). Se a pasta só tem a própria página (`Ventoluz/Ventoluz.md`), ela aparece como item simples, sem dropdown.
+- **Ignorados:** tudo que começa com `.` (como `.hub/` e `.gitkeep`) e lixo do sistema (`Thumbs.db`, `desktop.ini`, `.DS_Store`).
+- **Formato sem viewer** (`notas.docx`): aparece apagado e não abre. Formato novo começa a funcionar quando ganhar um viewer.
+- **Pasta vazia** (ou só com arquivos ignorados) não aparece.
+- **Cada item guarda o caminho relativo** à pasta do RPG (ex.: `Reinos/Pedravale/Cidades/Forte Velho.md`), sempre com `/`. É esse caminho que vai do front pro Rust e pro JSON do layout; nunca o caminho absoluto.
+
+## Repositório e instalação
+
+- **Repo próprio, privado no GitHub,** sem conteúdo de nenhum RPG real. Nome sugerido: `hub-rpg`.
+- **RPG de exemplo dentro do repo:** `exemplo/RPG Teste/`, com um caso de cada regra de leitura. Serve pra testar as funcionalidades e como base fixa dos testes automatizados.
+- **Pasta raiz dos RPGs:**
+  - Escolhida no próprio app, com o seletor de pasta do sistema (botão "Trocar pasta" na tela inicial).
+  - Fica salva fora do repo, na pasta de configuração do app (`%APPDATA%\app.hubrpg\config.json` no Windows; o nome vem do `identifier` do Tauri).
+  - Sem pasta escolhida: em modo dev, usa `exemplo/`; no app instalado, a tela inicial pede pra escolher.
+- **Uso no dia a dia:** instalar o `.exe` gerado pelo `npm run tauri build`. Pra atualizar, gerar e instalar o novo. Nada de rodar o app de uso a partir da pasta do código.
+- **`.gitignore` mínimo:** `node_modules/`, `dist/`, `src-tauri/target/`, `.env`, e `.hub/` fora da pasta `exemplo/`.
+- **README** com: requisitos, `npm install`, `npm run tauri dev`, `npm run tauri build`, onde fica o `.exe` gerado e como atualizar.
+- **Requisitos pra desenvolver (Windows):** Node LTS, Rust (`rustup`), Visual Studio Build Tools (2026 ou mais novo; o pacote 2022 do winget falha) com "Desenvolvimento para desktop com C++", WebView2 (já vem no Windows 10/11 atualizado). Quem só usa o `.exe` não precisa de nada disso.
+
+## O que é
+
+Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o conteúdo em painéis que você monta, redimensiona e salva. É genérico: serve pra qualquer RPG e pra colegas usarem com as pastas deles.
+
+## Fluxo de uso
+
+1. **Tela inicial:** título e a lista de RPGs. Cada subpasta da pasta raiz é um RPG (ex.: `Campanha Sombria`, `Heróis`). Botão "Trocar pasta".
+2. **Tela de layouts do RPG:** lista os layouts salvos daquele RPG, com o botão "Criar layout" (aparece em destaque se não houver nenhum).
+3. **Layout aberto:**
+   - Sidebar à esquerda, que dá pra ocultar, com a árvore de pastas do RPG.
+   - Arrastar um item da sidebar pra área central abre em tela cheia.
+   - Arrastar outro pra borda de um painel divide ali; dá pra dividir de novo, inserir entre dois e arrastar as bordas pra redimensionar.
+   - Salvar o arranjo como layout ("Combate", "Sessão em Pedravale") e abrir tudo de uma vez depois.
+   - O arquivo do layout tem o nome do jeito que a pessoa digitou, com acento e espaço (`Sessão em Pedravale.json`); só tira os caracteres que o Windows proíbe (`\ / : * ? " < > |`). Nome repetido ganha ` (1)`, ` (2)`... no fim. "Salvar" num layout já aberto sobrescreve o próprio arquivo.
+   - Se um painel aponta pra arquivo que não existe mais, ele abre com o aviso "arquivo não encontrado" em vez de quebrar o layout.
+4. **Criar conteúdo pelo HUB:** um encontro novo, por exemplo, vira um arquivo novo na pasta.
+
+## Regras
+
+- **A pasta é a fonte.** O HUB lê e cria arquivos novos; nunca edita arquivo existente do RPG. Exceção: dentro de `.hub/` ele altera o que quiser.
+- **Sidebar = pastas.** `sistemas/alquimia/rustica.md` aparece como Sistemas › Alquimia › Rustica. Cabeçalho (frontmatter) opcional só ajusta a exibição: `titulo`, `ordem`, `oculto`, `icone`. Sem cabeçalho, usa o nome do arquivo.
+- **Config:** só a pasta raiz (ver "Repositório e instalação"). Cada subpasta é um RPG. Capa e descrição opcionais em `<rpg>/.hub/rpg.json`.
+- **Layouts ficam dentro da pasta do RPG:** `<rpg>/.hub/layouts/*.json`. Quem copia a pasta leva os layouts.
+- **Formatos:** markdown primeiro; depois PDF e imagem. Cada formato é um "viewer" registrado no front (`src/viewers/registry.js`); formato novo = viewer novo, sem mexer no resto. O Rust só entrega o conteúdo (texto ou bytes); não sabe nada de formato além de "tem viewer ou não", e essa lista de extensões vem do front.
+- **Nada específico de um RPG no código.** Nem taxonomia, nem nome de pasta fixo.
+- **Arrastar no Windows:** a janela do Tauri precisa de `"dragDropEnabled": false` (`tauri.conf.json`); senão o Tauri captura todo arrasto e o arrastar da sidebar pros painéis não funciona.
+- **Fronteira front ↔ Rust:** todo acesso a disco passa por comandos Rust próprios do HUB, chamados só a partir de `src/api.js`. O front não recebe o plugin genérico de arquivos do Tauri (`fs`); as `capabilities` liberam só o necessário (comandos do HUB, seletor de pasta).
+- **Segurança:** não há servidor, então nenhum site consegue falar com o HUB. O que resta é não deixar um caminho vindo do front sair da pasta raiz:
+  - bloquear `..`, caminho absoluto, letra de unidade (`C:`), caminho de rede (`\\`) e `:` no nome;
+  - depois de montar o caminho, conferir com `canonicalize` que o destino final (depois de atalhos/symlinks) continua dentro da raiz;
+  - o nome do RPG passa pela mesma validação.
+
+  Ter teste pra isso.
+- **Caminhos:** sempre com `std::path::Path`/`PathBuf` no Rust (Windows, Mac e Linux). Nunca juntar string com `/` ou `\`. No front e no JSON, caminho relativo com `/`.
+- **Sem rede e sem Roll20.** Cada pessoa roda o próprio HUB.
+
+## Stack
+
+| Peça | Escolha | Por quê |
+|---|---|---|
+| App | Tauri 2 | `.exe` leve, sem servidor, seletor de pasta nativo |
+| Backend | Rust (comandos do Tauri) | Lê e grava as pastas do PC |
+| Varrer pastas | `std::fs::read_dir` | A árvore é recursiva e pequena; não precisou de crate |
+| Cabeçalho | `gray_matter` + `serde` | Frontmatter dos `.md` |
+| Ordenação | `unicode-normalization` + comparação natural própria (`sort.rs`) | Ordem ignorando acento e maiúscula, `2` antes de `10` |
+| JSON | `serde_json` | Layouts, `rpg.json`, estado |
+| Ao vivo | `notify-debouncer-mini` (300 ms) + evento `hub://mudou` | Vigia a pasta raiz inteira; o front recarrega sidebar, painéis e listas (`src/mudancas.js`) |
+| Seletor de pasta | `tauri-plugin-dialog`, chamado só pelo Rust | Escolher a pasta raiz; o front não recebe permissão de diálogo nem manda caminho de pasta |
+| Front | React + Vite | Padrão, muito material |
+| Painéis | `dockview-react` (v8; o pacote `dockview` virou só o núcleo) | Divide, insere, redimensiona, abas, layout em JSON (`toJSON`/`fromJSON`). Arrasto externo com `dndStrategy="html5"` + `onUnhandledDragOver` |
+| Markdown | react-markdown + remark-gfm | Tabelas das fichas |
+| PDF | react-pdf v11 (recebe os bytes do Rust) | Viewer de PDF. Usar `suspense={false}` no `Document` (com Suspense o painel remonta e entra em loop). Fontes/cmaps/wasm do pdf.js servidos localmente em `/pdfjs/` (plugin no `vite.config.js`); a CSP tem `'wasm-unsafe-eval'` pros decodificadores |
+| Imagem | bytes do Rust (`read_file_bytes`, chega como `ArrayBuffer`) → `Blob` → `<img>` | Sem abrir o disco inteiro pro front. Vale pra imagem no markdown e capa do `rpg.json` |
+| Busca | Fuse.js | Busca aproximada (a decidir se entra e em que etapa) |
+| Estado | zustand | Estado de interface |
+| Testes | `cargo test` (Rust) + Vitest (front, quando tiver lógica) | Testes de atalho usam junction (`mklink /J`), que não pede administrador |
+| Ver telas sem o Tauri | `mockIPC` de `@tauri-apps/api/mocks` (`src/dev/mock.js`) | Abrir `http://127.0.0.1:1420` num navegador com o modo dev rodando |
+
+## Etapas
+
+Cada uma termina com o critério de pronto atendido e testes passando.
+
+**Andamento (01/dez/2026):** etapas 0 a 9 prontas (falta só a 10, extra). Instalador: `src-tauri/target/release/bundle/nsis/HUB de RPG_0.1.0_x64-setup.exe` (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
+
+Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na área ativa (se já estiver aberto, só traz pra frente); arrastar solta onde cair (centro = aba, borda = divide). Links entre `.md` abrem num painel novo; links externos não navegam. "Salvar" (Ctrl+S) sobrescreve o layout aberto; layout novo pede nome. "Salvar como…" sempre cria outro. Sair com mudanças não salvas pergunta antes (tamanhos de painel não contam como mudança). Layouts podem ser apagados na tela do RPG, com confirmação.
+
+0. **Repo.** Projeto Tauri 2 + React + Vite, `.gitignore`, README e o `exemplo/RPG Teste/` completo, já com um caso de cada regra de leitura (ver a árvore acima). Pronto: `npm run tauri dev` abre a janela sem erro, sem pasta configurada (usando `exemplo/`).
+1. **Backend.** Comandos `list_rpgs` (subpastas da raiz), `get_tree(rpg)` (árvore) e `read_file(rpg, path)` (conteúdo + cabeçalho). Pronto: devolve a árvore do `RPG Teste`; `path = "../x"` dá erro. Testes (`cargo test`) da validação de caminho e da árvore, cobrindo cada regra de "Como o HUB lê uma pasta".
+2. **Tela inicial** com os RPGs e o botão "Trocar pasta" (seletor nativo via `tauri-plugin-dialog`, salva em `%APPDATA%\app.hubrpg\config.json`).
+3. **Tela de layouts** do RPG, com "Criar layout" (comando `list_layouts`). "Criar layout" abre um layout novo, sem nome; o nome é pedido ao salvar (etapa 5).
+4. **Layout livre:** sidebar (ocultável) + dockview + viewer de markdown. Arrastar da sidebar abre; arrastar pra borda divide.
+5. **Salvar e carregar layouts** em `.hub/layouts/`. Formato: `{ "versao": 1, "nome": "...", "dockview": <toJSON do dockview> }`. O `Sessão Exemplo.json` do exemplo ainda está com `dockview: null`; preencher nesta etapa.
+6. **Viewers de PDF e imagem** (comando `read_file_bytes`).
+7. **Watcher:** `notify` no Rust + evento do Tauri pro front.
+8. **Criar conteúdo** pelo HUB (comando `create_file`: só cria; recusa se o arquivo já existir). Feito como "+ Novo arquivo" na sidebar (e "+" em cada pasta): nome, pasta e modelo. Modelos = `.md` em `<rpg>/.hub/modelos/`, com `{{nome}}` trocado pelo nome digitado; nada de modelo fixo no código.
+**Visual (depois):** rodada só de aparência, antes do instalador: ícones na sidebar (campo `icone` já é lido), cara de ficha no markdown, identidade (logo, ícone do app, paleta), talvez cor de destaque por RPG.
+
+9. **Instalador:** ícone, nome, versão e `npm run tauri build` gerando o `.exe` pros colegas. README com como instalar. Feito só com NSIS (`installMode: currentUser`, idioma PortugueseBR); ícone do app (escudo) em `src-tauri/app-icon.svg` (gerar tamanhos com `npx tauri icon`).
+10. **Extra: ficha controlável (modo jogador e combate interativo).** Mesma base pros dois:
+    - Fichas ganham números no cabeçalho (`pv`, `pm`, `defesa`, `iniciativa`...).
+    - O que muda em jogo (PV e PM atuais, condições, anotações) fica em `.hub/estado/<ficha>.json`; a ficha `.md` não é tocada. "Resetar" = apagar o estado.
+    - Modo jogador: cada jogador roda o próprio HUB com as fichas dele, tela "Minhas fichas".
+    - Combate: tipo de layout com iniciativa e PV, lendo o cabeçalho e o estado.
+
+## Fora do HUB (separado)
+
+- Reorganizar a pasta do RPG real (fora deste repo) na taxonomia da sidebar (sistemas, reinos, personagens, bestiário) e quebrar o livro em arquivos. Depende de decidir se a pasta vira a fonte do canon no lugar do livro.
+- Na etapa 10, pôr o cabeçalho de números nas fichas do RPG real.
