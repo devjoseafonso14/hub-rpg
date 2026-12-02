@@ -2,6 +2,8 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readFile, readRaw, writeFile } from "../api";
+import BarraBusca from "../busca/BarraBusca";
+import { useDestaqueNoElemento, useDestaques } from "../busca/destaque";
 import { useVersaoArquivo } from "../mudancas";
 import { lerRascunho, semCabecalho, useRascunho, useRascunhos } from "../rascunhos";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "./arquivos";
@@ -21,12 +23,24 @@ const EditorVisual = lazy(() => import("./EditorVisual"));
 
 const MODO_SALVO = "hub.modoEditor"; // "visual" | "markdown", lembra a escolha
 
-export default function MarkdownViewer({ rpg, caminho, abrir }) {
+export default function MarkdownViewer({ rpg, caminho, abrir, painel }) {
   const versao = useVersaoArquivo(rpg, caminho);
   const [estado, setEstado] = useState({ carregando: true });
   const rascunho = useRascunho(rpg, caminho);
   // reabrir um arquivo que tem rascunho já volta editando
   const [editando, setEditando] = useState(() => !!rascunho);
+
+  // destaque pedido pela busca (some ao editar e volta ao "Ver")
+  const destaque = useDestaques((s) => s.porPainel[painel]);
+  const limparDestaque = useDestaques((s) => s.limpar);
+  const artigo = useRef(null);
+  const termo = !editando && destaque ? destaque.termo : null;
+  const achados = useDestaqueNoElemento(
+    painel ?? caminho,
+    artigo,
+    termo,
+    `${destaque?.vez}:${versao}:${estado.carregando}:${rascunho?.texto.length}`,
+  );
 
   useEffect(() => {
     let vivo = true;
@@ -87,7 +101,17 @@ export default function MarkdownViewer({ rpg, caminho, abrir }) {
               Editar
             </button>
           </div>
-          <article className="markdown">
+          {termo && (
+            <BarraBusca
+              termo={termo}
+              posicao={achados.total ? `${achados.atual + 1} de ${achados.total}` : "não aparece no texto formatado"}
+              podeNavegar={achados.total > 1}
+              aoAnterior={() => achados.ir(-1)}
+              aoProximo={() => achados.ir(1)}
+              aoFechar={() => limparDestaque(painel)}
+            />
+          )}
+          <article className="markdown" ref={artigo}>
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentes}>
               {rascunho ? semCabecalho(rascunho.texto) : estado.conteudo}
             </ReactMarkdown>

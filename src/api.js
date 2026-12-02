@@ -95,3 +95,22 @@ export function setPending(valor) {
 export function closeApp() {
   return invoke("close_app");
 }
+
+/** Texto de vários .md de uma vez (pra busca): [{ caminho, texto | null }]. */
+export function readTexts(rpg, paths) {
+  return invoke("read_texts", { rpg, paths });
+}
+
+/** Tamanho e data (ms) de arquivos: [{ caminho, tamanho, modificado }] (os que existem). */
+export function fileInfo(rpg, paths) {
+  return invoke("file_info", { rpg, paths });
+}
+
+/** Cache do RPG em .hub/cache/<nome> (texto JSON), ou null. */
+export function loadCache(rpg, nome) {
+  return invoke("load_cache", { rpg, nome });
+}
+
+export function saveCache(rpg, nome, conteudo) {
+  return invoke("save_cache", { rpg, nome, conteudo });
+}

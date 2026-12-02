@@ -17,7 +17,7 @@ pub struct ArquivoLido {
 }
 
 /// Arquivo dentro do RPG: valida o caminho e confere que é arquivo (não pasta).
-fn arquivo(raiz: &Path, rpg: &str, caminho: &str) -> HubResult<PathBuf> {
+pub(crate) fn arquivo(raiz: &Path, rpg: &str, caminho: &str) -> HubResult<PathBuf> {
     let pasta = paths::pasta_rpg(raiz, rpg)?;
     let abs = paths::resolver(&pasta, caminho)?;
     if !abs.is_file() {

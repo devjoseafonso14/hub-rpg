@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { closeApp, getTree, loadLayout, saveLayout, setPending } from "../api";
 import { lerItem, temItem } from "../dnd";
 import { afeta, useVersao } from "../mudancas";
+import { useDestaques } from "../busca/destaque";
 import { caminhosComRascunho, useRascunhos } from "../rascunhos";
 import { useNav } from "../store";
 import Sidebar from "../components/Sidebar";
@@ -36,7 +37,7 @@ function PainelArquivo({ params, api }) {
   return (
     <div className="painel-rolagem">
       <Suspense fallback={<p className="viewer-aviso">Carregando…</p>}>
-        <Viewer rpg={rpg} caminho={params.caminho} abrir={(item) => abrir(item, api.group)} />
+        <Viewer rpg={rpg} caminho={params.caminho} painel={api.id} abrir={(item) => abrir(item, api.group)} />
       </Suspense>
     </div>
   );
@@ -119,20 +120,25 @@ export default function Workspace() {
     if (api) setSujo(impressao(api.toJSON()) !== salvoRef.current);
   }, []);
 
-  /** Abre um item. Sem grupo: na área ativa (como aba). Com grupo/direção: onde soltou. */
+  /**
+   * Abre um item. Sem grupo: na área ativa (como aba). Com grupo/direção: onde soltou.
+   * `item.destaque` (vindo da busca): destaca o termo no painel.
+   */
   const abrir = useCallback((item, grupo, direcao) => {
     const api = apiRef.current;
     if (!api) return;
+    const destacar = (painel) => item.destaque && useDestaques.getState().pedir(painel.id, item.destaque);
     // clicar num arquivo que já está aberto só traz a aba pra frente
     if (!direcao) {
       const existente = api.panels.find((p) => p.params?.caminho === item.caminho);
       if (existente) {
         existente.api.setActive();
+        destacar(existente);
         return;
       }
     }
     const referencia = grupo ?? api.activeGroup;
-    api.addPanel({
+    const painel = api.addPanel({
       id: `${item.caminho}#${crypto.randomUUID()}`,
       component: "arquivo",
       title: item.nome,
@@ -143,6 +149,7 @@ export default function Workspace() {
           ? { direction: direcao }
           : undefined,
     });
+    destacar(painel);
   }, []);
 
   function aoFicarPronto({ api }) {
@@ -195,9 +202,19 @@ export default function Workspace() {
 
   const salvar = () => (layout.arquivo ? gravar(layout.nome, layout.arquivo) : setDialogo("salvar-como"));
 
-  // Ctrl+S salva
+  // Ctrl+S salva; Ctrl+K vai pra busca
   useEffect(() => {
     const tecla = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!sidebarAberta) alternarSidebar();
+        setTimeout(() => {
+          const campo = document.getElementById("busca-campo");
+          campo?.focus();
+          campo?.select();
+        }, 0);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (!dialogo && !salvando) salvar();

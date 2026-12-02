@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { indicePara } from "../busca/indice";
 import { iniciarArrasto } from "../dnd";
+import ResultadosBusca from "./Busca";
 import { prepararPrevia, previaPronta } from "../previa";
 import { useNav } from "../store";
 import { temViewer } from "../viewers/registry";
@@ -11,6 +13,8 @@ import { temViewer } from "../viewers/registry";
  * Item sem viewer aparece apagado e não abre.
  */
 export default function Sidebar({ arvore, erro, abrir, novo }) {
+  const rpg = useNav((s) => s.rpg.pasta);
+  const [termo, setTermo] = useState("");
   const [abertas, setAbertas] = useState(() => new Set());
   // pastas já abertas alguma vez: o conteúdo fica montado (escondido) pra animar ao fechar
   const [visitadas, setVisitadas] = useState(() => new Set());
@@ -24,35 +28,56 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
     setVisitadas((atual) => (atual.has(caminho) ? atual : new Set(atual).add(caminho)));
   };
 
+  // a busca acompanha a árvore (nomes novos, arquivos que sumiram)
+  useEffect(() => {
+    if (arvore) indicePara(rpg).definirArvore(arvore);
+  }, [rpg, arvore]);
+
   if (erro) return <p className="sidebar-aviso aviso-erro">{erro}</p>;
   if (!arvore) return <p className="sidebar-aviso apagado">Carregando…</p>;
 
-  const botaoNovo = (
+  const buscando = termo.trim().length > 0;
+  const topo = (
     <div className="sidebar-topo">
-      <button className="botao botao-pequeno" onClick={() => novo("")} title="Criar um arquivo .md novo">
-        + Novo arquivo
-      </button>
+      <input
+        id="busca-campo"
+        className="campo busca-campo"
+        type="search"
+        value={termo}
+        placeholder="Buscar (Ctrl+K)"
+        aria-label="Buscar nos arquivos do RPG"
+        onFocus={() => indicePara(rpg).preparar()}
+        onChange={(e) => setTermo(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setTermo("");
+          if (e.key === "Enter") document.querySelector(".busca-resultados .busca-item")?.click();
+        }}
+      />
+      {!buscando && (
+        <button className="botao botao-pequeno" onClick={() => novo("")} title="Criar um arquivo .md novo">
+          + Novo arquivo
+        </button>
+      )}
     </div>
   );
-
-  if (arvore.length === 0) {
-    return (
-      <>
-        <p className="sidebar-aviso apagado">Nenhum arquivo neste RPG.</p>
-        {botaoNovo}
-      </>
-    );
-  }
 
   const ctx = { abertas, visitadas, alternar, abrir, novo };
   return (
     <>
-      {botaoNovo}
-      <ul className="arvore" role="tree">
-        {arvore.map((no) => (
-          <No key={no.caminho} no={no} nivel={0} ctx={ctx} />
-        ))}
-      </ul>
+      {topo}
+      {buscando && <ResultadosBusca rpg={rpg} termo={termo} abrir={abrir} />}
+      {/* escondida (não desmontada) durante a busca: as pastas abertas continuam abertas */}
+      <div hidden={buscando}>
+        {arvore.length === 0 ? (
+          <p className="sidebar-aviso apagado">Nenhum arquivo neste RPG.</p>
+        ) : (
+          <ul className="arvore" role="tree">
+            {arvore.map((no) => (
+              <No key={no.caminho} no={no} nivel={0} ctx={ctx} />
+            ))}
+          </ul>
+        )}
+      </div>
     </>
   );
 }

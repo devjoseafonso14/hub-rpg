@@ -1095,6 +1095,155 @@ code {
 
 .sidebar-topo {
   padding: 4px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- busca ---------- */
+
+.busca-campo {
+  padding: 6px 10px;
+  font-size: 0.9rem;
+}
+
+.busca-resultados {
+  padding: 0 4px 16px;
+}
+
+.busca-grupo {
+  margin: 10px 6px 4px;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--apagado);
+  font-weight: 600;
+}
+
+.busca-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.busca-item,
+.busca-trecho {
+  width: 100%;
+  display: block;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  padding: 5px 8px;
+}
+
+.busca-item:hover,
+.busca-trecho:hover,
+.busca-item:focus-visible,
+.busca-trecho:focus-visible {
+  background: var(--superficie-hover);
+}
+
+.busca-nome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.busca-total {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--apagado);
+}
+
+.busca-caminho {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--apagado);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.busca-trecho {
+  padding-left: 18px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--apagado);
+}
+
+.busca-trecho mark {
+  background: color-mix(in srgb, var(--destaque) 30%, transparent);
+  color: var(--texto);
+  border-radius: 2px;
+}
+
+.busca-pagina {
+  margin-right: 6px;
+  font-size: 0.7rem;
+  color: var(--destaque);
+}
+
+.busca-status {
+  margin: 8px 8px;
+  font-size: 0.85rem;
+}
+
+.busca-doc + .busca-doc {
+  margin-top: 4px;
+}
+
+/* termo destacado no painel (CSS Custom Highlight API, ver busca/destaque.js) */
+::highlight(busca) {
+  background-color: color-mix(in srgb, #d9a75a 35%, transparent);
+}
+
+::highlight(busca-atual) {
+  background-color: #d9a75a;
+  color: #1b1408;
+}
+
+/* no PDF o texto da camada é invisível (fica por cima do desenho): só o fundo aparece */
+.react-pdf__Page__textContent span::highlight(busca),
+.react-pdf__Page__textContent span::highlight(busca-atual) {
+  color: transparent;
+}
+
+.react-pdf__Page__textContent span::highlight(busca-atual) {
+  background-color: color-mix(in srgb, #d9a75a 70%, transparent);
+}
+
+.busca-barra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--borda);
+  background: color-mix(in srgb, var(--destaque) 10%, var(--superficie));
+  font-size: 0.85rem;
+}
+
+.busca-barra-termo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.busca-barra button {
+  min-width: 28px;
+  height: 26px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  font-size: 0.8rem;
+}
+
+.busca-barra button:hover:not(:disabled) {
+  background: var(--superficie-hover);
 }
 
 .sidebar-topo .botao {

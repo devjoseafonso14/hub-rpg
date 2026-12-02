@@ -117,6 +117,10 @@ function todosCaminhos(nos, out = new Set()) {
 }
 const EXISTEM = todosCaminhos(ARVORE);
 
+// Caches (.hub/cache) em memória
+const CACHES = new Map();
+window.__cachesMock = CACHES;
+
 // Layouts em memória (somem ao recarregar a página).
 const layouts = new Map([
   ["Combate.json", { versao: 1, nome: "Combate", dockview: null, modificado: Date.now() - 3600e3 }],
@@ -163,6 +167,18 @@ mockIPC((cmd, args) => {
       setTimeout(() => window.__simularMudanca(args.rpg, [args.path]), 300);
       return null;
     }
+    case "read_texts":
+      return args.paths.map((c) => ({
+        caminho: c,
+        texto: EXISTEM.has(c) && c.endsWith(".md") ? textoDe(c) : null,
+      }));
+    case "file_info":
+      return args.paths.filter((c) => EXISTEM.has(c)).map((c) => ({ caminho: c, tamanho: 1000, modificado: 1 }));
+    case "load_cache":
+      return CACHES.get(`${args.rpg}/${args.nome}`) ?? null;
+    case "save_cache":
+      CACHES.set(`${args.rpg}/${args.nome}`, args.conteudo);
+      return null;
     case "set_pending":
       window.__pendente = args.valor;
       return null;
