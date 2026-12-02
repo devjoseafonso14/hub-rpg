@@ -8,10 +8,13 @@ import { EXTENSOES_IMAGEM } from "./arquivos";
 
 // o leitor de PDF é pesado: só carrega quando o primeiro PDF abre
 const PdfViewer = lazy(() => import("./PdfViewer"));
+// .docx (só leitura): idem, só carrega quando o primeiro abre
+const DocxViewer = lazy(() => import("./DocxViewer"));
 
 const VIEWERS = {
   md: MarkdownViewer,
   pdf: PdfViewer,
+  docx: DocxViewer,
   ...Object.fromEntries(EXTENSOES_IMAGEM.map((ext) => [ext, ImageViewer])),
 };
 

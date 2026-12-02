@@ -18,7 +18,8 @@ A pasta escolhida fica salva em `%APPDATA%\app.hubrpg\config.json`. Pra desinsta
 - **`.hub/`** dentro do RPG é do HUB: `rpg.json` (nome, descrição, capa), `layouts/` (layouts salvos) e `modelos/`.
 - **Modelos:** todo `.md` em `<RPG>/.hub/modelos/` aparece como modelo no "+ Novo arquivo". No texto, `{{nome}}` vira o nome digitado. Veja `exemplo/RPG Teste/.hub/modelos/Encontro.md`.
 - Dá pra editar um `.md` no próprio HUB: botão **Editar** no painel, depois **Salvar arquivo** (ou Ctrl+S no texto). O modo **Visual** tem botões (título, negrito, listas, tabela, link pra outro arquivo do RPG), sem precisar saber markdown; o modo **Markdown** mostra o texto cru. No Visual o HUB reescreve o markdown do arquivo do jeito dele ao salvar (ex.: alinha as tabelas); o conteúdo é o mesmo. Nada vai pro disco antes de salvar. A versão anterior fica guardada em `<rpg>/.hub/versoes/` (as 20 últimas de cada arquivo, com data em UTC no nome), e se o arquivo mudou em outro editor enquanto isso o HUB avisa em vez de gravar por cima.
-- **Busca** (campo no topo da barra lateral, ou Ctrl+K): acha pelo nome do arquivo (tolera erro de digitação) e pelo texto de dentro dos `.md` e dos PDFs, sem ligar pra acento ou maiúscula. Clicar num trecho abre o arquivo já nele, com o termo destacado e ▲▼ pra andar entre as ocorrências (no PDF, entre as páginas). Na primeira busca o HUB lê o texto dos PDFs (livro grande demora um pouco) e guarda em `<rpg>/.hub/cache/busca-pdf.json`; depois só relê o PDF que mudar. PDF escaneado (só imagem) não tem texto pra achar.
+- **Formatos que abrem:** `.md` (ver e editar), PDF, imagens (`.png`, `.jpg`, `.gif`, `.webp`, `.svg`...) e `.docx` (só leitura, quase igual ao Word; pra editar, use o Word). Outros formatos aparecem apagados na barra lateral.
+- **Busca** (campo no topo da barra lateral, ou Ctrl+K): acha pelo nome do arquivo (tolera erro de digitação) e pelo texto de dentro dos `.md`, `.docx` e PDFs, sem ligar pra acento ou maiúscula. Clicar num trecho abre o arquivo já nele, com o termo destacado e ▲▼ pra andar entre as ocorrências (no PDF, entre as páginas). Na primeira busca o HUB lê o texto dos PDFs (livro grande demora um pouco) e guarda em `<rpg>/.hub/cache/busca-pdf.json`; depois só relê o PDF que mudar. PDF escaneado (só imagem) não tem texto pra achar.
 - Também dá pra editar no seu editor de sempre: o painel atualiza sozinho ao salvar. O HUB nunca apaga nem renomeia arquivos do RPG; criar arquivo novo recusa nome que já existe.
 
 ## Desenvolver
@@ -54,11 +55,13 @@ Com o modo dev rodando, dá pra abrir as telas também num navegador comum em <h
 
 ### Gerar o instalador
 
+Duplo clique em **`Gerar instalador.bat`**, ou:
+
 ```powershell
-npm run tauri build
+npm run instalador
 ```
 
-Sai em `src-tauri/target/release/bundle/nsis/HUB de RPG_<versão>_x64-setup.exe`. É esse arquivo que vai pros colegas. A versão fica em `src-tauri/tauri.conf.json` (`version`); suba ela a cada instalador novo pra o Windows tratar como atualização.
+O instalador fica na **pasta principal do projeto**: `HUB de RPG_<versão>_x64-setup.exe`. É esse arquivo que vai pros colegas. Só fica o da versão atual: a cópia de uma versão antiga é trocada pela nova. O git ignora esse arquivo, e o original continua em `src-tauri/target/release/bundle/nsis/`. A versão fica em `src-tauri/tauri.conf.json` (`version`); suba ela a cada instalador novo pra o Windows tratar como atualização.
 
 A primeira vez demora alguns minutos e baixa as ferramentas do NSIS (só uma vez). Quem instala não precisa de Node nem Rust; só do WebView2, que já vem no Windows 10/11 (se faltar, o instalador baixa).
 

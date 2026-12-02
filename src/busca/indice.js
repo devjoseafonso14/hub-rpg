@@ -1,6 +1,7 @@
 // Índice de busca de um RPG, em memória: nomes (da árvore) + texto dos .md e dos PDFs.
 //
 // - .md: lidos de uma vez pelo Rust (read_texts) na primeira busca; relidos quando mudam.
+// - .docx: o texto sai do XML de dentro do arquivo (rápido, não precisa de cache).
 // - PDF: o texto sai do pdf.js (o mesmo que mostra o PDF, então as páginas batem com o viewer).
 //   Livro grande demora na 1ª vez, então o texto fica guardado em .hub/cache/busca-pdf.json
 //   e só é extraído de novo se o PDF mudar (tamanho ou data).
@@ -61,6 +62,31 @@ async function textoDoPdf(rpg, caminho) {
   } finally {
     tarefa.destroy();
   }
+}
+
+/** Texto de um .docx: os parágrafos de word/document.xml (e cabeçalhos/rodapés), um por linha. */
+async function textoDoDocx(rpg, caminho) {
+  const bytes = await readFileBytes(rpg, caminho);
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(bytes);
+  const partes = Object.keys(zip.files)
+    .filter((n) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(n))
+    .sort((a, b) => (a === "word/document.xml" ? -1 : b === "word/document.xml" ? 1 : a.localeCompare(b)));
+  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const linhas = [];
+  for (const nome of partes) {
+    const xml = new DOMParser().parseFromString(await zip.file(nome).async("string"), "application/xml");
+    for (const p of xml.getElementsByTagNameNS(W, "p")) {
+      let linha = "";
+      for (const el of p.getElementsByTagNameNS(W, "*")) {
+        if (el.localName === "t") linha += el.textContent;
+        else if (el.localName === "tab") linha += " ";
+        else if (el.localName === "br") linha += "\n";
+      }
+      if (linha.trim()) linhas.push(linha);
+    }
+  }
+  return linhas.join("\n");
 }
 
 class Indice {
@@ -138,6 +164,7 @@ class Indice {
     this.pendentes.clear();
     const mds = pendentes.filter((c) => porCaminho.get(c).extensao === "md");
     const pdfs = pendentes.filter((c) => porCaminho.get(c).extensao === "pdf");
+    const docxs = pendentes.filter((c) => porCaminho.get(c).extensao === "docx");
 
     // .md: em lotes
     for (let i = 0; i < mds.length; i += 200) {
@@ -148,6 +175,17 @@ class Indice {
       }
       this.avisar();
     }
+
+    // .docx: extrai na hora (é rápido)
+    for (const c of docxs) {
+      try {
+        this.docs.set(c, { partes: [parte(await textoDoDocx(this.rpg, c))] });
+      } catch (e) {
+        console.warn("[busca] não deu pra ler o .docx", c, e);
+        this.docs.delete(c);
+      }
+    }
+    if (docxs.length) this.avisar();
 
     if (!pdfs.length) return;
     // PDF: usa o texto guardado se o arquivo não mudou; senão extrai (um por vez)

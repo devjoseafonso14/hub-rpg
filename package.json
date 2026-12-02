@@ -1,19 +1,22 @@
 {
   "name": "hub-rpg",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "instalador": "tauri build && node scripts/copiar-instalador.mjs",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@milkdown/kit": "^7.23.1",
     "@tauri-apps/api": "^2",
     "dockview-react": "^8.11.0",
+    "docx-preview": "^0.4.1",
+    "jszip": "^3.10.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",

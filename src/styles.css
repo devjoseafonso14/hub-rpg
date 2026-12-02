@@ -1050,6 +1050,31 @@ code {
   border-radius: 6px;
 }
 
+/* ---------- docx ---------- */
+
+.docx-viewer {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.docx-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* fundo do "Word" no tom do app; as páginas continuam brancas como no original */
+.docx-corpo .docx-wrapper {
+  background: var(--fundo);
+  padding: 20px 16px 48px;
+}
+
+.docx-corpo .docx-wrapper > section.docx {
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.45);
+  margin-bottom: 20px;
+}
+
 /* ---------- pdf ---------- */
 
 .pdf {

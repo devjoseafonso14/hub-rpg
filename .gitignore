@@ -24,3 +24,6 @@ src-tauri/gen/schemas/
 
 # Configuração local do Claude Code
 .claude/
+
+# instalador copiado pra pasta principal (npm run instalador)
+*_x64-setup.exe

@@ -97,7 +97,7 @@ hub-rpg/
       │  ├─ mapa.png
       │  ├─ manual.pdf
       │  └─ Thumbs.db             ← lixo do sistema, ignorado
-      └─ notas.docx               ← sem viewer: aparece apagado
+      └─ notas.docx               ← abre no leitor de .docx (só leitura)
 ```
 
 O Git não guarda pasta vazia, então pasta vazia de exemplo leva um `.gitkeep`. Como começa com `.`, a leitura já ignora (o HUB nunca cria `.gitkeep` nas pastas do usuário).
@@ -203,7 +203,7 @@ Regras que o exemplo mostra:
 - **Cabeçalho manda mais que o nome do arquivo:** `titulo` troca o nome, `ordem` passa na frente, `oculto: true` esconde.
 - **Pasta com arquivo de mesmo nome** (`Pedravale/Pedravale.md`): o arquivo vira a página da pasta. Clicar na pasta abre ele, e ele não aparece repetido como item. O cabeçalho dele vale pra pasta (`titulo`, `ordem`, `oculto`). Se a pasta só tem a própria página (`Ventoluz/Ventoluz.md`), ela aparece como item simples, sem dropdown.
 - **Ignorados:** tudo que começa com `.` (como `.hub/` e `.gitkeep`) e lixo do sistema (`Thumbs.db`, `desktop.ini`, `.DS_Store`).
-- **Formato sem viewer** (`notas.docx`): aparece apagado e não abre. Formato novo começa a funcionar quando ganhar um viewer.
+- **Formato sem viewer** (ex.: `.xlsx`, `.mp3`): aparece apagado e não abre. Formato novo começa a funcionar quando ganhar um viewer. (`notas.docx` era o exemplo disso; desde a v0.3.0 o `.docx` abre no leitor.)
 - **Pasta vazia** (ou só com arquivos ignorados) não aparece.
 - **Cada item guarda o caminho relativo** à pasta do RPG (ex.: `Reinos/Pedravale/Cidades/Forte Velho.md`), sempre com `/`. É esse caminho que vai do front pro Rust e pro JSON do layout; nunca o caminho absoluto.
 
@@ -282,7 +282,7 @@ Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o c
 
 Cada uma termina com o critério de pronto atendido e testes passando.
 
-**Andamento (02/dez/2026):** etapas 0 a 9 prontas, mais edição de `.md`, editor visual e busca (abaixo). Falta a 10, extra. Instalador (v0.2.0): `src-tauri/target/release/bundle/nsis/HUB de RPG_0.2.0_x64-setup.exe` (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
+**Andamento (02/dez/2026):** etapas 0 a 9 prontas, mais edição de `.md`, editor visual, busca e leitor de `.docx` (abaixo). Falta a 10, extra. Instalador (v0.3.0): `HUB de RPG_0.3.0_x64-setup.exe` na pasta principal (gerado por `Gerar instalador.bat`) (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
 
 Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na área ativa (se já estiver aberto, só traz pra frente); arrastar solta onde cair (centro = aba, borda = divide). Links entre `.md` abrem num painel novo; links externos não navegam. "Salvar" (Ctrl+S) sobrescreve o layout aberto; layout novo pede nome. "Salvar como…" sempre cria outro. Sair com mudanças não salvas pergunta antes (tamanhos de painel não contam como mudança). Layouts podem ser apagados na tela do RPG, com confirmação.
 
@@ -305,6 +305,9 @@ Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na áre
     - O que muda em jogo (PV e PM atuais, condições, anotações) fica em `.hub/estado/<ficha>.json`; a ficha `.md` não é tocada. "Resetar" = apagar o estado.
     - Modo jogador: cada jogador roda o próprio HUB com as fichas dele, tela "Minhas fichas".
     - Combate: tipo de layout com iniciativa e PV, lendo o cabeçalho e o estado.
+11. **Extra: introdução no estilo VEED.** Animação de abertura de uns 2 segundos ao abrir o app: o escudo (logo) à esquerda e, do lado, símbolos aleatórios que vão virando as letras de "HUB de RPG" (efeito de "decifrar" o texto). Depois some e mostra a tela inicial.
+    - Leve: só texto e CSS (opacidade/transform), sem vídeo nem biblioteca; respeita "reduzir movimento" do Windows.
+    - Dá pra pular (clique ou tecla) e dá pra desativar de vez numa opção do app (guardada na config).
 
 ## Fora do HUB (separado)
 
