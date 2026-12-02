@@ -93,8 +93,8 @@ export default function Home() {
 
       {rpgs.length > 0 && (
         <ul className="grade">
-          {rpgs.map((rpg) => (
-            <li key={rpg.pasta}>
+          {rpgs.map((rpg, i) => (
+            <li key={rpg.pasta} className="entra" style={{ "--ordem": Math.min(i, 12) }}>
               <button className="cartao" onClick={() => abrirRpg(rpg)}>
                 <Capa rpg={rpg} />
                 <span className="cartao-texto">

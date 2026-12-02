@@ -78,8 +78,8 @@ export default function Layouts() {
         <>
           <h2 className="secao">Layouts</h2>
           <ul className="lista">
-            {layouts.map((l) => (
-              <li key={l.arquivo} className="lista-item">
+            {layouts.map((l, i) => (
+              <li key={l.arquivo} className="lista-item entra" style={{ "--ordem": Math.min(i, 12) }}>
                 <button className="linha" onClick={() => abrirLayout(l)}>
                   <span className="linha-nome">{l.nome}</span>
                   {l.modificado && (

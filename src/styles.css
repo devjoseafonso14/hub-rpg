@@ -861,3 +861,158 @@ select.campo {
   font-size: 0.8rem;
   margin: 0;
 }
+
+/* ---------- animações ----------
+   Só opacity e transform: o navegador anima isso na placa de vídeo, sem recalcular a página.
+   Quem pediu "reduzir movimento" no Windows não vê nenhuma (ver o fim deste bloco). */
+
+@keyframes aparecer {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes subir {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes surgir {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* tela que abre */
+.pagina {
+  animation: subir 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.workspace {
+  animation: aparecer 220ms ease-out both;
+}
+
+/* cartões e linhas entram em sequência (--ordem vem do JSX) */
+.entra {
+  animation: subir 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(80ms + var(--ordem, 0) * 45ms);
+}
+
+/* cartão de RPG: levanta um pouco ao passar o mouse */
+.cartao {
+  transition: border-color 140ms, background 140ms, transform 140ms;
+}
+
+.cartao:hover {
+  transform: translateY(-2px);
+}
+
+.cartao:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* diálogos */
+.modal-fundo {
+  animation: aparecer 160ms ease-out both;
+}
+
+.modal {
+  animation: surgir 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* conteúdo de um painel novo */
+.painel-rolagem {
+  animation: aparecer 200ms ease-out both;
+}
+
+/* aviso "Salvo" na barra */
+.barra-aviso {
+  animation: aparecer 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ---------- pastas da sidebar: abrir/fechar animado ---------- */
+
+.gaveta {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 160ms ease;
+}
+
+.gaveta-aberta {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.gaveta-conteudo {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.seta {
+  transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ---------- arrasto: a prévia que vai no mouse ----------
+   Montada fora da tela só pelo instante em que o navegador tira a "foto" dela. */
+
+.fantasma {
+  position: fixed;
+  top: -2000px;
+  left: -2000px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 6px;
+  overflow: hidden;
+  font-family: system-ui, "Segoe UI", sans-serif;
+}
+
+.fantasma-imagem canvas {
+  display: block;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+}
+
+.fantasma-texto {
+  width: 170px;
+  max-height: 230px;
+  padding: 12px 12px 10px;
+  background: var(--superficie);
+  border: 1px solid var(--destaque);
+  color: var(--texto);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.fantasma-texto strong {
+  display: block;
+  font-family: var(--fonte-titulo);
+  font-weight: normal;
+  font-size: 13px;
+  margin-bottom: 6px;
+  color: var(--destaque);
+}
+
+.fantasma-texto p {
+  margin: 0 0 3px;
+  color: var(--apagado);
+}
+
+.fantasma-nome {
+  padding: 6px 12px;
+  background: var(--superficie);
+  border: 1px solid var(--destaque);
+  color: var(--texto);
+  font-size: 13px;
+  white-space: nowrap;
+}

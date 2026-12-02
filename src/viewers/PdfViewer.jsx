@@ -1,24 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { Document, Page } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import { useBytes } from "./arquivos";
 import { ErroArquivo } from "./MarkdownViewer";
-
-// O worker do pdf.js vai junto no app (nada da internet).
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url,
-).toString();
-
-// Fontes padrão, mapas de caracteres e decodificadores: servidos em /pdfjs/ (ver vite.config.js).
-const OPCOES = {
-  cMapUrl: "/pdfjs/cmaps/",
-  cMapPacked: true,
-  standardFontDataUrl: "/pdfjs/standard_fonts/",
-  wasmUrl: "/pdfjs/wasm/",
-  iccUrl: "/pdfjs/iccs/",
-  isEvalSupported: false,
-};
+import { OPCOES_PDF as OPCOES } from "./pdfjs";
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;

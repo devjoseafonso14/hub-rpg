@@ -1,62 +1,87 @@
 import { useState } from "react";
 import { iniciarArrasto } from "../dnd";
+import { prepararPrevia, previaPronta } from "../previa";
+import { useNav } from "../store";
 import { temViewer } from "../viewers/registry";
 
 /**
- * Árvore de pastas do RPG. Pasta = dropdown; arquivo = item.
- * Arrastar um item pra área central abre ele; clicar abre na área ativa.
- * Pasta com página: a seta abre/fecha, clicar no nome abre a página.
+ * Árvore de pastas do RPG. Pasta = dropdown (abre/fecha com animação); arquivo = item.
+ * Arrastar um item pra área central abre ele, com a 1ª página "no mouse";
+ * clicar abre na área ativa. Pasta com página: a seta abre/fecha, clicar no nome abre a página.
  * Item sem viewer aparece apagado e não abre.
  */
 export default function Sidebar({ arvore, erro, abrir, novo }) {
   const [abertas, setAbertas] = useState(() => new Set());
+  // pastas já abertas alguma vez: o conteúdo fica montado (escondido) pra animar ao fechar
+  const [visitadas, setVisitadas] = useState(() => new Set());
 
-  const alternar = (caminho) =>
+  const alternar = (caminho) => {
     setAbertas((atual) => {
       const nova = new Set(atual);
       nova.has(caminho) ? nova.delete(caminho) : nova.add(caminho);
       return nova;
     });
+    setVisitadas((atual) => (atual.has(caminho) ? atual : new Set(atual).add(caminho)));
+  };
 
   if (erro) return <p className="sidebar-aviso aviso-erro">{erro}</p>;
   if (!arvore) return <p className="sidebar-aviso apagado">Carregando…</p>;
+
+  const botaoNovo = (
+    <div className="sidebar-topo">
+      <button className="botao botao-pequeno" onClick={() => novo("")} title="Criar um arquivo .md novo">
+        + Novo arquivo
+      </button>
+    </div>
+  );
+
   if (arvore.length === 0) {
     return (
       <>
         <p className="sidebar-aviso apagado">Nenhum arquivo neste RPG.</p>
-        <div className="sidebar-topo">
-          <button className="botao botao-pequeno" onClick={() => novo("")}>
-            + Novo arquivo
-          </button>
-        </div>
+        {botaoNovo}
       </>
     );
   }
 
+  const ctx = { abertas, visitadas, alternar, abrir, novo };
   return (
     <>
-      <div className="sidebar-topo">
-        <button className="botao botao-pequeno" onClick={() => novo("")} title="Criar um arquivo .md novo">
-          + Novo arquivo
-        </button>
-      </div>
+      {botaoNovo}
       <ul className="arvore" role="tree">
         {arvore.map((no) => (
-          <No key={no.caminho} no={no} nivel={0} abertas={abertas} alternar={alternar} abrir={abrir} novo={novo} />
+          <No key={no.caminho} no={no} nivel={0} ctx={ctx} />
         ))}
       </ul>
     </>
   );
 }
 
-function No({ no, nivel, abertas, alternar, abrir, novo }) {
+// espera do mouse parado no item antes de preparar a prévia: passar o mouse pela lista não lê nada
+const ESPERA_PREVIA_MS = 200;
+const esperas = new WeakMap();
+
+/** Eventos de um item arrastável: prepara a prévia quando o mouse para nele e usa no arrasto. */
+function arrastavel(rpg, item) {
+  const preparar = () => prepararPrevia(rpg, item);
+  return {
+    draggable: true,
+    onMouseEnter: (e) => esperas.set(e.currentTarget, setTimeout(preparar, ESPERA_PREVIA_MS)),
+    onMouseLeave: (e) => clearTimeout(esperas.get(e.currentTarget)),
+    onPointerDown: preparar, // apertou o botão: prepara já
+    onFocus: preparar,
+    onDragStart: (e) => iniciarArrasto(e, item, previaPronta(rpg, item)),
+  };
+}
+
+function No({ no, nivel, ctx }) {
+  const rpg = useNav((s) => s.rpg.pasta);
   const recuo = { paddingLeft: 8 + nivel * 14 };
+  const { abertas, visitadas, alternar, abrir, novo } = ctx;
 
   if (no.tipo === "pasta") {
     const aberta = abertas.has(no.caminho);
-    const pagina = no.pagina
-      ? { caminho: no.pagina, nome: no.nome, extensao: "md" }
-      : null;
+    const pagina = no.pagina ? { caminho: no.pagina, nome: no.nome, extensao: "md" } : null;
     return (
       <li role="treeitem" aria-expanded={aberta}>
         <div className="arvore-linha" style={recuo}>
@@ -69,8 +94,7 @@ function No({ no, nivel, abertas, alternar, abrir, novo }) {
           </button>
           <button
             className={pagina ? "arvore-nome arvore-pasta tem-pagina" : "arvore-nome arvore-pasta"}
-            draggable={!!pagina}
-            onDragStart={pagina ? (e) => iniciarArrasto(e, pagina) : undefined}
+            {...(pagina ? arrastavel(rpg, pagina) : {})}
             onClick={() => {
               if (pagina) abrir(pagina);
               if (!aberta || !pagina) alternar(no.caminho);
@@ -88,21 +112,13 @@ function No({ no, nivel, abertas, alternar, abrir, novo }) {
             +
           </button>
         </div>
-        {aberta && (
-          <ul role="group">
-            {no.filhos.map((filho) => (
-              <No
-                key={filho.caminho}
-                no={filho}
-                nivel={nivel + 1}
-                abertas={abertas}
-                alternar={alternar}
-                abrir={abrir}
-                novo={novo}
-              />
-            ))}
+        {/* gaveta: a altura anima de 0 até o conteúdo (grid 0fr → 1fr), sem medir nada no JS */}
+        <div className={aberta ? "gaveta gaveta-aberta" : "gaveta"} inert={!aberta}>
+          <ul role="group" className="gaveta-conteudo">
+            {visitadas.has(no.caminho) &&
+              no.filhos.map((filho) => <No key={filho.caminho} no={filho} nivel={nivel + 1} ctx={ctx} />)}
           </ul>
-        )}
+        </div>
       </li>
     );
   }
@@ -115,8 +131,7 @@ function No({ no, nivel, abertas, alternar, abrir, novo }) {
         <span className="arvore-espaco" aria-hidden="true" />
         <button
           className={abre ? "arvore-nome" : "arvore-nome apagado sem-viewer"}
-          draggable={abre}
-          onDragStart={abre ? (e) => iniciarArrasto(e, item) : undefined}
+          {...(abre ? arrastavel(rpg, item) : { draggable: false })}
           onClick={abre ? () => abrir(item) : undefined}
           aria-disabled={!abre}
           title={abre ? no.caminho : `Ainda não dá pra abrir arquivos .${no.extensao || "sem extensão"}`}
