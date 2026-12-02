@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { readFile } from "../api";
+import { readFile, readRaw, writeFile } from "../api";
 import { useVersaoArquivo } from "../mudancas";
+import { semCabecalho, useRascunho, useRascunhos } from "../rascunhos";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "./arquivos";
 import { extensao, nomeBase, resolverLink } from "./caminhos";
 
@@ -11,10 +12,16 @@ import { extensao, nomeBase, resolverLink } from "./caminhos";
  * Links pra outros arquivos do RPG abrem num painel novo; links externos não navegam
  * (o HUB não usa a internet e a janela nunca sai do app).
  * Imagens com caminho relativo (`![mapa](../midia/mapa.png)`) vêm do próprio RPG.
+ *
+ * "Editar" troca pro texto cru (cabeçalho incluso). O que é digitado vira rascunho
+ * (ver rascunhos.js) e só vai pro disco no "Salvar arquivo" (ou Ctrl+S no editor).
  */
 export default function MarkdownViewer({ rpg, caminho, abrir }) {
   const versao = useVersaoArquivo(rpg, caminho);
   const [estado, setEstado] = useState({ carregando: true });
+  const rascunho = useRascunho(rpg, caminho);
+  // reabrir um arquivo que tem rascunho já volta editando
+  const [editando, setEditando] = useState(() => !!rascunho);
 
   useEffect(() => {
     let vivo = true;
@@ -26,7 +33,7 @@ export default function MarkdownViewer({ rpg, caminho, abrir }) {
     };
   }, [rpg, caminho, versao]);
 
-  if (estado.erro) return <ErroArquivo erro={estado.erro} caminho={caminho} />;
+  if (estado.erro && !rascunho) return <ErroArquivo erro={estado.erro} caminho={caminho} />;
   if (estado.carregando) return <p className="viewer-aviso">Carregando…</p>;
 
   const componentes = {
@@ -58,11 +65,170 @@ export default function MarkdownViewer({ rpg, caminho, abrir }) {
   };
 
   return (
-    <article className="markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentes}>
-        {estado.conteudo}
-      </ReactMarkdown>
-    </article>
+    <div className="md">
+      {editando ? (
+        <Editor rpg={rpg} caminho={caminho} versao={versao} aoVer={() => setEditando(false)} />
+      ) : (
+        <>
+          <div className="md-barra">
+            <span className="md-barra-estado">
+              {rascunho && (
+                <span className="etiqueta" title="Este texto ainda não foi salvo no arquivo">
+                  rascunho não salvo
+                </span>
+              )}
+            </span>
+            <button className="botao botao-pequeno" onClick={() => setEditando(true)}>
+              Editar
+            </button>
+          </div>
+          <article className="markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentes}>
+              {rascunho ? semCabecalho(rascunho.texto) : estado.conteudo}
+            </ReactMarkdown>
+          </article>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Editor do texto cru. Salvar só grava se o arquivo não mudou fora do HUB enquanto isso. */
+function Editor({ rpg, caminho, versao, aoVer }) {
+  const rascunho = useRascunho(rpg, caminho);
+  const guardar = useRascunhos((s) => s.guardar);
+  const descartar = useRascunhos((s) => s.descartar);
+  const [disco, setDisco] = useState(null); // texto do disco agora: { texto } | { erro }
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(null);
+  const [conflito, setConflito] = useState(false);
+  const [aviso, setAviso] = useState(null);
+  const campo = useRef(null);
+
+  // relê o disco ao abrir e quando o arquivo muda (inclusive depois de salvar)
+  useEffect(() => {
+    let vivo = true;
+    readRaw(rpg, caminho)
+      .then((r) => vivo && setDisco({ texto: r.texto }))
+      .catch((e) => vivo && setDisco({ erro: String(e) }));
+    return () => {
+      vivo = false;
+    };
+  }, [rpg, caminho, versao]);
+
+  useEffect(() => {
+    if (disco?.texto !== undefined) campo.current?.focus({ preventScroll: true });
+  }, [disco?.texto === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(null), 2500);
+    return () => clearTimeout(t);
+  }, [aviso]);
+
+  const original = rascunho?.original ?? disco?.texto;
+  const texto = rascunho?.texto ?? disco?.texto ?? "";
+  // o arquivo mudou no disco depois que o rascunho começou
+  const mudouPorFora = !!rascunho && disco?.texto !== undefined && disco.texto !== rascunho.original;
+
+  const salvar = useCallback(
+    async (base = original) => {
+      if (!rascunho || salvando) return;
+      setSalvando(true);
+      setErro(null);
+      try {
+        await writeFile(rpg, caminho, rascunho.texto, base);
+        setDisco({ texto: rascunho.texto });
+        descartar(rpg, caminho);
+        setConflito(false);
+        setAviso("Arquivo salvo");
+      } catch (e) {
+        const msg = String(e);
+        if (msg.startsWith("conflito")) setConflito(true);
+        else setErro(`Não deu pra salvar: ${msg}`);
+      } finally {
+        setSalvando(false);
+      }
+    },
+    [rpg, caminho, rascunho, original, salvando, descartar],
+  );
+
+  /** Grava o meu texto por cima do que está no disco agora. */
+  async function sobrescrever() {
+    try {
+      const { texto: atual } = await readRaw(rpg, caminho);
+      await salvar(atual);
+    } catch (e) {
+      setErro(`Não deu pra salvar: ${e}`);
+    }
+  }
+
+  if (disco?.erro && !rascunho) return <ErroArquivo erro={disco.erro} caminho={caminho} />;
+
+  return (
+    <>
+      <div className="md-barra">
+        <span className="md-barra-estado">
+          {rascunho && <span className="etiqueta">não salvo</span>}
+          {aviso && <span className="barra-aviso" role="status">{aviso}</span>}
+        </span>
+        <button className="botao botao-pequeno" onClick={aoVer} title="Ver formatado">
+          Ver
+        </button>
+        {rascunho && (
+          <button className="botao botao-pequeno" onClick={() => descartar(rpg, caminho)}>
+            Descartar
+          </button>
+        )}
+        <button
+          className="botao botao-pequeno botao-principal"
+          onClick={() => salvar()}
+          disabled={!rascunho || salvando}
+          title="Ctrl+S"
+        >
+          {salvando ? "Salvando…" : "Salvar arquivo"}
+        </button>
+      </div>
+
+      {((conflito && rascunho) || mudouPorFora) && (
+        <div className="md-conflito" role="alert">
+          <p>
+            <strong>O arquivo mudou fora do HUB</strong> enquanto você editava (em outro editor, por
+            exemplo). Salvar agora apagaria essa outra mudança.
+          </p>
+          <div className="md-conflito-acoes">
+            <button className="botao botao-pequeno" onClick={() => descartar(rpg, caminho)}>
+              Ficar com o do disco
+            </button>
+            <button className="botao botao-pequeno botao-perigo" onClick={sobrescrever}>
+              Gravar o meu por cima
+            </button>
+          </div>
+        </div>
+      )}
+      {erro && <p className="aviso-erro md-erro">{erro}</p>}
+
+      {disco === null ? (
+        <p className="viewer-aviso">Carregando…</p>
+      ) : (
+        <textarea
+          ref={campo}
+          className="md-editor"
+          value={texto}
+          spellCheck={false}
+          aria-label={`Texto de ${caminho}`}
+          onChange={(e) => original !== undefined && guardar(rpg, caminho, e.target.value, original)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+              e.preventDefault();
+              e.stopPropagation(); // não salva o layout junto
+              if (mudouPorFora) setConflito(true);
+              else salvar();
+            }
+          }}
+        />
+      )}
+    </>
   );
 }
 

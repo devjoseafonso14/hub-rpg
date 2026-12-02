@@ -17,7 +17,8 @@ A pasta escolhida fica salva em `%APPDATA%\app.hubrpg\config.json`. Pra desinsta
 - **Formatos que abrem:** markdown (`.md`), PDF e imagens (`png`, `jpg`, `gif`, `webp`, `avif`, `bmp`, `svg`). Os outros aparecem apagados.
 - **`.hub/`** dentro do RPG é do HUB: `rpg.json` (nome, descrição, capa), `layouts/` (layouts salvos) e `modelos/`.
 - **Modelos:** todo `.md` em `<RPG>/.hub/modelos/` aparece como modelo no "+ Novo arquivo". No texto, `{{nome}}` vira o nome digitado. Veja `exemplo/RPG Teste/.hub/modelos/Encontro.md`.
-- O HUB **nunca altera** os arquivos do RPG: só cria arquivos novos (e recusa se o nome já existir). Pra editar, use seu editor; o painel atualiza sozinho ao salvar.
+- Dá pra editar um `.md` no próprio HUB: botão **Editar** no painel, depois **Salvar arquivo** (ou Ctrl+S no texto). Nada vai pro disco antes de salvar. A versão anterior fica guardada em `<rpg>/.hub/versoes/` (as 20 últimas de cada arquivo, com data em UTC no nome), e se o arquivo mudou em outro editor enquanto isso o HUB avisa em vez de gravar por cima.
+- Também dá pra editar no seu editor de sempre: o painel atualiza sozinho ao salvar. O HUB nunca apaga nem renomeia arquivos do RPG; criar arquivo novo recusa nome que já existe.
 
 ## Desenvolver
 

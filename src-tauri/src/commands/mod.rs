@@ -2,6 +2,8 @@
 //! pega a pasta raiz e chama a função testável do mesmo arquivo.
 
 pub mod criar;
+pub mod editar;
+pub mod janela;
 pub mod file;
 pub mod layouts;
 pub mod root;

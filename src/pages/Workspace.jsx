@@ -1,9 +1,11 @@
 import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { DockviewReact, positionToDirection, themeDark } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
-import { getTree, loadLayout, saveLayout } from "../api";
+import { listen } from "@tauri-apps/api/event";
+import { closeApp, getTree, loadLayout, saveLayout, setPending } from "../api";
 import { lerItem, temItem } from "../dnd";
 import { afeta, useVersao } from "../mudancas";
+import { caminhosComRascunho, useRascunhos } from "../rascunhos";
 import { useNav } from "../store";
 import Sidebar from "../components/Sidebar";
 import { Perguntar, PedirNome } from "../components/Dialogo";
@@ -71,7 +73,7 @@ export default function Workspace() {
   const [erroArvore, setErroArvore] = useState(null);
   const [erro, setErro] = useState(null);
   const [sujo, setSujo] = useState(false);
-  const [dialogo, setDialogo] = useState(null); // "salvar-como" | "sair"
+  const [dialogo, setDialogo] = useState(null); // "salvar-como" | "sair" | "rascunhos" | "fechar"
   const [sairAoSalvar, setSairAoSalvar] = useState(false);
   const [novoEm, setNovoEm] = useState(null); // pasta do "Novo arquivo" aberto, ou null
   const [aviso, setAviso] = useState(null);
@@ -87,6 +89,23 @@ export default function Workspace() {
       })
       .catch((e) => setErroArvore(String(e)));
   }, [rpg.pasta, versaoArvore]);
+
+  // arquivos editados e não salvos deste RPG
+  // (texto juntado com "|": seletor que devolve string não re-renderiza à toa)
+  const rascunhos = useRascunhos((s) => caminhosComRascunho(s.rascunhos, rpg.pasta).join("|"));
+  const listaRascunhos = rascunhos ? rascunhos.split("|") : [];
+  const descartarRascunhos = useRascunhos((s) => s.descartarDoRpg);
+
+  // com algo não salvo, o X da janela pergunta antes (o Rust segura e avisa por "hub://fechar")
+  const pendente = sujo || listaRascunhos.length > 0;
+  useEffect(() => {
+    setPending(pendente).catch(() => {});
+  }, [pendente]);
+  useEffect(() => () => void setPending(false).catch(() => {}), []);
+  useEffect(() => {
+    const parar = listen("hub://fechar", () => setDialogo("fechar"));
+    return () => void parar.then((f) => f()).catch(() => {});
+  }, []);
 
   // aviso "Salvo" some sozinho
   useEffect(() => {
@@ -188,7 +207,8 @@ export default function Workspace() {
     return () => window.removeEventListener("keydown", tecla);
   });
 
-  const voltar = () => (sujo ? setDialogo("sair") : voltarLayouts());
+  const voltar = () =>
+    listaRascunhos.length ? setDialogo("rascunhos") : sujo ? setDialogo("sair") : voltarLayouts();
 
   return (
     <AbrirContexto.Provider value={abrir}>
@@ -285,6 +305,39 @@ export default function Workspace() {
               if (ok && sairAoSalvar) voltarLayouts();
               setSairAoSalvar(false);
             }}
+          />
+        )}
+
+        {dialogo === "rascunhos" && (
+          <Perguntar
+            titulo="Descartar as edições?"
+            texto={`${listaRascunhos.length === 1 ? "Este arquivo tem edição que não foi salva" : "Estes arquivos têm edições que não foram salvas"}: ${listaRascunhos.join(", ")}.`}
+            aoCancelar={() => setDialogo(null)}
+            opcoes={[
+              {
+                rotulo: "Descartar e sair",
+                perigo: true,
+                acao: () => {
+                  descartarRascunhos(rpg.pasta);
+                  if (sujo) setDialogo("sair");
+                  else voltarLayouts();
+                },
+              },
+            ]}
+          />
+        )}
+
+        {dialogo === "fechar" && (
+          <Perguntar
+            titulo="Fechar o HUB sem salvar?"
+            texto={[
+              listaRascunhos.length > 0 && `Arquivos editados e não salvos: ${listaRascunhos.join(", ")}.`,
+              sujo && "O layout tem mudanças não salvas.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            aoCancelar={() => setDialogo(null)}
+            opcoes={[{ rotulo: "Fechar sem salvar", perigo: true, acao: () => closeApp() }]}
           />
         )}
 

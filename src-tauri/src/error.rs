@@ -19,6 +19,8 @@ pub enum HubError {
     Escrita(String),
     /// O HUB não sobrescreve arquivo do RPG: já existe um com esse nome.
     JaExiste(String),
+    /// O arquivo mudou no disco (fora do HUB) desde que o editor abriu: não grava por cima.
+    Conflito(String),
 }
 
 impl fmt::Display for HubError {
@@ -31,6 +33,7 @@ impl fmt::Display for HubError {
             HubError::Leitura(c) => write!(f, "não foi possível ler: {c}"),
             HubError::Escrita(c) => write!(f, "não foi possível gravar: {c}"),
             HubError::JaExiste(c) => write!(f, "já existe: {c}"),
+            HubError::Conflito(c) => write!(f, "conflito: {c} mudou fora do HUB"),
         }
     }
 }

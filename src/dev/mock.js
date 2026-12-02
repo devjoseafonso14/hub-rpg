@@ -152,6 +152,24 @@ mockIPC((cmd, args) => {
     case "read_file":
       if (!EXISTEM.has(args.path)) throw `não encontrado: ${args.path}`;
       return { caminho: args.path, cabecalho: {}, conteudo: textoDe(args.path) };
+    case "read_raw":
+      if (!EXISTEM.has(args.path)) throw `não encontrado: ${args.path}`;
+      if (!args.path.endsWith(".md")) throw `caminho inválido: ${args.path}`;
+      return { texto: textoDe(args.path) };
+    case "write_file": {
+      if (!EXISTEM.has(args.path)) throw `não encontrado: ${args.path}`;
+      if (textoDe(args.path) !== args.original) throw `conflito: ${args.path} mudou fora do HUB`;
+      TEXTOS[args.path] = args.texto;
+      setTimeout(() => window.__simularMudanca(args.rpg, [args.path]), 300);
+      return null;
+    }
+    case "set_pending":
+      window.__pendente = args.valor;
+      return null;
+    case "close_app":
+      console.info("[HUB mock] close_app");
+      window.__fechou = true;
+      return null;
     case "read_file_bytes":
       // bytes de verdade: o Vite serve os arquivos do exemplo/ do repo
       if (!EXISTEM.has(args.path)) throw `não encontrado: ${args.path}`;
@@ -221,6 +239,8 @@ mockIPC((cmd, args) => {
 // Simular uma mudança no disco pelo console: __simularMudanca("RPG Teste", ["sistemas/magia.md"])
 window.__simularMudanca = (rpg, caminhos) =>
   emit("hub://mudou", { mudancas: [{ rpg, caminhos }], tudo: false });
+// Simular o X da janela: __simularFechar()
+window.__simularFechar = () => (window.__pendente ? emit("hub://fechar", null) : (window.__fechou = true));
 // Arquivos "existentes" no mock (dá pra apagar um pra testar o "não encontrado")
 window.__arquivosMock = EXISTEM;
 

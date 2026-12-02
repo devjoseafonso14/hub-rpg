@@ -71,3 +71,27 @@ export function saveLayout(rpg, nome, dockview, arquivo = null) {
 export function deleteLayout(rpg, arquivo) {
   return invoke("delete_layout", { rpg, arquivo });
 }
+
+/** Texto inteiro de um .md (com cabeçalho, quebras de linha "\n"), pro editor: { texto }. */
+export function readRaw(rpg, path) {
+  return invoke("read_raw", { rpg, path });
+}
+
+/**
+ * Grava um .md que já existe. `original` = o texto que o editor abriu: se o arquivo mudou
+ * fora do HUB desde então, dá erro "conflito: ..." e não grava. A versão anterior fica
+ * guardada em .hub/versoes/.
+ */
+export function writeFile(rpg, path, texto, original) {
+  return invoke("write_file", { rpg, path, texto, original });
+}
+
+/** Avisa o Rust se tem coisa não salva (aí o X da janela pergunta antes de fechar). */
+export function setPending(valor) {
+  return invoke("set_pending", { valor });
+}
+
+/** Fecha o app de vez (depois que o mestre confirmou). */
+export function closeApp() {
+  return invoke("close_app");
+}

@@ -62,7 +62,7 @@ hub-rpg/
 │     └─ watcher.rs               ← notify + eventos do Tauri
 └─ exemplo/
    └─ RPG Teste/                  ← tem um caso de cada regra de leitura
-      ├─ .hub/                    ← ✎ única pasta que o HUB altera
+      ├─ .hub/                    ← ✎ pasta administrada pelo HUB
       │  ├─ rpg.json              ← ✎ nome, descrição, capa
       │  └─ layouts/
       │     └─ Sessão Exemplo.json ← ✎
@@ -119,7 +119,7 @@ Documents/RPG/                    ← pasta raiz escolhida no app
    └─ …
 ```
 
-`.hub/` é a única pasta que o HUB altera (layouts, estado): lá ele cria, sobrescreve e apaga à vontade. Os arquivos do RPG em si o HUB nunca altera; quem muda é a pessoa, à mão. A única escrita fora de `.hub/` é criar arquivo novo (etapa 8). Pastas e arquivos que começam com `.` não aparecem na sidebar.
+`.hub/` é a pasta que o HUB administra (layouts, estado, versões): lá ele cria, sobrescreve e apaga à vontade. Fora dela, ele só cria `.md` novo (etapa 8) e edita `.md` quando o mestre clica em Salvar no editor. Nunca apaga nem renomeia arquivo do RPG. Pastas e arquivos que começam com `.` não aparecem na sidebar.
 
 ### Como o HUB lê uma pasta (exemplo)
 
@@ -239,7 +239,7 @@ Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o c
 
 ## Regras
 
-- **A pasta é a fonte.** O HUB lê e cria arquivos novos; nunca edita arquivo existente do RPG. Exceção: dentro de `.hub/` ele altera o que quiser.
+- **A pasta é a fonte.** O HUB lê, cria `.md` novo e edita `.md` só quando o mestre salva no editor; nunca apaga nem renomeia. Antes de gravar, guarda a versão anterior em `.hub/versoes/<caminho>/<data UTC>.md` (as 20 últimas) e recusa se o arquivo mudou fora do HUB desde que o editor abriu (conflito). Dentro de `.hub/` ele altera o que quiser.
 - **Sidebar = pastas.** `sistemas/alquimia/rustica.md` aparece como Sistemas › Alquimia › Rustica. Cabeçalho (frontmatter) opcional só ajusta a exibição: `titulo`, `ordem`, `oculto`, `icone`. Sem cabeçalho, usa o nome do arquivo.
 - **Config:** só a pasta raiz (ver "Repositório e instalação"). Cada subpasta é um RPG. Capa e descrição opcionais em `<rpg>/.hub/rpg.json`.
 - **Layouts ficam dentro da pasta do RPG:** `<rpg>/.hub/layouts/*.json`. Quem copia a pasta leva os layouts.
@@ -282,7 +282,7 @@ Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o c
 
 Cada uma termina com o critério de pronto atendido e testes passando.
 
-**Andamento (01/dez/2026):** etapas 0 a 9 prontas (falta só a 10, extra). Instalador: `src-tauri/target/release/bundle/nsis/HUB de RPG_0.1.0_x64-setup.exe` (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
+**Andamento (02/dez/2026):** etapas 0 a 9 prontas, mais a edição de `.md` (abaixo). Falta a 10, extra. Instalador: `src-tauri/target/release/bundle/nsis/HUB de RPG_0.1.0_x64-setup.exe` (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
 
 Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na área ativa (se já estiver aberto, só traz pra frente); arrastar solta onde cair (centro = aba, borda = divide). Links entre `.md` abrem num painel novo; links externos não navegam. "Salvar" (Ctrl+S) sobrescreve o layout aberto; layout novo pede nome. "Salvar como…" sempre cria outro. Sair com mudanças não salvas pergunta antes (tamanhos de painel não contam como mudança). Layouts podem ser apagados na tela do RPG, com confirmação.
 
@@ -295,6 +295,7 @@ Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na áre
 6. **Viewers de PDF e imagem** (comando `read_file_bytes`).
 7. **Watcher:** `notify` no Rust + evento do Tauri pro front.
 8. **Criar conteúdo** pelo HUB (comando `create_file`: só cria; recusa se o arquivo já existir). Feito como "+ Novo arquivo" na sidebar (e "+" em cada pasta): nome, pasta e modelo. Modelos = `.md` em `<rpg>/.hub/modelos/`, com `{{nome}}` trocado pelo nome digitado; nada de modelo fixo no código.
+**Editar `.md` (depois da 9):** botão "Editar" no painel de markdown mostra o texto cru (cabeçalho incluso). O que se digita é rascunho (sobrevive a fechar a aba) e só vai pro disco em "Salvar arquivo" ou Ctrl+S no editor (comando `write_file`: grava num temporário oculto e troca; mantém CRLF e BOM do arquivo). Conflito com mudança de fora mostra "Ficar com o do disco" ou "Gravar o meu por cima". Sair do layout ou fechar a janela com rascunho ou layout não salvo pergunta antes (o Rust segura o fechamento e avisa o front por `hub://fechar`).
 **Visual (depois):** rodada só de aparência, antes do instalador: ícones na sidebar (campo `icone` já é lido), cara de ficha no markdown, identidade (logo, ícone do app, paleta), talvez cor de destaque por RPG.
 
 9. **Instalador:** ícone, nome, versão e `npm run tauri build` gerando o `.exe` pros colegas. README com como instalar. Feito só com NSIS (`installMode: currentUser`, idioma PortugueseBR); ícone do app (escudo) em `src-tauri/app-icon.svg` (gerar tamanhos com `npx tauri icon`).

@@ -14,6 +14,9 @@ pub fn run() {
         // só o Rust usa o seletor de pasta; o front não recebe permissão de diálogo
         .plugin(tauri_plugin_dialog::init())
         .manage(watcher::Vigia::default())
+        .manage(commands::janela::Pendente::default())
+        // fechar a janela com edição ou layout não salvo: o front pergunta antes
+        .on_window_event(commands::janela::ao_fechar)
         .setup(|app| {
             watcher::vigiar(app.handle());
             Ok(())
@@ -31,6 +34,10 @@ pub fn run() {
             commands::layouts::delete_layout,
             commands::criar::list_templates,
             commands::criar::create_file,
+            commands::editar::read_raw,
+            commands::editar::write_file,
+            commands::janela::set_pending,
+            commands::janela::close_app,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o HUB de RPG");
