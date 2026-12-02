@@ -282,7 +282,7 @@ Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o c
 
 Cada uma termina com o critério de pronto atendido e testes passando.
 
-**Andamento (02/dez/2026):** etapas 0 a 9 prontas, mais a edição de `.md` (abaixo). Falta a 10, extra. Instalador: `src-tauri/target/release/bundle/nsis/HUB de RPG_0.1.0_x64-setup.exe` (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
+**Andamento (02/dez/2026):** etapas 0 a 9 prontas, mais edição de `.md`, editor visual e busca (abaixo). Falta a 10, extra. Instalador (v0.2.0): `src-tauri/target/release/bundle/nsis/HUB de RPG_0.2.0_x64-setup.exe` (NSIS, sem administrador, em português). O visual fica pra depois do funcional (antes do instalador); ver "Visual (depois)" no fim das etapas.
 
 Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na área ativa (se já estiver aberto, só traz pra frente); arrastar solta onde cair (centro = aba, borda = divide). Links entre `.md` abrem num painel novo; links externos não navegam. "Salvar" (Ctrl+S) sobrescreve o layout aberto; layout novo pede nome. "Salvar como…" sempre cria outro. Sair com mudanças não salvas pergunta antes (tamanhos de painel não contam como mudança). Layouts podem ser apagados na tela do RPG, com confirmação.
 
