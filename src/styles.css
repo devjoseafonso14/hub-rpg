@@ -660,6 +660,13 @@ code {
   font-size: 0.85rem;
 }
 
+.md-editando {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .md-barra-estado {
   flex: 1;
   display: flex;
@@ -686,6 +693,204 @@ code {
   font-size: 0.9rem;
   line-height: 1.55;
   tab-size: 2;
+}
+
+/* ---------- editor visual ---------- */
+
+.md-visual-caixa {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.md-ferramentas {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--borda);
+  background: var(--superficie);
+}
+
+.md-ferramentas-tabela {
+  display: contents;
+}
+
+.md-ferramentas-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--borda);
+}
+
+.md-ferramenta {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--texto);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.md-ferramenta:hover {
+  background: var(--superficie-hover);
+}
+
+.md-ferramenta-ativa {
+  background: color-mix(in srgb, var(--destaque) 20%, transparent);
+  border-color: color-mix(in srgb, var(--destaque) 50%, transparent);
+  color: var(--destaque);
+}
+
+.md-ferramenta-perigo {
+  color: var(--erro);
+}
+
+.md-ferramentas-select {
+  height: 30px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--texto);
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+
+.md-visual-cabecalho {
+  flex: none;
+  margin: 0;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  color: var(--apagado);
+  border-bottom: 1px solid var(--borda);
+}
+
+.md-visual-texto {
+  flex: 1;
+  overflow: auto;
+}
+
+.md-visual {
+  min-height: 100%;
+  outline: none;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  cursor: text;
+}
+
+.md-visual > * {
+  max-width: 724px;
+}
+
+.md-visual table {
+  white-space: normal;
+}
+
+.md-visual td,
+.md-visual th {
+  position: relative;
+  min-width: 60px;
+}
+
+.md-visual .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--destaque) 18%, transparent);
+  pointer-events: none;
+}
+
+.md-visual-hospedeiro {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.md-visual {
+  flex: 1;
+}
+
+.md-visual td p,
+.md-visual th p {
+  margin: 0;
+}
+
+.md-visual img.imagem-faltando {
+  display: inline-block;
+  min-width: 120px;
+  min-height: 28px;
+  border: 1px dashed var(--borda);
+  color: var(--apagado);
+  font-size: 0.85rem;
+}
+
+.ProseMirror-selectednode {
+  outline: 2px solid var(--destaque);
+}
+
+.ProseMirror-gapcursor {
+  display: none;
+}
+
+.lista-escolha {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.lista-escolha button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  padding: 6px 10px;
+}
+
+.lista-escolha button:hover,
+.lista-escolha button:focus-visible {
+  background: var(--superficie-hover);
+}
+
+.lista-escolha .apagado {
+  font-size: 0.8rem;
+}
+
+.lista-escolha li.apagado {
+  padding: 6px 10px;
+}
+
+.md-modo {
+  display: inline-flex;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.md-modo button {
+  border: none;
+  background: none;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  color: var(--apagado);
+}
+
+.md-modo button[aria-pressed="true"] {
+  background: var(--superficie-hover);
+  color: var(--texto);
 }
 
 .md-conflito {

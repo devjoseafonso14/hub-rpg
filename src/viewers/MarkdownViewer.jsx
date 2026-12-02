@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readFile, readRaw, writeFile } from "../api";
 import { useVersaoArquivo } from "../mudancas";
-import { semCabecalho, useRascunho, useRascunhos } from "../rascunhos";
+import { lerRascunho, semCabecalho, useRascunho, useRascunhos } from "../rascunhos";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "./arquivos";
 import { extensao, nomeBase, resolverLink } from "./caminhos";
 
@@ -16,6 +16,11 @@ import { extensao, nomeBase, resolverLink } from "./caminhos";
  * "Editar" troca pro texto cru (cabeçalho incluso). O que é digitado vira rascunho
  * (ver rascunhos.js) e só vai pro disco no "Salvar arquivo" (ou Ctrl+S no editor).
  */
+// só baixa o editor visual quando alguém clica em Editar
+const EditorVisual = lazy(() => import("./EditorVisual"));
+
+const MODO_SALVO = "hub.modoEditor"; // "visual" | "markdown", lembra a escolha
+
 export default function MarkdownViewer({ rpg, caminho, abrir }) {
   const versao = useVersaoArquivo(rpg, caminho);
   const [estado, setEstado] = useState({ carregando: true });
@@ -93,8 +98,18 @@ export default function MarkdownViewer({ rpg, caminho, abrir }) {
   );
 }
 
-/** Editor do texto cru. Salvar só grava se o arquivo não mudou fora do HUB enquanto isso. */
+/**
+ * Editor: visual (estilo Word) ou markdown (texto cru). Os dois mexem no mesmo rascunho.
+ * Salvar só grava se o arquivo não mudou fora do HUB enquanto isso.
+ */
 function Editor({ rpg, caminho, versao, aoVer }) {
+  const [modo, setModo] = useState(() => localStorage.getItem(MODO_SALVO) ?? "visual");
+  const visual = useRef(null);
+  const trocarModo = (m) => {
+    visual.current?.descarregar();
+    setModo(m);
+    localStorage.setItem(MODO_SALVO, m);
+  };
   const rascunho = useRascunho(rpg, caminho);
   const guardar = useRascunhos((s) => s.guardar);
   const descartar = useRascunhos((s) => s.descartar);
@@ -131,27 +146,37 @@ function Editor({ rpg, caminho, versao, aoVer }) {
   // o arquivo mudou no disco depois que o rascunho começou
   const mudouPorFora = !!rascunho && disco?.texto !== undefined && disco.texto !== rascunho.original;
 
-  const salvar = useCallback(
-    async (base = original) => {
-      if (!rascunho || salvando) return;
-      setSalvando(true);
-      setErro(null);
-      try {
-        await writeFile(rpg, caminho, rascunho.texto, base);
-        setDisco({ texto: rascunho.texto });
-        descartar(rpg, caminho);
-        setConflito(false);
-        setAviso("Arquivo salvo");
-      } catch (e) {
-        const msg = String(e);
-        if (msg.startsWith("conflito")) setConflito(true);
-        else setErro(`Não deu pra salvar: ${msg}`);
-      } finally {
-        setSalvando(false);
-      }
-    },
-    [rpg, caminho, rascunho, original, salvando, descartar],
-  );
+  async function salvar(base) {
+    if (salvando) return;
+    visual.current?.descarregar(); // a última digitação do editor visual ainda pode estar a caminho
+    const atual = lerRascunho(rpg, caminho);
+    if (!atual) return;
+    setSalvando(true);
+    setErro(null);
+    try {
+      await writeFile(rpg, caminho, atual.texto, base ?? atual.original);
+      setDisco({ texto: atual.texto });
+      descartar(rpg, caminho);
+      setConflito(false);
+      setAviso("Arquivo salvo");
+    } catch (e) {
+      const msg = String(e);
+      if (msg.startsWith("conflito")) setConflito(true);
+      else setErro(`Não deu pra salvar: ${msg}`);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  // Ctrl+S dentro do editor salva o arquivo (e não o layout)
+  function teclas(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (mudouPorFora) setConflito(true);
+      else salvar();
+    }
+  }
 
   /** Grava o meu texto por cima do que está no disco agora. */
   async function sobrescrever() {
@@ -166,13 +191,28 @@ function Editor({ rpg, caminho, versao, aoVer }) {
   if (disco?.erro && !rascunho) return <ErroArquivo erro={disco.erro} caminho={caminho} />;
 
   return (
-    <>
+    <div className="md-editando" onKeyDown={teclas}>
       <div className="md-barra">
+        <span className="md-modo" role="group" aria-label="Jeito de editar">
+          <button aria-pressed={modo === "visual"} onClick={() => trocarModo("visual")} title="Editar com botões, como num editor de texto">
+            Visual
+          </button>
+          <button aria-pressed={modo === "markdown"} onClick={() => trocarModo("markdown")} title="Editar o texto cru (markdown)">
+            Markdown
+          </button>
+        </span>
         <span className="md-barra-estado">
           {rascunho && <span className="etiqueta">não salvo</span>}
           {aviso && <span className="barra-aviso" role="status">{aviso}</span>}
         </span>
-        <button className="botao botao-pequeno" onClick={aoVer} title="Ver formatado">
+        <button
+          className="botao botao-pequeno"
+          onClick={() => {
+            visual.current?.descarregar();
+            aoVer();
+          }}
+          title="Ver formatado"
+        >
           Ver
         </button>
         {rascunho && (
@@ -182,6 +222,7 @@ function Editor({ rpg, caminho, versao, aoVer }) {
         )}
         <button
           className="botao botao-pequeno botao-principal"
+          onMouseDown={() => visual.current?.descarregar()}
           onClick={() => salvar()}
           disabled={!rascunho || salvando}
           title="Ctrl+S"
@@ -210,6 +251,17 @@ function Editor({ rpg, caminho, versao, aoVer }) {
 
       {disco === null ? (
         <p className="viewer-aviso">Carregando…</p>
+      ) : modo === "visual" ? (
+        <Suspense fallback={<p className="viewer-aviso">Abrindo o editor…</p>}>
+          <EditorVisual
+            key={caminho}
+            ref={visual}
+            rpg={rpg}
+            caminho={caminho}
+            texto={texto}
+            aoMudar={(novo) => original !== undefined && guardar(rpg, caminho, novo, original)}
+          />
+        </Suspense>
       ) : (
         <textarea
           ref={campo}
@@ -218,17 +270,9 @@ function Editor({ rpg, caminho, versao, aoVer }) {
           spellCheck={false}
           aria-label={`Texto de ${caminho}`}
           onChange={(e) => original !== undefined && guardar(rpg, caminho, e.target.value, original)}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-              e.preventDefault();
-              e.stopPropagation(); // não salva o layout junto
-              if (mudouPorFora) setConflito(true);
-              else salvar();
-            }
-          }}
         />
       )}
-    </>
+    </div>
   );
 }
 

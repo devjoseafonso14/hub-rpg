@@ -82,3 +82,76 @@ export function Perguntar({ titulo, texto, opcoes, aoCancelar }) {
     </Modal>
   );
 }
+
+const semAcento = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Arquivos da árvore (pastas com página contam como o .md delas): [{ caminho, nome, pasta }]. */
+function arquivosDa(arvore, out = []) {
+  for (const no of arvore) {
+    if (no.tipo === "pasta") {
+      if (no.pagina) out.push({ caminho: no.pagina, nome: no.nome });
+      arquivosDa(no.filhos, out);
+    } else {
+      out.push({ caminho: no.caminho, nome: no.nome });
+    }
+  }
+  return out;
+}
+
+/** Escolhe um arquivo do RPG pra linkar (busca pelo nome). aoConfirmar(caminho). */
+export function PedirLink({ rpg, atual, carregarArvore, aoConfirmar, aoCancelar }) {
+  const [arquivos, setArquivos] = useState(null);
+  const [busca, setBusca] = useState("");
+  const [erro, setErro] = useState(null);
+  const campo = useRef(null);
+
+  useEffect(() => {
+    campo.current?.focus();
+    carregarArvore(rpg)
+      .then((a) => setArquivos(arquivosDa(a).filter((f) => f.caminho !== atual)))
+      .catch((e) => setErro(String(e)));
+  }, [rpg, atual, carregarArvore]);
+
+  const termo = semAcento(busca.trim());
+  const achados = (arquivos ?? [])
+    .filter((f) => !termo || semAcento(f.caminho).includes(termo))
+    .slice(0, 40);
+
+  return (
+    <Modal titulo="Link pra outro arquivo" aoCancelar={aoCancelar}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (achados[0]) aoConfirmar(achados[0].caminho);
+        }}
+      >
+        <input
+          ref={campo}
+          className="campo"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Procurar pelo nome…"
+          aria-label="Procurar arquivo"
+        />
+      </form>
+      {erro && <p className="aviso-erro">{erro}</p>}
+      <ul className="lista-escolha">
+        {arquivos === null && !erro && <li className="apagado">Carregando…</li>}
+        {arquivos !== null && achados.length === 0 && <li className="apagado">Nenhum arquivo com esse nome.</li>}
+        {achados.map((f) => (
+          <li key={f.caminho}>
+            <button type="button" onClick={() => aoConfirmar(f.caminho)}>
+              <span>{f.nome}</span>
+              <span className="apagado">{f.caminho}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="modal-acoes">
+        <button className="botao" onClick={aoCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </Modal>
+  );
+}

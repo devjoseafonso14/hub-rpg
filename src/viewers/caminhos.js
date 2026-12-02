@@ -40,3 +40,16 @@ export function resolverLink(atual, href) {
   }
   return partes.length ? partes.join("/") : null;
 }
+
+/**
+ * Link relativo de `de` (arquivo atual) pra `para` (outro arquivo do RPG), pronto pro markdown:
+ * ("npcs/Marta.md", "reinos/Pedravale.md") → "../reinos/Pedravale.md". Espaços viram %20.
+ */
+export function caminhoRelativo(de, para) {
+  const origem = de.split("/").slice(0, -1);
+  const destino = para.split("/");
+  let comum = 0;
+  while (comum < origem.length && comum < destino.length - 1 && origem[comum] === destino[comum]) comum++;
+  const partes = [...origem.slice(comum).map(() => ".."), ...destino.slice(comum)];
+  return partes.join("/").replace(/ /g, "%20");
+}

@@ -45,7 +45,18 @@ export function caminhosComRascunho(rascunhos, rpg) {
     .map((r) => r.caminho);
 }
 
-/** Tira o cabeçalho (--- ... ---) do começo do texto, pra mostrar o rascunho formatado. */
+/** [cabeçalho (--- ... ---, com a quebra de linha), resto]. Sem cabeçalho: ["", texto]. */
+export function separarCabecalho(texto) {
+  const m = texto.match(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(\n|$)/);
+  return m ? [m[0], texto.slice(m[0].length)] : ["", texto];
+}
+
+/** Tira o cabeçalho do começo do texto, pra mostrar o rascunho formatado. */
 export function semCabecalho(texto) {
-  return texto.replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(\n|$)/, "");
+  return separarCabecalho(texto)[1];
+}
+
+/** O rascunho mais recente de um arquivo, fora do React (ex.: na hora de salvar). */
+export function lerRascunho(rpg, caminho) {
+  return useRascunhos.getState().rascunhos[chave(rpg, caminho)];
 }
