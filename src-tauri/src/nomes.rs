@@ -57,6 +57,15 @@ pub fn validar_simples(arquivo: &str, ext: &str) -> HubResult<()> {
     }
 }
 
+/// O nome, ou ele com ` (1)`, ` (2)`... se já existir.
+pub fn livre(nome: &str, existe: impl Fn(&str) -> bool) -> String {
+    (1u32..)
+        .map(|n| format!("{nome} ({n})"))
+        .find(|n| !existe(n))
+        .filter(|_| existe(nome))
+        .unwrap_or_else(|| nome.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

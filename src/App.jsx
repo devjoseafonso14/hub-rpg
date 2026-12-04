@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { closeSitePanels } from "./api";
 import { pintar } from "./cores";
 import { useNav } from "./store";
+import Intro from "./components/Intro";
 import Home from "./pages/Home";
 import Layouts from "./pages/Layouts";
 import Workspace from "./pages/Workspace";
@@ -25,7 +26,12 @@ export default function App() {
       </Suspense>
     );
   }
-  return <Principal />;
+  return (
+    <>
+      <Principal />
+      <Intro />
+    </>
+  );
 }
 
 function Principal() {

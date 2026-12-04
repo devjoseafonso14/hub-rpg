@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Icone from "../components/Icone";
+import { introLigada, ligarIntro } from "../components/Intro";
 import Desenho from "./Desenho";
 import { reverDicas } from "./Dicas";
 
@@ -19,6 +20,10 @@ const TEMAS = [
           <li>Clique num RPG e crie um <strong>layout</strong>: o arranjo de painéis que você quer ver na sessão.</li>
           <li>Salve. Na próxima sessão, tudo abre do mesmo jeito com um clique.</li>
         </ol>
+        <p>
+          Na tela do RPG, “Exportar” guarda seus layouts, listas de som e sites num arquivo. Use como backup, ou pra levar
+          pra outro PC.
+        </p>
         <p className="apagado">O HUB nunca apaga nem renomeia os arquivos dos seus RPGs.</p>
       </>
     ),
@@ -56,7 +61,8 @@ const TEMAS = [
           <li><strong>Editar:</strong> botão “Editar” no painel do texto. Só grava quando você salva.</li>
           <li><strong>Procurar:</strong> <kbd>Ctrl</kbd> <kbd>K</kbd> busca nos nomes e dentro dos textos e PDFs.</li>
         </ul>
-        <p className="apagado">PDF e Word são só pra leitura.</p>
+        <p>No Word, dá pra mexer no texto, inclusive dentro das tabelas. As imagens ficam como estão.</p>
+        <p className="apagado">PDF é só pra leitura.</p>
       </>
     ),
   },
@@ -118,6 +124,7 @@ const TEMAS = [
 /** Guia de uso. `tema`: por onde começa. `aoRever`: chamado antes de mostrar as dicas de novo. */
 export default function Guia({ tema, aoRever }) {
   const [atual, setAtual] = useState(tema ?? "comeco");
+  const [intro, setIntro] = useState(introLigada);
   return (
     <div className="guia">
       <nav className="guia-temas" aria-label="Assuntos">
@@ -129,15 +136,28 @@ export default function Guia({ tema, aoRever }) {
         ))}
       </nav>
       <div className="guia-corpo">{TEMAS.find((t) => t.id === atual)?.corpo}</div>
-      <button
-        className="botao botao-pequeno"
-        onClick={() => {
-          aoRever?.();
-          reverDicas();
-        }}
-      >
-        Ver as dicas de novo
-      </button>
+      <div className="guia-rodape">
+        <button
+          className="botao botao-pequeno"
+          onClick={() => {
+            aoRever?.();
+            reverDicas();
+          }}
+        >
+          Ver as dicas de novo
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={intro}
+            onChange={(e) => {
+              ligarIntro(e.target.checked);
+              setIntro(e.target.checked);
+            }}
+          />
+          Mostrar a introdução ao abrir o HUB
+        </label>
+      </div>
     </div>
   );
 }

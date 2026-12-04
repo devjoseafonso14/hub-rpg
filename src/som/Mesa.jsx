@@ -9,7 +9,7 @@ import { abrirSite, tema } from "../dock";
 import { afeta, useVersao } from "../mudancas";
 import { EXTENSOES_IMAGEM } from "../viewers/arquivos";
 import { nomeBase } from "../viewers/caminhos";
-import { escutarRpgDaMesa, rpgDaMesa } from "./canal";
+import { escutarRecarga, escutarRpgDaMesa, rpgDaMesa } from "./canal";
 import BotaoAjuda, { PainelGuia, abrirGuia } from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
@@ -109,6 +109,19 @@ function MesaDoRpg({ rpg }) {
     aGravar.current = null;
   }, [rpg.pasta]);
   useEffect(() => gravar, [gravar]); // trocou de RPG: grava o anterior
+
+  // importou listas pela tela do RPG: o disco é que vale
+  useEffect(
+    () =>
+      escutarRecarga(rpg.pasta, () => {
+        clearTimeout(aGravar.current?.relogio);
+        aGravar.current = null;
+        loadData(rpg.pasta, "mesa")
+          .then((m) => setMesa({ ...NOVA, ...m }))
+          .catch((e) => setErro(`Não deu pra abrir as listas: ${e}`));
+      }),
+    [rpg.pasta],
+  );
 
   const atual = useRef(mesa);
   atual.current = mesa;

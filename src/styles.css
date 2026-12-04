@@ -1346,10 +1346,74 @@ code {
   border-radius: 6px;
 }
 
+/* ---------- exportar e importar ---------- */
+
+.pacote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+  font-size: 0.9rem;
+}
+
+.pacote > p {
+  margin: 0;
+}
+
+.pacote-acoes {
+  display: flex;
+  gap: 8px;
+}
+
+.pacote-partes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.pacote-partes label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.pacote-partes input {
+  margin: 4px 0 0;
+  accent-color: var(--destaque);
+}
+
+.pacote-partes small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.pacote-detalhes {
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+.pacote-detalhes summary {
+  cursor: pointer;
+}
+
+.pacote-detalhes ul {
+  max-height: 120px;
+  overflow: auto;
+  margin: 6px 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- docx ---------- */
 
 .docx-viewer {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1364,11 +1428,99 @@ code {
 .docx-corpo .docx-wrapper {
   background: var(--fundo);
   padding: 20px 16px 48px;
+  align-items: safe center; /* página mais larga que o painel: dá pra rolar até a margem */
 }
 
 .docx-corpo .docx-wrapper > section.docx {
   box-shadow: 0 4px 18px rgb(0 0 0 / 0.45);
   margin-bottom: 20px;
+}
+
+/* editor: a folha branca, com as fontes do documento */
+.docx-mesa {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 16px 48px;
+}
+
+.docx-folha {
+  max-width: 794px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: clamp(20px, 8%, 64px);
+  background: #fff;
+  color: #111;
+  color-scheme: light;
+  font-family: var(--docx-fonte, "Times New Roman"), sans-serif;
+  font-size: var(--docx-tamanho, 10pt);
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 8;
+  outline: none;
+  cursor: text;
+}
+
+.docx-folha p {
+  margin: 0;
+  min-height: 1.3em;
+}
+
+.docx-folha p[data-lista] {
+  position: relative;
+  padding-left: calc(24px * (var(--nivel) + 1));
+}
+
+.docx-folha p[data-lista]::before {
+  content: "•";
+  position: absolute;
+  left: calc(24px * var(--nivel) + 6px);
+}
+
+.docx-folha p[data-lista="numero"]::before {
+  content: counter(var(--conta)) ".";
+}
+
+.docx-folha table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.docx-folha td {
+  border: 1px solid #bbb;
+  padding: 2px 6px;
+  vertical-align: top;
+}
+
+.docx-link {
+  text-decoration: underline;
+}
+
+/* o que fica como está no arquivo (imagem, campo...) */
+.docx-peca,
+.docx-fixo {
+  background: #ececec;
+  color: #555;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.docx-peca {
+  padding: 0 4px;
+}
+
+.docx-peca.com-texto {
+  padding: 0;
+}
+
+.docx-fixo {
+  padding: 4px 8px;
+  margin: 2px 0;
+}
+
+.docx-folha .ProseMirror-selectednode {
+  outline: 2px solid var(--destaque);
 }
 
 /* ---------- pdf ---------- */
@@ -1669,6 +1821,61 @@ select.campo {
 /* aviso "Salvo" na barra */
 .barra-aviso {
   animation: aparecer 200ms ease-out both;
+}
+
+/* ---------- introdução ---------- */
+
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  background: var(--fundo);
+  cursor: pointer;
+  user-select: none;
+}
+
+.intro-saindo {
+  opacity: 0;
+  transition: opacity 250ms ease-out;
+}
+
+.intro .escudo {
+  width: auto;
+  height: 88px;
+  color: var(--destaque);
+  animation: intro-escudo 400ms ease-out backwards;
+}
+
+.intro-nome {
+  font-family: var(--fonte-titulo);
+  font-size: 3.5rem;
+  line-height: 1;
+  white-space: pre;
+}
+
+.intro-sorteio {
+  position: relative;
+  color: transparent;
+}
+
+.intro-sorteio::after {
+  content: attr(data-simbolo);
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  color: var(--destaque);
+  opacity: 0.7;
+}
+
+@keyframes intro-escudo {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

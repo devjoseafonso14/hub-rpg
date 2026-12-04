@@ -23,7 +23,7 @@ fn permitido(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https") && !interno
 }
 
-fn ler_url(url: &str) -> HubResult<Url> {
+pub(super) fn ler_url(url: &str) -> HubResult<Url> {
     Url::parse(url)
         .ok()
         .filter(permitido)

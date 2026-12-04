@@ -25,6 +25,21 @@ export function atualizarMesa(rpg) {
   if (rpgDaMesa()?.pasta === rpg.pasta) guardarRpg(rpg);
 }
 
+// As listas mudaram no disco por fora da mesa (importação): se ela estiver aberta, relê.
+const CANAL_MESA = "hub-mesa";
+
+export function recarregarMesa(pasta) {
+  const canal = new BroadcastChannel(CANAL_MESA);
+  canal.postMessage(pasta);
+  canal.close();
+}
+
+export function escutarRecarga(pasta, fn) {
+  const canal = new BroadcastChannel(CANAL_MESA);
+  canal.onmessage = (e) => e.data === pasta && fn();
+  return () => canal.close();
+}
+
 export function abrirMesa(rpg) {
   guardarRpg(rpg);
   return openWindow("mesa");

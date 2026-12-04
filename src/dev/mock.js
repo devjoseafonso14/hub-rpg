@@ -221,6 +221,23 @@ mockIPC((cmd, args) => {
     case "save_data":
       localStorage.setItem(`mock.${args.nome}.${args.rpg}`, JSON.stringify(args.dados));
       return null;
+    case "export_rpg":
+      return `${args.rpg} - HUB.json`;
+    case "pick_import":
+      return {
+        conteudo: "{}",
+        previa: {
+          rpg: "RPG do amigo",
+          layouts: [{ nome: "Combate", igual: false }, { nome: "Taverna", igual: false }],
+          listas: [{ nome: "Cidade", igual: true }],
+          sites: [{ nome: "Roll20", igual: false }],
+          cor: "azul",
+          sites_nos_layouts: ["https://tabletopaudio.com/"],
+          faltando: ["mapas/castelo.png", "sons/chuva.mp3"],
+        },
+      };
+    case "import_rpg":
+      return { layouts: args.partes.layouts ? 2 : 0, listas: 0, sites: args.partes.sites ? 1 : 0, cor: args.partes.cor ? "azul" : null };
     case "open_site_panel":
     case "place_site_panel":
     case "navigate_site_panel":

@@ -8,6 +8,7 @@ pub mod editar;
 pub mod janela;
 pub mod file;
 pub mod layouts;
+pub mod pacote;
 pub mod root;
 pub mod rpgs;
 pub mod site;

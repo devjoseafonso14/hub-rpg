@@ -1,4 +1,4 @@
-// Edições ainda não salvas dos .md (rascunhos).
+// Edições ainda não salvas dos .md e .docx (rascunhos).
 //
 // Ficam aqui, fora do painel: fechar a aba e abrir o arquivo de novo traz o rascunho de volta,
 // e dois painéis do mesmo arquivo mostram o mesmo texto. Só somem ao salvar ou descartar.
@@ -6,16 +6,17 @@ import { create } from "zustand";
 
 const chave = (rpg, caminho) => `${rpg}\u0000${caminho}`;
 
-/** rascunhos: chave → { rpg, caminho, texto, original } (original = o que estava no disco ao abrir) */
+/** rascunhos: chave → { rpg, caminho, texto, original } (original = o que estava no disco ao abrir).
+   * No .docx, texto e original são documentos do editor, e `base` guarda o arquivo aberto. */
 export const useRascunhos = create((set) => ({
   rascunhos: {},
 
   /** Guarda o texto editado. Voltou a ser igual ao original? Aí não é mais rascunho. */
-  guardar: (rpg, caminho, texto, original) =>
+  guardar: (rpg, caminho, texto, original, base) =>
     set((s) => {
       const rascunhos = { ...s.rascunhos };
       if (texto === original) delete rascunhos[chave(rpg, caminho)];
-      else rascunhos[chave(rpg, caminho)] = { rpg, caminho, texto, original };
+      else rascunhos[chave(rpg, caminho)] = { rpg, caminho, texto, original, base };
       return { rascunhos };
     }),
 

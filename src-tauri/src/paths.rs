@@ -32,6 +32,11 @@ fn partes(rel: &str) -> HubResult<Vec<&str>> {
     Ok(out)
 }
 
+/// O texto é um caminho relativo aceitável? (não olha o disco)
+pub fn relativo_valido(rel: &str) -> bool {
+    partes(rel).is_ok()
+}
+
 /// Confere no disco que `alvo` existe e, já resolvido, fica dentro de `base`.
 fn dentro(base: &Path, alvo: &Path, rel: &str) -> HubResult<PathBuf> {
     let base = base

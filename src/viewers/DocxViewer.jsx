@@ -1,16 +1,68 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import BarraBusca from "../busca/BarraBusca";
 import { useDestaqueNoElemento, useDestaques } from "../busca/destaque";
+import { useRascunho } from "../rascunhos";
 import { useBytes } from "./arquivos";
 import { ErroArquivo } from "./MarkdownViewer";
 
 /**
- * Leitor de .docx (só leitura): desenha o documento quase como no Word (fontes, tabelas,
- * imagens, cores), usando o docx-preview. O arquivo não é alterado; quem quiser editar
- * usa o Word. A biblioteca só carrega quando o primeiro .docx abre (registry.js).
+ * Leitor de .docx: desenha o documento quase como no Word (fontes, tabelas,
+ * imagens, cores), usando o docx-preview. "Editar" troca pro editor (EditorDocx).
+ * A biblioteca só carrega quando o primeiro .docx abre (registry.js).
  */
-export default function DocxViewer({ rpg, caminho, painel }) {
+const EditorDocx = lazy(() => import("./EditorDocx"));
+
+export default function DocxViewer(props) {
+  const { rpg, caminho } = props;
   const { bytes, erro } = useBytes(rpg, caminho);
+  const rascunho = useRascunho(rpg, caminho);
+  // reabrir um arquivo que tem rascunho já volta editando
+  const [editando, setEditando] = useState(() => !!rascunho);
+  const [previa, setPrevia] = useState(null);
+
+  // "Ver" com edição não salva mostra como o documento vai ficar
+  useEffect(() => {
+    if (editando || !rascunho) return setPrevia(null);
+    let vivo = true;
+    import("../docx/modelo")
+      .then((m) => m.gerarDocx(rascunho.base, rascunho.texto))
+      .then((r) => vivo && setPrevia(r.bytes))
+      .catch((e) => console.warn("[docx] sem prévia do rascunho", e));
+    return () => {
+      vivo = false;
+    };
+  }, [editando, rascunho]);
+
+  if (erro && !rascunho) return <ErroArquivo erro={erro} caminho={caminho} />;
+  if (editando && bytes) {
+    return (
+      <div className="md">
+        <Suspense fallback={<p className="viewer-aviso">Abrindo o editor…</p>}>
+          <EditorDocx key={caminho} rpg={rpg} caminho={caminho} bytes={bytes} aoVer={() => setEditando(false)} />
+        </Suspense>
+      </div>
+    );
+  }
+  return (
+    <div className="md">
+      <div className="md-barra">
+        <span className="md-barra-estado">
+          {rascunho && (
+            <span className="etiqueta" title="Este texto ainda não foi salvo no arquivo">
+              rascunho não salvo
+            </span>
+          )}
+        </span>
+        <button className="botao botao-pequeno" onClick={() => setEditando(true)} disabled={!bytes}>
+          Editar
+        </button>
+      </div>
+      <Leitor {...props} bytes={previa ?? bytes} />
+    </div>
+  );
+}
+
+function Leitor({ caminho, painel, bytes }) {
   const corpo = useRef(null);
   const [estado, setEstado] = useState({ desenhando: true });
   const [desenhos, setDesenhos] = useState(0);
@@ -54,8 +106,6 @@ export default function DocxViewer({ rpg, caminho, painel }) {
       alvo.replaceChildren(); // apaga o documento desenhado
     };
   }, [bytes]);
-
-  if (erro) return <ErroArquivo erro={erro} caminho={caminho} />;
 
   return (
     <div className="docx-viewer">

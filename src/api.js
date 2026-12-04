@@ -86,6 +86,23 @@ export function writeFile(rpg, path, texto, original) {
   return invoke("write_file", { rpg, path, texto, original });
 }
 
+/**
+ * Grava um .docx que já existe (Uint8Array). `original` = os bytes que o editor abriu: mesmas
+ * regras do writeFile (conflito, versão anterior guardada).
+ */
+export function writeDocx(rpg, path, novo, original) {
+  const corpo = new Uint8Array(original.length + novo.length);
+  corpo.set(original);
+  corpo.set(novo, original.length);
+  return invoke("write_docx", corpo, {
+    headers: {
+      rpg: encodeURIComponent(rpg),
+      caminho: encodeURIComponent(path),
+      original: String(original.length),
+    },
+  });
+}
+
 /** Avisa o Rust se tem coisa não salva (aí o X da janela pergunta antes de fechar). */
 export function setPending(valor) {
   return invoke("set_pending", { valor });
@@ -122,6 +139,24 @@ export function loadData(rpg, nome) {
 
 export function saveData(rpg, nome, dados) {
   return invoke("save_data", { rpg, nome, dados });
+}
+
+/**
+ * Exporta num .json o que foi montado no HUB. partes: { layouts, mesa, sites, cor } (true/false).
+ * O Rust pergunta onde salvar. Devolve o nome do arquivo, ou null se cancelou.
+ */
+export function exportRpg(rpg, partes) {
+  return invoke("export_rpg", { rpg, partes });
+}
+
+/** Pergunta qual .json importar e mostra o que entraria, sem gravar: { conteudo, previa }, ou null. */
+export function pickImport(rpg) {
+  return invoke("pick_import", { rpg });
+}
+
+/** Importa as partes escolhidas. Devolve quanto entrou: { layouts, listas, sites, cor }. */
+export function importRpg(rpg, conteudo, partes) {
+  return invoke("import_rpg", { rpg, conteudo, partes });
 }
 
 /** Abre um site (https://...) numa janela separada e isolada. */

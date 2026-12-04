@@ -8,6 +8,7 @@ import { afeta, useVersao } from "../mudancas";
 import { Perguntar } from "../components/Dialogo";
 import BotaoSites from "../components/Sites";
 import Icone from "../components/Icone";
+import Pacote from "../components/Pacote";
 import BotaoAjuda from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
@@ -61,6 +62,14 @@ export default function Layouts() {
     } catch (e) {
       setErro(`Não deu pra trocar a cor: ${e}`);
     }
+  }
+
+  function aoImportar({ cor }) {
+    if (cor) {
+      mudarRpg({ cor });
+      atualizarMesa({ ...rpg, cor });
+    }
+    carregar();
   }
 
   const criar = () => abrirLayout({ nome: "Novo layout" });
@@ -145,6 +154,8 @@ export default function Layouts() {
           </ul>
         </>
       )}
+
+      {layouts && <Pacote rpg={rpg.pasta} aoImportar={aoImportar} />}
 
       {layouts && <Dicas tela="layouts" passos={DICAS} />}
 

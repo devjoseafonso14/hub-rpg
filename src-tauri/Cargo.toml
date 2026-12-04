@@ -1,6 +1,6 @@
 [package]
 name = "hub-rpg"
-version = "0.3.0"
+version = "0.4.0"
 description = "HUB de RPG: escudo de mestre local"
 edition = "2024"
 

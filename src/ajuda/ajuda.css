@@ -37,6 +37,26 @@
   background: color-mix(in srgb, var(--destaque) 10%, transparent);
 }
 
+.guia-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 0.9rem;
+}
+
+.guia-rodape label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.guia-rodape input {
+  margin: 0;
+  accent-color: var(--destaque);
+}
+
 .guia-corpo {
   max-width: 620px;
   margin-bottom: 20px;
