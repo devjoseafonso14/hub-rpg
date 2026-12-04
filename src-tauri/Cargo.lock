@@ -1312,6 +1312,7 @@ version = "0.3.0"
 dependencies = [
  "gray_matter",
  "notify-debouncer-mini",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",

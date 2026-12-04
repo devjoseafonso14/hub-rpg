@@ -36,6 +36,7 @@ const ARVORE = [
     filhos: [
       { tipo: "arquivo", nome: "manual", caminho: "midia/manual.pdf", extensao: "pdf" },
       { tipo: "arquivo", nome: "mapa", caminho: "midia/mapa.png", extensao: "png" },
+      { tipo: "arquivo", nome: "nevoa", caminho: "midia/nevoa.mp4", extensao: "mp4" },
     ],
   },
   {
@@ -77,6 +78,12 @@ const ARVORE = [
       },
       md("sistemas/magia.md", "magia"),
     ],
+  },
+  {
+    tipo: "pasta", nome: "sons", caminho: "sons",
+    filhos: ["batida na porta", "musica de teste", "vento"].map((nome) => ({
+      tipo: "arquivo", nome, caminho: `sons/${nome}.mp3`, extensao: "mp3",
+    })),
   },
   { tipo: "arquivo", nome: "notas", caminho: "notas.docx", extensao: "docx" },
 ];
@@ -122,9 +129,22 @@ const CACHES = new Map();
 window.__cachesMock = CACHES;
 
 // Layouts em memória (somem ao recarregar a página).
+// grade(["a.md", ["b.png", "c.md"]]): a do lado de uma coluna com b em cima de c
+function grade(partes) {
+  const panels = {};
+  let n = 0;
+  const no = (p) => {
+    if (Array.isArray(p)) return { type: "branch", size: 500, data: p.map(no) };
+    const id = `${p}#${++n}`;
+    const [nome, extensao] = p.split("/").pop().split(".");
+    panels[id] = { id, contentComponent: "arquivo", title: nome, params: { caminho: p, extensao, nome } };
+    return { type: "leaf", size: 500, data: { id: String(n), views: [id], activeView: id } };
+  };
+  return { grid: { root: no(partes), width: 1000, height: 750, orientation: "HORIZONTAL" }, panels, activeGroup: "1" };
+}
 const layouts = new Map([
-  ["Combate.json", { versao: 1, nome: "Combate", dockview: null, modificado: Date.now() - 3600e3 }],
-  ["Sessão 2.json", { versao: 1, nome: "Sessão 2", dockview: null, modificado: Date.now() - 86400e3 * 3 }],
+  ["Combate.json", { versao: 1, nome: "Combate", dockview: grade(["sistemas/combate.md", ["midia/mapa.png", "bestiario/lobo-sombrio.md"]]), modificado: Date.now() - 3600e3 }],
+  ["Sessão 2.json", { versao: 1, nome: "Sessão 2", dockview: grade(["midia/manual.pdf", "notas.docx", "encontros/emboscada.md"]), modificado: Date.now() - 86400e3 * 3 }],
   ["Sessão em Pedravale.json", { versao: 1, nome: "Sessão em Pedravale", dockview: null, modificado: Date.now() - 86400e3 * 9 }],
 ]);
 
@@ -150,7 +170,9 @@ mockIPC((cmd, args) => {
       raiz = "C:\\Usuários\\Mestre\\Documentos\\RPG";
       return raiz;
     case "list_rpgs":
-      return cenario === "vazio" ? [] : RPGS;
+      return cenario === "vazio"
+        ? []
+        : RPGS.map((r) => ({ ...r, ...JSON.parse(localStorage.getItem(`mock.rpg.${r.pasta}`)) }));
     case "get_tree":
       return ARVORE;
     case "read_file":
@@ -193,6 +215,28 @@ mockIPC((cmd, args) => {
         if (!r.ok) throw `não encontrado: ${args.path}`;
         return r.arrayBuffer();
       });
+    // mesa de som: no localStorage, pra valer entre abas (?janela=mesa e ?janela=live)
+    case "load_data":
+      return JSON.parse(localStorage.getItem(`mock.${args.nome}.${args.rpg}`));
+    case "save_data":
+      localStorage.setItem(`mock.${args.nome}.${args.rpg}`, JSON.stringify(args.dados));
+      return null;
+    case "open_site_panel":
+    case "place_site_panel":
+    case "navigate_site_panel":
+    case "close_site_panel":
+    case "close_site_panels":
+      (window.__sitesMock ??= []).push([cmd, args]);
+      return null;
+    case "open_site":
+      console.info("[HUB mock] open_site", args.url);
+      window.__site = args.url;
+      return null;
+    case "open_window":
+      window.open(`?janela=${args.janela}`, args.janela);
+      return null;
+    case "toggle_fullscreen":
+      return null;
     case "list_templates":
       return [{ arquivo: "Encontro.md", nome: "Encontro" }];
     case "create_file": {
@@ -251,6 +295,10 @@ mockIPC((cmd, args) => {
       throw `comando sem mock: ${cmd}`;
   }
 }, { shouldMockEvents: true });
+
+// Áudio e vídeo: o Vite serve os arquivos do exemplo/ ("RPG/pasta/arquivo" → sem o nome do RPG)
+window.__TAURI_INTERNALS__.convertFileSrc = (caminho) =>
+  `/exemplo/RPG Teste/${caminho.split("/").slice(1).join("/")}`;
 
 // Simular uma mudança no disco pelo console: __simularMudanca("RPG Teste", ["sistemas/magia.md"])
 window.__simularMudanca = (rpg, caminhos) =>

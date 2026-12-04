@@ -20,6 +20,8 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borda) transparent;
 }
 
 body {
@@ -62,13 +64,19 @@ code {
 .cabecalho {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
+  gap: 18px;
   margin-bottom: 32px;
 }
 
 .cabecalho > div {
+  flex: 1;
   min-width: 0;
+}
+
+.cabecalho > .cabecalho-acoes {
+  flex: none;
+  display: flex;
+  gap: 8px;
 }
 
 .titulo {
@@ -167,7 +175,7 @@ code {
   margin: 0 auto 24px;
 }
 
-/* ---------- grade de RPGs ---------- */
+/* ---------- grade de cartões (RPGs e layouts) ---------- */
 
 .grade {
   list-style: none;
@@ -175,46 +183,68 @@ code {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  gap: 18px;
 }
 
-.cartao {
+.cartao,
+.continuar {
   width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
   text-align: left;
   background: var(--superficie);
   border: 1px solid var(--borda);
   border-radius: var(--raio);
-  padding: 20px;
-  transition: border-color 120ms, background 120ms;
+  overflow: hidden;
+  transition:
+    border-color 140ms,
+    background 140ms,
+    transform 140ms;
 }
 
-.cartao:hover {
+.cartao {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.cartao:hover,
+.continuar:hover {
   background: var(--superficie-hover);
   border-color: var(--destaque);
+  transform: translateY(-2px);
 }
 
-.monograma {
+.cartao:active,
+.continuar:active {
+  transform: none;
+}
+
+.cartao-capa {
+  width: 100%;
+  height: 132px;
   flex: none;
-  width: 48px;
-  height: 48px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--destaque) 18%, var(--superficie));
+  border-bottom: 1px solid var(--borda);
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--destaque) 26%, var(--superficie)),
+    color-mix(in srgb, var(--destaque) 5%, var(--superficie)) 75%
+  );
   color: var(--destaque);
   font-family: var(--fonte-titulo);
-  font-size: 1.5rem;
+  font-size: 3.5rem;
 }
 
 .cartao-texto {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+}
+
+.cartao > .cartao-texto {
+  padding: 14px 18px 16px;
 }
 
 .cartao-nome {
@@ -224,75 +254,199 @@ code {
 
 .cartao-desc {
   color: var(--apagado);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-/* ---------- lista de layouts ---------- */
+.continuar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px;
+  margin-bottom: 18px;
+  border-color: color-mix(in srgb, var(--destaque) 40%, var(--borda));
+}
 
-.lista {
-  list-style: none;
-  padding: 0;
+.continuar .secao {
   margin: 0;
+  color: var(--destaque);
+}
+
+.continuar-nome {
+  font-family: var(--fonte-titulo);
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.layout {
+  position: relative;
+}
+
+.layout-apagar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  overflow: hidden;
-}
-
-.lista li + li {
-  border-top: 1px solid var(--borda);
-}
-
-.linha {
-  width: 100%;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  text-align: left;
+  border-radius: 8px;
   background: var(--superficie);
-  border: none;
-  padding: 14px 20px;
-}
-
-.linha:hover {
-  background: var(--superficie-hover);
-}
-
-.linha-nome {
-  font-weight: 600;
-}
-
-.linha .apagado {
-  font-size: 0.875rem;
-  flex: none;
-}
-
-.lista-item {
-  display: flex;
-}
-
-.lista-item .linha {
-  flex: 1;
-  min-width: 0;
-}
-
-.linha-acao {
-  flex: none;
-  background: var(--superficie);
-  border: none;
-  border-left: 1px solid var(--borda);
   color: var(--apagado);
-  padding: 0 16px;
-  font-size: 0.875rem;
+  opacity: 0;
+  transition: opacity 120ms;
 }
 
-.linha-acao:hover {
+.layout:hover .layout-apagar,
+.layout-apagar:focus-visible {
+  opacity: 1;
+}
+
+.layout-apagar:hover {
   color: var(--erro);
+  border-color: currentColor;
+}
+
+/* ---------- cor do RPG ---------- */
+
+.cor {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.cores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cores button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-transform: capitalize;
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+}
+
+.cores button:hover {
   background: var(--superficie-hover);
+}
+
+.cores button[aria-pressed="true"] {
+  border-color: var(--destaque);
+}
+
+/* ---------- minimapa de um layout ---------- */
+
+.mini {
+  flex: none;
+  width: 100%;
+  height: 132px;
+  display: flex;
+  padding: 10px;
+  background: var(--fundo);
+  border-bottom: 1px solid var(--borda);
+}
+
+.continuar .mini {
+  width: 210px;
+  height: 118px;
+  padding: 6px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+}
+
+.mini-ramo {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.mini-painel {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--destaque) 9%, var(--superficie));
+  color: color-mix(in srgb, var(--destaque) 75%, var(--apagado));
+}
+
+.mini-painel span {
+  max-width: 100%;
+  padding: 0 5px;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--apagado);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-vazio {
+  margin: auto;
+  font-size: 2rem;
+  color: var(--borda);
+}
+
+/* ---------- ícones ---------- */
+
+.icone {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icone-emoji {
+  line-height: 1.15em;
+  text-align: center;
+  font-size: 0.9em;
+}
+
+.escudo {
+  flex: none;
+  width: 46px;
+  height: 56px;
+  color: var(--destaque);
+}
+
+.botao:has(> .icone),
+.voltar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.botao-icone {
+  min-width: 38px;
+  padding: 6px 8px;
+  display: inline-grid;
+  place-items: center;
+}
+
+.botao-icone[aria-pressed="true"] {
+  color: var(--destaque);
 }
 
 /* ---------- botões extras ---------- */
@@ -331,6 +485,12 @@ code {
   border-radius: var(--raio);
   padding: 24px;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+}
+
+.modal-largo {
+  width: min(680px, calc(100vw - 48px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
 }
 
 .modal-titulo {
@@ -441,6 +601,20 @@ code {
   line-height: 1;
 }
 
+/* janela estreita: os botões secundários ficam só com o ícone */
+@media (max-width: 900px) {
+  .barra .botao:has(> .icone):not(.botao-principal) {
+    font-size: 0;
+    gap: 0;
+    padding: 6px 8px;
+  }
+
+  .barra .botao > .icone {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 .workspace-corpo {
   flex: 1;
   min-height: 0;
@@ -540,6 +714,30 @@ code {
   text-overflow: ellipsis;
 }
 
+.arvore-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arvore-nome .icone,
+.busca-nome .icone {
+  color: var(--apagado);
+}
+
+.arvore-pasta .icone {
+  color: color-mix(in srgb, var(--destaque) 80%, var(--apagado));
+}
+
+.arvore-ativa {
+  background: color-mix(in srgb, var(--destaque) 14%, transparent);
+}
+
+.arvore-ativa .arvore-nome,
+.arvore-ativa .icone {
+  color: var(--destaque);
+}
+
 .arvore-nome[draggable="true"] {
   cursor: grab;
 }
@@ -559,13 +757,11 @@ code {
 }
 
 .arvore-ext {
-  font-size: 0.7rem;
+  margin-left: auto;
+  font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--apagado);
-  border: 1px solid var(--borda);
-  border-radius: 4px;
-  padding: 0 4px;
 }
 
 /* ---------- painéis (dockview) ---------- */
@@ -589,6 +785,13 @@ code {
   --dv-tabs-and-actions-container-font-size: 13px;
 }
 
+.aba {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .painel-rolagem {
   height: 100%;
   overflow: auto;
@@ -598,6 +801,8 @@ code {
   position: absolute;
   inset: 16px;
   display: grid;
+  justify-items: center;
+  gap: 10px;
   place-content: center;
   text-align: center;
   padding: 24px;
@@ -608,7 +813,7 @@ code {
 .dock-vazio-titulo {
   font-family: var(--fonte-titulo);
   font-size: 1.25rem;
-  margin: 0 0 6px;
+  margin: 0;
 }
 
 .dock-vazio p {
@@ -873,6 +1078,66 @@ code {
   padding: 6px 10px;
 }
 
+.site-painel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.site-barra {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px 6px;
+}
+
+.site-tirar .icone {
+  display: block;
+}
+
+.site-barra button {
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 0 8px;
+  color: var(--apagado);
+}
+
+.site-barra button:hover {
+  color: var(--texto);
+  background: var(--superficie-hover);
+}
+
+/* o site fica por cima daqui */
+.site-area {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-content: center;
+}
+
+.site {
+  display: flex;
+  align-items: center;
+}
+
+.site > button:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lista-escolha .site-tirar {
+  flex: none;
+  width: auto;
+  color: var(--apagado);
+}
+
+.site-novo {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .md-modo {
   display: inline-flex;
   border: 1px solid var(--borda);
@@ -934,22 +1199,36 @@ code {
 }
 
 .markdown h1 {
-  font-size: 1.9rem;
+  font-size: 2rem;
   margin-top: 0.2em;
+  padding-bottom: 8px;
+  border-bottom: 2px solid color-mix(in srgb, var(--destaque) 55%, transparent);
 }
 
 .markdown h2 {
-  font-size: 1.45rem;
-  border-bottom: 1px solid var(--borda);
-  padding-bottom: 4px;
+  font-size: 1.5rem;
+  color: var(--destaque);
 }
 
 .markdown h3 {
-  font-size: 1.15rem;
+  font-size: 1.2rem;
+}
+
+.markdown :is(h4, h5, h6) {
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--destaque);
+  margin: 1.4em 0 0.4em;
+}
+
+.markdown li::marker {
+  color: var(--destaque);
 }
 
 .markdown a {
   color: var(--destaque);
+  text-underline-offset: 3px;
 }
 
 .markdown .link-externo {
@@ -957,33 +1236,47 @@ code {
   cursor: help;
 }
 
+/* trecho pra ler em voz alta, aviso do mestre */
 .markdown blockquote {
-  margin: 1em 0;
-  padding: 4px 16px;
+  margin: 1.2em 0;
+  padding: 12px 18px;
   border-left: 3px solid var(--destaque);
-  color: var(--apagado);
-  background: color-mix(in srgb, var(--destaque) 6%, transparent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--destaque) 9%, transparent);
+}
+
+.markdown blockquote > :first-child {
+  margin-top: 0;
+}
+
+.markdown blockquote > :last-child {
+  margin-bottom: 0;
 }
 
 .markdown table {
   border-collapse: collapse;
-  margin: 1em 0;
+  margin: 1.2em 0;
   font-size: 0.95rem;
 }
 
 .markdown th,
 .markdown td {
   border: 1px solid var(--borda);
-  padding: 6px 12px;
+  padding: 7px 14px;
   text-align: left;
 }
 
 .markdown th {
+  color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 12%, var(--superficie));
+}
+
+.markdown tr:nth-child(even) td {
   background: var(--superficie);
 }
 
 .markdown code {
-  background: var(--superficie);
+  background: var(--superficie-hover);
   border-radius: 4px;
   padding: 1px 5px;
 }
@@ -996,12 +1289,15 @@ code {
 }
 
 .markdown pre code {
+  background: none;
   padding: 0;
 }
 
 .markdown hr {
+  width: 140px;
+  margin: 2em auto;
   border: none;
-  border-top: 1px solid var(--borda);
+  border-top: 2px solid color-mix(in srgb, var(--destaque) 45%, transparent);
 }
 
 .imagem-pendente {
@@ -1341,9 +1637,9 @@ select.campo {
   to { opacity: 1; transform: none; }
 }
 
-/* tela que abre */
+/* tela que abre ("backwards": com "both" o transform fica preso e os diálogos não cobrem a janela) */
 .pagina {
-  animation: subir 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: subir 320ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 
 .workspace {
@@ -1354,19 +1650,6 @@ select.campo {
 .entra {
   animation: subir 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(80ms + var(--ordem, 0) * 45ms);
-}
-
-/* cartão de RPG: levanta um pouco ao passar o mouse */
-.cartao {
-  transition: border-color 140ms, background 140ms, transform 140ms;
-}
-
-.cartao:hover {
-  transform: translateY(-2px);
-}
-
-.cartao:active {
-  transform: translateY(0) scale(0.99);
 }
 
 /* diálogos */

@@ -1,20 +1,26 @@
 import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { DockviewReact, positionToDirection, themeDark } from "dockview-react";
-import "dockview-react/dist/styles/dockview.css";
+import { DockviewReact, positionToDirection } from "dockview-react";
 import { listen } from "@tauri-apps/api/event";
 import { closeApp, getTree, loadLayout, saveLayout, setPending } from "../api";
 import { lerItem, temItem } from "../dnd";
+import { abrirSite, tema } from "../dock";
 import { afeta, useVersao } from "../mudancas";
 import { useDestaques } from "../busca/destaque";
 import { caminhosComRascunho, useRascunhos } from "../rascunhos";
-import { useNav } from "../store";
+import { abrirMesa } from "../som/canal";
+import { useAtivo, useNav } from "../store";
 import Sidebar from "../components/Sidebar";
+import BotaoAjuda, { PainelGuia, abrirGuia } from "../ajuda/Ajuda";
+import Desenho from "../ajuda/Desenho";
+import Dicas from "../ajuda/Dicas";
+import Aba from "../components/Aba";
+import Icone from "../components/Icone";
 import { Perguntar, PedirNome } from "../components/Dialogo";
 import NovoArquivo from "../components/NovoArquivo";
+import PainelSite from "../components/PainelSite";
+import BotaoSites from "../components/Sites";
 import { extensao, nomeBase } from "../viewers/caminhos";
 import { viewerPara } from "../viewers/registry";
-
-const tema = { ...themeDark, className: `${themeDark.className} hub-dock` };
 
 /** Workspace → painéis: quem abre arquivos (links entre .md usam isto). */
 const AbrirContexto = createContext(null);
@@ -43,17 +49,48 @@ function PainelArquivo({ params, api }) {
   );
 }
 
-const COMPONENTES = { arquivo: PainelArquivo };
+const COMPONENTES = { arquivo: PainelArquivo, site: PainelSite, guia: PainelGuia };
 
 function Vazio() {
   return (
     <div className="dock-vazio">
-      <p className="dock-vazio-titulo">Arraste um arquivo da barra lateral pra cá</p>
-      <p className="apagado">
-        Solte na borda de um painel pra dividir a tela. Clicar no arquivo abre ele como aba.
-      </p>
+      <p className="dock-vazio-titulo">Monte a sua tela</p>
+      <ol className="passos">
+        <li>
+          <Desenho nome="arrastar" />
+          Arraste um arquivo pra cá, ou clique nele
+        </li>
+        <li>
+          <Desenho nome="dividir" />
+          Solte o próximo na borda pra dividir a tela
+        </li>
+        <li>
+          <Desenho nome="tamanho" />
+          Puxe a linha do meio pra mudar o tamanho
+        </li>
+      </ol>
     </div>
   );
+}
+
+const DICAS = [
+  { alvo: "arquivos", texto: "Arraste um arquivo pro meio da tela. Soltando na borda de um painel, a tela divide." },
+  { alvo: "busca", texto: "Procura nos nomes e também dentro dos textos e PDFs." },
+  { alvo: "salvar", texto: "Gostou do arranjo? Salve, e ele abre igualzinho na próxima sessão." },
+];
+
+/** O arranjo sem o painel do guia: abrir o guia não conta como mudança no layout. */
+function semGuia(json) {
+  if (!json?.panels?.guia) return json;
+  const limpar = (no) => {
+    if (no.type === "leaf") {
+      const views = no.data.views.filter((v) => v !== "guia");
+      return views.length ? { ...no, data: { ...no.data, views } } : null;
+    }
+    return { ...no, data: no.data.map(limpar).filter(Boolean) };
+  };
+  const { guia: _, ...panels } = json.panels;
+  return { ...json, panels, grid: { ...json.grid, root: limpar(json.grid.root) } };
 }
 
 /**
@@ -61,7 +98,7 @@ function Vazio() {
  * mas não quando a janela é redimensionada. Usada pra saber se há mudança não salva.
  */
 function impressao(json) {
-  return JSON.stringify(json, (chave, valor) =>
+  return JSON.stringify(semGuia(json), (chave, valor) =>
     ["size", "width", "height", "activeView", "activeGroup"].includes(chave) ? undefined : valor,
   );
 }
@@ -158,6 +195,8 @@ export default function Workspace() {
       if (temItem(e.nativeEvent)) e.accept();
     });
     api.onDidLayoutChange(conferirSujo);
+    useAtivo.setState({ caminho: null });
+    api.onDidActivePanelChange(() => useAtivo.setState({ caminho: api.activePanel?.params?.caminho ?? null }));
 
     if (layout.arquivo) {
       loadLayout(rpg.pasta, layout.arquivo)
@@ -232,15 +271,17 @@ export default function Workspace() {
       <div className="workspace">
         <header className="barra">
           <button className="voltar" onClick={voltar}>
-            ← {rpg.nome}
+            <Icone nome="voltar" />
+            {rpg.nome}
           </button>
           <button
-            className="botao botao-pequeno"
+            className="botao botao-pequeno botao-icone"
             onClick={alternarSidebar}
             aria-pressed={sidebarAberta}
-            title={sidebarAberta ? "Esconder a barra lateral" : "Mostrar a barra lateral"}
+            aria-label="Arquivos do RPG"
+            title={sidebarAberta ? "Esconder os arquivos" : "Mostrar os arquivos"}
           >
-            {sidebarAberta ? "Esconder arquivos" : "Mostrar arquivos"}
+            <Icone nome="lateral" />
           </button>
           <h1 className="barra-titulo">
             {layout.nome}
@@ -249,17 +290,29 @@ export default function Workspace() {
           </h1>
           {aviso && <span className="barra-aviso" role="status">{aviso}</span>}
           <div className="barra-acoes">
+            <BotaoSites
+              rpg={rpg.pasta}
+              className="botao botao-pequeno"
+              aoAbrir={(site) => apiRef.current && abrirSite(apiRef.current, site)}
+            />
+            <button className="botao botao-pequeno" title="Mesa de som" onClick={() => abrirMesa(rpg).catch((e) => setErro(String(e)))}>
+              <Icone nome="mesa" />
+              Mesa de som
+            </button>
             <button className="botao botao-pequeno" onClick={() => setDialogo("salvar-como")} disabled={salvando}>
               Salvar como…
             </button>
             <button
               className="botao botao-pequeno botao-principal"
               onClick={salvar}
+              data-dica="salvar"
               disabled={salvando}
               title="Ctrl+S"
             >
+              <Icone nome="salvar" />
               {salvando ? "Salvando…" : "Salvar"}
             </button>
+            <BotaoAjuda className="botao botao-pequeno" aoAbrir={() => apiRef.current && abrirGuia(apiRef.current, "paineis")} />
           </div>
         </header>
 
@@ -285,6 +338,7 @@ export default function Workspace() {
           <main className="dock">
             <DockviewReact
               components={COMPONENTES}
+              defaultTabComponent={Aba}
               watermarkComponent={Vazio}
               onReady={aoFicarPronto}
               onDidDrop={aoSoltar}
@@ -293,6 +347,8 @@ export default function Workspace() {
             />
           </main>
         </div>
+
+        {arvore && <Dicas tela="layout" passos={DICAS} />}
 
         {novoEm !== null && (
           <NovoArquivo

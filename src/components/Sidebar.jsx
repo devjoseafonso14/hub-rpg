@@ -3,7 +3,8 @@ import { indicePara } from "../busca/indice";
 import { iniciarArrasto } from "../dnd";
 import ResultadosBusca from "./Busca";
 import { prepararPrevia, previaPronta } from "../previa";
-import { useNav } from "../store";
+import { useAtivo, useNav } from "../store";
+import Icone, { IconeItem, iconePara } from "./Icone";
 import { temViewer } from "../viewers/registry";
 
 /**
@@ -41,6 +42,7 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
     <div className="sidebar-topo">
       <input
         id="busca-campo"
+        data-dica="busca"
         className="campo busca-campo"
         type="search"
         value={termo}
@@ -55,7 +57,8 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
       />
       {!buscando && (
         <button className="botao botao-pequeno" onClick={() => novo("")} title="Criar um arquivo .md novo">
-          + Novo arquivo
+          <Icone nome="mais" />
+          Novo arquivo
         </button>
       )}
     </div>
@@ -71,7 +74,7 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
         {arvore.length === 0 ? (
           <p className="sidebar-aviso apagado">Nenhum arquivo neste RPG.</p>
         ) : (
-          <ul className="arvore" role="tree">
+          <ul className="arvore" role="tree" data-dica="arquivos">
             {arvore.map((no) => (
               <No key={no.caminho} no={no} nivel={0} ctx={ctx} />
             ))}
@@ -101,15 +104,23 @@ function arrastavel(rpg, item) {
 
 function No({ no, nivel, ctx }) {
   const rpg = useNav((s) => s.rpg.pasta);
-  const recuo = { paddingLeft: 8 + nivel * 14 };
   const { abertas, visitadas, alternar, abrir, novo } = ctx;
+  // o arquivo em foco ou, se ele está numa pasta fechada, a pasta
+  const ativo = useAtivo(
+    ({ caminho }) =>
+      caminho !== null &&
+      (caminho === (no.pagina ?? no.caminho) ||
+        (no.tipo === "pasta" && !abertas.has(no.caminho) && caminho.startsWith(`${no.caminho}/`))),
+  );
+  const linha = ativo ? "arvore-linha arvore-ativa" : "arvore-linha";
+  const recuo = { paddingLeft: 8 + nivel * 14 };
 
   if (no.tipo === "pasta") {
     const aberta = abertas.has(no.caminho);
     const pagina = no.pagina ? { caminho: no.pagina, nome: no.nome, extensao: "md" } : null;
     return (
       <li role="treeitem" aria-expanded={aberta}>
-        <div className="arvore-linha" style={recuo}>
+        <div className={linha} style={recuo}>
           <button
             className="arvore-seta"
             onClick={() => alternar(no.caminho)}
@@ -126,7 +137,8 @@ function No({ no, nivel, ctx }) {
             }}
             title={pagina ? `${no.nome}: abrir a página da pasta` : no.nome}
           >
-            {no.nome}
+            <IconeItem icone={no.icone} padrao="pasta" />
+            <span className="arvore-texto">{no.nome}</span>
           </button>
           <button
             className="arvore-mais"
@@ -152,7 +164,7 @@ function No({ no, nivel, ctx }) {
   const item = { caminho: no.caminho, nome: no.nome, extensao: no.extensao };
   return (
     <li role="treeitem">
-      <div className="arvore-linha" style={recuo}>
+      <div className={linha} style={recuo}>
         <span className="arvore-espaco" aria-hidden="true" />
         <button
           className={abre ? "arvore-nome" : "arvore-nome apagado sem-viewer"}
@@ -161,7 +173,8 @@ function No({ no, nivel, ctx }) {
           aria-disabled={!abre}
           title={abre ? no.caminho : `Ainda não dá pra abrir arquivos .${no.extensao || "sem extensão"}`}
         >
-          {no.nome}
+          <IconeItem icone={no.icone} padrao={iconePara(no.extensao)} />
+          <span className="arvore-texto">{no.nome}</span>
           {no.extensao && no.extensao !== "md" && <span className="arvore-ext">{no.extensao}</span>}
         </button>
       </div>

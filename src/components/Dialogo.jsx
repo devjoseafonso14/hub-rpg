@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /** Janela modal simples. Escape ou clique fora cancelam. */
-function Modal({ titulo, aoCancelar, children }) {
+export function Modal({ titulo, largo, aoCancelar, children }) {
   useEffect(() => {
     const tecla = (e) => e.key === "Escape" && aoCancelar();
     window.addEventListener("keydown", tecla);
@@ -10,7 +10,7 @@ function Modal({ titulo, aoCancelar, children }) {
 
   return (
     <div className="modal-fundo" onMouseDown={(e) => e.target === e.currentTarget && aoCancelar()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={largo ? "modal modal-largo" : "modal"} role="dialog" aria-modal="true" aria-label={titulo}>
         <h2 className="modal-titulo">{titulo}</h2>
         {children}
       </div>

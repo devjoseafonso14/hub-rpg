@@ -1,0 +1,181 @@
+/* ---------- guia ---------- */
+
+.guia {
+  padding: 16px 20px 24px;
+}
+
+.modal .guia {
+  padding: 0;
+}
+
+.guia-temas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.guia-temas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: 0.875rem;
+  color: var(--apagado);
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+}
+
+.guia-temas button:hover {
+  color: var(--texto);
+}
+
+.guia-temas button[aria-pressed="true"] {
+  color: var(--destaque);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--destaque) 10%, transparent);
+}
+
+.guia-corpo {
+  max-width: 620px;
+  margin-bottom: 20px;
+}
+
+.modal .guia-corpo {
+  min-height: 300px;
+}
+
+.guia-corpo p {
+  margin: 0 0 12px;
+}
+
+.guia-corpo :is(ol, ul) {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+.guia-corpo li {
+  margin-bottom: 6px;
+}
+
+.guia-corpo li::marker {
+  color: var(--destaque);
+}
+
+.guia-corpo .icone {
+  vertical-align: -0.2em;
+}
+
+.guia-passo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.guia-passo p {
+  flex: 1 1 180px;
+  margin: 0;
+}
+
+.guia-atalhos {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 18px;
+  margin: 0;
+}
+
+.guia-atalhos dd {
+  margin: 0;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 0.8em;
+  padding: 2px 7px;
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+
+/* ---------- desenhos ---------- */
+
+.desenho {
+  flex: none;
+  width: 120px;
+  height: 76px;
+  fill: var(--superficie);
+  stroke: var(--borda);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.desenho .aceso {
+  stroke: var(--destaque);
+  fill: color-mix(in srgb, var(--destaque) 18%, transparent);
+}
+
+.desenho .seta-desenho {
+  fill: none;
+}
+
+/* telas vazias que ensinam */
+.passos {
+  list-style: none;
+  margin: 24px 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px;
+}
+
+.passos li {
+  width: 170px;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: var(--apagado);
+}
+
+/* ---------- dicas ---------- */
+
+/* cobre tudo: nada atrás recebe clique, e os sites em painel se escondem */
+.dicas {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  overflow: hidden;
+  animation: aparecer 200ms ease-out both;
+}
+
+.dica-foco {
+  position: absolute;
+  border: 2px solid var(--destaque);
+  border-radius: 12px;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.6);
+}
+
+.dica-balao {
+  position: absolute;
+  width: 300px;
+  padding: 16px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  animation: surgir 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.dica-balao p {
+  margin: 0;
+}
+
+.dica-balao .modal-acoes {
+  margin-top: 14px;
+}

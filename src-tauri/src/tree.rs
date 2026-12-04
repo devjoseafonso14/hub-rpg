@@ -310,6 +310,7 @@ encontros/
 midia/
   manual [pdf]
   mapa [png]
+  nevoa [mp4]
 personagens/
   jogadores/
     heroi-teste [md]
@@ -328,6 +329,10 @@ sistemas/
     Alquimia (Mestre) [md]
     alquimia-rustica [pdf]
   magia [md]
+sons/
+  batida na porta [mp3]
+  musica de teste [mp3]
+  vento [mp3]
 notas [docx]
 "
         );

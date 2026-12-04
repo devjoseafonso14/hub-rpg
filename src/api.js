@@ -1,6 +1,6 @@
 // Único lugar do front que chama o Rust. Toda leitura/escrita de disco passa por aqui.
 // Erros chegam como texto em português (ex.: "caminho inválido: ../x").
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 /** Pasta raiz em uso, ou null se nenhuma foi escolhida. */
 export function getRoot() {
@@ -113,4 +113,56 @@ export function loadCache(rpg, nome) {
 
 export function saveCache(rpg, nome, conteudo) {
   return invoke("save_cache", { rpg, nome, conteudo });
+}
+
+/** Dados do RPG guardados na .hub: "mesa" (listas de som) ou "sites" (favoritos). null = ainda não tem. */
+export function loadData(rpg, nome) {
+  return invoke("load_data", { rpg, nome });
+}
+
+export function saveData(rpg, nome, dados) {
+  return invoke("save_data", { rpg, nome, dados });
+}
+
+/** Abre um site (https://...) numa janela separada e isolada. */
+export function openSite(url) {
+  return invoke("open_site", { url });
+}
+
+/** Abre (ou traz pra frente) a janela "mesa" ou "live". */
+export function openWindow(janela) {
+  return invoke("open_window", { janela });
+}
+
+/** Liga/desliga a tela cheia da tela da live. */
+export function toggleFullscreen() {
+  return invoke("toggle_fullscreen");
+}
+
+// Site dentro de um painel (um navegador por cima da janela). area: { x, y, largura, altura }.
+export function openSitePanel(id, url, area) {
+  return invoke("open_site_panel", { id, url, area });
+}
+
+/** Com área, mostra ali; com null, esconde (o site continua rodando). */
+export function placeSitePanel(id, area) {
+  return invoke("place_site_panel", { id, area });
+}
+
+/** acao: "voltar" | "avancar" | "recarregar" */
+export function navigateSitePanel(id, acao) {
+  return invoke("navigate_site_panel", { id, acao });
+}
+
+export function closeSitePanel(id) {
+  return invoke("close_site_panel", { id });
+}
+
+export function closeSitePanels() {
+  return invoke("close_site_panels");
+}
+
+/** Endereço pra tocar áudio/vídeo do RPG direto do disco, aos pedaços (protocolo `midia:`). */
+export function urlMidia(rpg, path) {
+  return convertFileSrc(`${rpg}/${path}`, "midia");
 }

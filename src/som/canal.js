@@ -1,0 +1,45 @@
+// Conversa entre as janelas: a mesa de som manda, a tela da live toca e responde o que está tocando.
+// (o som sai da tela da live de propósito: quem transmite essa janela transmite o som junto)
+//
+// mesa → live: { t: "oi" } | { t: "tocar", som } | { t: "ajustar", som } | { t: "parar", id }
+//              | { t: "pararTudo" } | { t: "fundo", fundo: { rpg, arquivo } | null }
+// live → mesa: { t: "pronta" } (acabou de abrir) | { t: "estado", tocando, bloqueado }
+//              | { t: "erro", texto } | { t: "tchau" }
+// som: { id, rpg, arquivo, nome, volume (0–100), loop, inicio, fim, duracao, natural?, pausa? }
+// (tempos em segundos ou null; natural = cada repetição muda um pouco, com até `pausa` s de silêncio antes)
+import { openWindow } from "../api";
+
+export function abrirCanal(aoReceber) {
+  const canal = new BroadcastChannel("hub-som");
+  canal.onmessage = (e) => aoReceber(e.data);
+  return canal;
+}
+
+// Qual RPG a mesa mostra: a janela principal grava, a mesa lê (e troca na hora, se já estiver aberta).
+const CHAVE_RPG = "hub.mesaRpg";
+
+const guardarRpg = ({ pasta, nome, cor }) => localStorage.setItem(CHAVE_RPG, JSON.stringify({ pasta, nome, cor }));
+
+/** O RPG mudou (cor): a mesa dele, se estiver aberta, acompanha. */
+export function atualizarMesa(rpg) {
+  if (rpgDaMesa()?.pasta === rpg.pasta) guardarRpg(rpg);
+}
+
+export function abrirMesa(rpg) {
+  guardarRpg(rpg);
+  return openWindow("mesa");
+}
+
+export function rpgDaMesa() {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_RPG));
+  } catch {
+    return null;
+  }
+}
+
+export function escutarRpgDaMesa(fn) {
+  const ouvir = (e) => e.key === CHAVE_RPG && fn(rpgDaMesa());
+  window.addEventListener("storage", ouvir);
+  return () => window.removeEventListener("storage", ouvir);
+}

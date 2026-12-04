@@ -1,6 +1,6 @@
 # HUB de RPG
 
-Escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o conteúdo em painéis que você monta, redimensiona e salva. App de desktop feito com Tauri (Rust + React). Não tem servidor nem internet: tudo fica nas suas pastas.
+Escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o conteúdo em painéis que você monta, redimensiona e salva. App de desktop feito com Tauri (Rust + React). Não tem servidor: tudo fica nas suas pastas, e a internet só é usada se você abrir um site pelo botão "Sites".
 
 O plano completo está no [BRIEFING.md](BRIEFING.md).
 
@@ -14,12 +14,13 @@ A pasta escolhida fica salva em `%APPDATA%\app.hubrpg\config.json`. Pra desinsta
 ### Organizar um RPG
 
 - **Sidebar = pastas.** Cada pasta vira um grupo, cada arquivo um item. Regras completas (ordem, prefixo `01-`, cabeçalho `titulo`/`ordem`/`oculto`, página da pasta) no [BRIEFING.md](BRIEFING.md), em "Como o HUB lê uma pasta".
-- **Formatos que abrem:** markdown (`.md`), PDF e imagens (`png`, `jpg`, `gif`, `webp`, `avif`, `bmp`, `svg`). Os outros aparecem apagados.
-- **`.hub/`** dentro do RPG é do HUB: `rpg.json` (nome, descrição, capa), `layouts/` (layouts salvos) e `modelos/`.
+- **`.hub/`** dentro do RPG é do HUB: `rpg.json` (nome, descrição, capa, cor), `layouts/` (layouts salvos) e `modelos/`.
 - **Modelos:** todo `.md` em `<RPG>/.hub/modelos/` aparece como modelo no "+ Novo arquivo". No texto, `{{nome}}` vira o nome digitado. Veja `exemplo/RPG Teste/.hub/modelos/Encontro.md`.
 - Dá pra editar um `.md` no próprio HUB: botão **Editar** no painel, depois **Salvar arquivo** (ou Ctrl+S no texto). O modo **Visual** tem botões (título, negrito, listas, tabela, link pra outro arquivo do RPG), sem precisar saber markdown; o modo **Markdown** mostra o texto cru. No Visual o HUB reescreve o markdown do arquivo do jeito dele ao salvar (ex.: alinha as tabelas); o conteúdo é o mesmo. Nada vai pro disco antes de salvar. A versão anterior fica guardada em `<rpg>/.hub/versoes/` (as 20 últimas de cada arquivo, com data em UTC no nome), e se o arquivo mudou em outro editor enquanto isso o HUB avisa em vez de gravar por cima.
 - **Formatos que abrem:** `.md` (ver e editar), PDF, imagens (`.png`, `.jpg`, `.gif`, `.webp`, `.svg`...) e `.docx` (só leitura, quase igual ao Word; pra editar, use o Word). Outros formatos aparecem apagados na barra lateral.
 - **Busca** (campo no topo da barra lateral, ou Ctrl+K): acha pelo nome do arquivo (tolera erro de digitação) e pelo texto de dentro dos `.md`, `.docx` e PDFs, sem ligar pra acento ou maiúscula. Clicar num trecho abre o arquivo já nele, com o termo destacado e ▲▼ pra andar entre as ocorrências (no PDF, entre as páginas). Na primeira busca o HUB lê o texto dos PDFs (livro grande demora um pouco) e guarda em `<rpg>/.hub/cache/busca-pdf.json`; depois só relê o PDF que mudar. PDF escaneado (só imagem) não tem texto pra achar.
+- **Sites** (botão no layout aberto e na mesa de som): abre sites como Tabletop Audio e Roll20 num painel, como se fosse um arquivo; o ↗ abre em janela separada. Adicione os seus; a lista é de cada RPG.
+- **Mesa de som** (botão na tela do RPG e no layout aberto): coloque os áudios (`.mp3`, `.ogg`, `.wav`, `.m4a`, `.flac`...) na pasta do RPG, crie listas ("Cidade", "Combate") e clique pra tocar. As listas são painéis: dá pra arrastar, redimensionar e juntar em abas. Cada som tem volume, loop, início e fim, e vários tocam juntos. Nos sons curtos, o modo "natural" (no "⋯") varia cada repetição. O som sai da **tela da live**, que mostra só o fundo escolhido (imagem, `.mp4` ou `.webm`): é essa janela que você transmite no Discord ou OBS. Dois cliques ou F11 deixam ela em tela cheia.
 - Também dá pra editar no seu editor de sempre: o painel atualiza sozinho ao salvar. O HUB nunca apaga nem renomeia arquivos do RPG; criar arquivo novo recusa nome que já existe.
 
 ## Desenvolver

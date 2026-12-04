@@ -1,17 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { deleteLayout, listLayouts } from "../api";
 import { useNav } from "../store";
+import { abrirMesa, atualizarMesa } from "../som/canal";
+import { salvarCor } from "../cores";
+import BotaoCor from "../components/BotaoCor";
 import { afeta, useVersao } from "../mudancas";
 import { Perguntar } from "../components/Dialogo";
+import BotaoSites from "../components/Sites";
+import Icone from "../components/Icone";
+import BotaoAjuda from "../ajuda/Ajuda";
+import Desenho from "../ajuda/Desenho";
+import Dicas from "../ajuda/Dicas";
+import Minimapa, { useLayoutSalvo } from "../components/Minimapa";
 
 const formatoData = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
   timeStyle: "short",
 });
 
+const DICAS = [
+  { alvo: "criar", texto: "Um layout guarda como os painéis ficam na tela. Faça um pra cada tipo de cena." },
+  { alvo: "mesa", texto: "Aqui você toca músicas e efeitos, e escolhe o que aparece na tela da live." },
+  { alvo: "sites", texto: "Abra o Tabletop Audio, o Roll20 ou outro site sem sair do HUB." },
+];
+
 /** Tela de um RPG: layouts salvos + "Criar layout". */
 export default function Layouts() {
-  const { rpg, irInicio, abrirLayout } = useNav();
+  const { rpg, irInicio, abrirLayout, mudarRpg } = useNav();
   const [layouts, setLayouts] = useState(undefined); // undefined = carregando
   const [erro, setErro] = useState(null);
   const [apagando, setApagando] = useState(null); // layout que espera confirmação
@@ -38,24 +53,45 @@ export default function Layouts() {
     }
   }
 
+  async function trocarCor(cor) {
+    try {
+      await salvarCor(rpg.pasta, cor);
+      mudarRpg({ cor });
+      atualizarMesa({ ...rpg, cor });
+    } catch (e) {
+      setErro(`Não deu pra trocar a cor: ${e}`);
+    }
+  }
+
   const criar = () => abrirLayout({ nome: "Novo layout" });
   const vazio = layouts && layouts.length === 0;
 
   return (
     <div className="pagina">
       <button className="voltar" onClick={irInicio}>
-        ← RPGs
+        <Icone nome="voltar" />
+        RPGs
       </button>
       <header className="cabecalho">
         <div>
           <h1 className="titulo">{rpg.nome}</h1>
           {rpg.descricao && <p className="subtitulo">{rpg.descricao}</p>}
         </div>
-        {layouts && !vazio && (
-          <button className="botao botao-principal" onClick={criar}>
-            Criar layout
+        <div className="cabecalho-acoes">
+          <BotaoCor rpg={rpg} aoEscolher={trocarCor} />
+          <BotaoSites rpg={rpg.pasta} className="botao" />
+          <button className="botao" data-dica="mesa" onClick={() => abrirMesa(rpg).catch((e) => setErro(String(e)))}>
+            <Icone nome="mesa" />
+            Mesa de som
           </button>
-        )}
+          {layouts && !vazio && (
+            <button className="botao botao-principal" data-dica="criar" onClick={criar}>
+              <Icone nome="mais" />
+              Criar layout
+            </button>
+          )}
+          <BotaoAjuda tema="paineis" />
+        </div>
       </header>
 
       {erro && <p className="aviso-erro">{erro}</p>}
@@ -68,7 +104,22 @@ export default function Layouts() {
             Um layout é um arranjo de painéis (fichas, mapas, regras) que você monta uma vez e
             abre de uma vez na sessão.
           </p>
-          <button className="botao botao-principal botao-grande" onClick={criar}>
+          <ol className="passos">
+            <li>
+              <Desenho nome="arrastar" />
+              Arraste os arquivos que você usa
+            </li>
+            <li>
+              <Desenho nome="dividir" />
+              Arrume do jeito que quiser
+            </li>
+            <li>
+              <Desenho nome="tamanho" />
+              Ajuste os tamanhos e salve
+            </li>
+          </ol>
+          <button className="botao botao-principal botao-grande" data-dica="criar" onClick={criar}>
+            <Icone nome="mais" />
             Criar layout
           </button>
         </section>
@@ -77,30 +128,25 @@ export default function Layouts() {
       {layouts && layouts.length > 0 && (
         <>
           <h2 className="secao">Layouts</h2>
-          <ul className="lista">
+          <ul className="grade">
             {layouts.map((l, i) => (
-              <li key={l.arquivo} className="lista-item entra" style={{ "--ordem": Math.min(i, 12) }}>
-                <button className="linha" onClick={() => abrirLayout(l)}>
-                  <span className="linha-nome">{l.nome}</span>
-                  {l.modificado && (
-                    <span className="apagado">
-                      editado em {formatoData.format(new Date(l.modificado))}
-                    </span>
-                  )}
-                </button>
+              <li key={l.arquivo} className="layout entra" style={{ "--ordem": Math.min(i, 12) }}>
+                <CartaoLayout rpg={rpg.pasta} layout={l} aoAbrir={() => abrirLayout(l)} />
                 <button
-                  className="linha-acao"
+                  className="layout-apagar"
                   onClick={() => setApagando(l)}
                   aria-label={`Apagar o layout ${l.nome}`}
                   title="Apagar layout"
                 >
-                  Apagar
+                  <Icone nome="lixeira" />
                 </button>
               </li>
             ))}
           </ul>
         </>
       )}
+
+      {layouts && <Dicas tela="layouts" passos={DICAS} />}
 
       {apagando && (
         <Perguntar
@@ -111,5 +157,20 @@ export default function Layouts() {
         />
       )}
     </div>
+  );
+}
+
+function CartaoLayout({ rpg, layout, aoAbrir }) {
+  const dados = useLayoutSalvo(rpg, layout.arquivo, layout.modificado);
+  return (
+    <button className="cartao" onClick={aoAbrir}>
+      <Minimapa dados={dados} />
+      <span className="cartao-texto">
+        <span className="cartao-nome">{layout.nome}</span>
+        {layout.modificado && (
+          <span className="cartao-desc">editado em {formatoData.format(new Date(layout.modificado))}</span>
+        )}
+      </span>
+    </button>
   );
 }

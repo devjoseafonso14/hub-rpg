@@ -16,6 +16,9 @@ pub struct Rpg {
     /// Caminho relativo da imagem de capa dentro do RPG.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capa: Option<String>,
+    /// Nome de uma cor da paleta do front (`src/cores.js`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cor: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -23,6 +26,7 @@ struct RpgJson {
     nome: Option<String>,
     descricao: Option<String>,
     capa: Option<String>,
+    cor: Option<String>,
 }
 
 fn limpo(s: Option<String>) -> Option<String> {
@@ -53,6 +57,7 @@ pub fn listar(raiz: &Path) -> HubResult<Vec<Rpg>> {
             pasta,
             descricao: limpo(info.descricao),
             capa: limpo(info.capa),
+            cor: limpo(info.cor),
         });
     }
     rpgs.sort_by(|a, b| sort::compara_nomes(&a.nome, &b.nome));
@@ -91,7 +96,7 @@ mod tests {
         fs::create_dir_all(r.join("Campanha 2/.hub")).unwrap();
         fs::write(
             r.join("Campanha 2/.hub/rpg.json"),
-            r#"{ "nome": "Campanha", "descricao": "  " }"#,
+            r#"{ "nome": "Campanha", "descricao": "  ", "cor": "roxo" }"#,
         )
         .unwrap();
         fs::create_dir_all(r.join("Quebrado/.hub")).unwrap();
@@ -111,5 +116,6 @@ mod tests {
             ]
         );
         assert_eq!(rpgs[0].descricao, None);
+        assert_eq!(rpgs[0].cor.as_deref(), Some("roxo"));
     }
 }

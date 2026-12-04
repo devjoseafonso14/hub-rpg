@@ -1,9 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões da janela principal: só o núcleo do Tauri. Disco só pelos comandos do HUB.",
-  "windows": [
-    "main"
+  "description": "Permissões das janelas do HUB: só o núcleo do Tauri. Disco só pelos comandos do HUB.",
+  "webviews": [
+    "main",
+    "mesa",
+    "live"
   ],
   "permissions": [
     "core:default"

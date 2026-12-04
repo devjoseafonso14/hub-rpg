@@ -1,0 +1,311 @@
+// Motor de som da tela da live (Web Audio). Vários sons ao mesmo tempo, cada um com volume,
+// loop e trecho (início e fim).
+//
+// - Som curto (efeito, pássaros): vai inteiro pra memória; no loop, o fim já vem misturado com o começo.
+//   No modo natural, cada repetição tem volume e pausa diferentes.
+// - Som longo (música, ambiente de 10 min): toca aos pedaços, direto do disco; no loop, o fim
+//   se mistura com o começo.
+import { readFileBytes, urlMidia } from "../api";
+import { CURTO } from "./tempo";
+
+const CACHE_MAX = 180; // segundos de som curto guardados na memória
+const ENTRADA = 0.6;
+const SAIDA = 0.8;
+const EMENDA = 3; // mistura do fim com o começo, no loop de som longo
+const EMENDA_CURTA = 0.8; // idem, no curto (no máximo 1/8 do trecho, pra não atropelar o ritmo)
+
+/** Trecho que toca, já dentro da duração do arquivo. */
+function trecho(som, duracao) {
+  const inicio = Math.min(som.inicio ?? 0, Math.max(0, duracao - 0.1));
+  const fim = som.fim != null && som.fim > inicio + 0.05 ? Math.min(som.fim, duracao) : duracao;
+  return { inicio, fim };
+}
+
+/**
+ * Cópia do som com o fim do trecho já misturado com o começo. Depois da mistura, o loop volta pro
+ * ponto em que o começo parou (`loopStart`), então não tem emenda pra ouvir.
+ */
+export function costurar(buffer, { inicio, fim }) {
+  const taxa = buffer.sampleRate;
+  const a = Math.round(inicio * taxa);
+  const b = Math.min(Math.round(fim * taxa), buffer.length);
+  const n = Math.floor(Math.min(EMENDA_CURTA * taxa, (b - a) / 8));
+  const novo = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: taxa });
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const de = buffer.getChannelData(c);
+    const para = novo.getChannelData(c);
+    para.set(de);
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 1) / n) * (Math.PI / 2);
+      para[b - n + i] = de[b - n + i] * Math.cos(x) + de[a + i] * Math.sin(x);
+    }
+  }
+  return { buffer: novo, loopStart: (a + n) / taxa, loopEnd: b / taxa };
+}
+
+export function criarMotor({ aoMudar, aoErro }) {
+  const ctx = new AudioContext();
+  // segura o pico quando muitos sons somam, pra não estourar
+  const saida = new DynamicsCompressorNode(ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
+  saida.connect(ctx.destination);
+  ctx.onstatechange = () => aoMudar();
+
+  const vozes = new Set(); // { som, fonte } (fonte = null enquanto carrega)
+  const cache = new Map(); // "rpg/arquivo" → Promise<AudioBuffer>
+
+  function rampa(param, alvo, duracao) {
+    const de = param.value;
+    const curva = Float32Array.from({ length: 33 }, (_, i) => {
+      const x = (i / 32) * (Math.PI / 2);
+      return alvo > de ? de + (alvo - de) * Math.sin(x) : alvo + (de - alvo) * Math.cos(x);
+    });
+    param.cancelScheduledValues(ctx.currentTime);
+    param.setValueCurveAtTime(curva, ctx.currentTime, Math.max(0.01, duracao));
+  }
+
+  // o ouvido percebe volume em curva, não em linha reta
+  const ganhoDe = (som) => (som.volume / 100) ** 2;
+
+  function criarGanho(som) {
+    const ganho = new GainNode(ctx, { gain: ganhoDe(som) });
+    ganho.connect(saida);
+    return ganho;
+  }
+
+  async function carregar(som) {
+    const chave = `${som.rpg}/${som.arquivo}`;
+    let promessa = cache.get(chave);
+    cache.delete(chave); // volta pro fim da fila (o mais antigo sai primeiro)
+    promessa ??= readFileBytes(som.rpg, som.arquivo).then((b) => ctx.decodeAudioData(b));
+    cache.set(chave, promessa);
+    try {
+      const buffer = await promessa;
+      let total = 0;
+      for (const [c, p] of [...cache].reverse()) {
+        total += (await p.catch(() => null))?.duration ?? 0;
+        if (total > CACHE_MAX && c !== chave) cache.delete(c);
+      }
+      return buffer;
+    } catch (e) {
+      cache.delete(chave);
+      throw e;
+    }
+  }
+
+  function tocarCurto(som, buffer, aoAcabar) {
+    const ganho = criarGanho(som);
+    let atual = null; // { env, fonte, posicao }
+    let parou = false;
+
+    function iniciar(s, de, entrada, espera = 0) {
+      const f = trecho(s, buffer.duration);
+      const base = de >= f.inicio && de < f.fim ? de : f.inicio;
+      const quando = ctx.currentTime + espera;
+      const natural = s.loop && s.natural;
+      const volta = s.loop && !natural ? costurar(buffer, f) : null;
+      const env = new GainNode(ctx, { gain: entrada || natural ? 0 : 1 });
+      const fonte = volta
+        ? new AudioBufferSourceNode(ctx, { ...volta, loop: true })
+        : new AudioBufferSourceNode(ctx, { buffer });
+      fonte.connect(env).connect(ganho);
+      if (volta) fonte.start(0, base);
+      else fonte.start(quando, base, f.fim - base);
+      if (natural) {
+        // volume desta repetição, com as pontas suaves pra não estalar
+        const volume = 0.55 + Math.random() * 0.45;
+        const acaba = quando + f.fim - base;
+        const ponta = Math.min(0.03, (f.fim - base) / 4);
+        env.gain.setValueAtTime(0, quando);
+        env.gain.linearRampToValueAtTime(volume, quando + ponta);
+        env.gain.setValueAtTime(volume, acaba - ponta);
+        env.gain.linearRampToValueAtTime(0, acaba);
+      } else if (entrada) rampa(env.gain, 1, entrada);
+
+      const este = {
+        env,
+        fonte,
+        posicao() {
+          const p = base + Math.max(0, ctx.currentTime - quando);
+          if (!volta || p < volta.loopEnd) return Math.min(p, f.fim);
+          return volta.loopStart + ((p - volta.loopStart) % (volta.loopEnd - volta.loopStart));
+        },
+      };
+      fonte.onended = () => {
+        env.disconnect();
+        if (este !== atual) return; // foi trocada por outra (mudou o trecho ou o loop)
+        if (natural && !parou) return iniciar(som, -1, 0, Math.random() * (som.pausa ?? 0));
+        ganho.disconnect();
+        aoAcabar();
+      };
+      atual = este;
+    }
+
+    function sair(voz, duracao) {
+      rampa(voz.env.gain, 0, duracao);
+      voz.fonte.stop(ctx.currentTime + duracao);
+    }
+
+    iniciar(som, -1, som.loop ? ENTRADA : 0);
+    return {
+      posicao: () => atual.posicao(),
+      ajustar(novo, antigo) {
+        ganho.gain.setTargetAtTime(ganhoDe(novo), ctx.currentTime, 0.02);
+        som = novo;
+        if (["loop", "natural", "inicio", "fim"].every((c) => novo[c] === antigo[c])) return;
+        const velho = atual;
+        iniciar(novo, velho.posicao(), 0.05); // continua de onde estava
+        sair(velho, 0.05);
+      },
+      parar() {
+        parou = true;
+        sair(atual, SAIDA);
+      },
+    };
+  }
+
+  function tocarLongo(som, aoAcabar, aoFalhar) {
+    const ganho = criarGanho(som);
+    let atual = null;
+    let proximo = null;
+    let acabou = false;
+
+    function abrir() {
+      const el = new Audio();
+      const env = new GainNode(ctx, { gain: 0 });
+      const t = { el, env };
+      el.crossOrigin = "anonymous";
+      el.preload = "auto";
+      el.onloadedmetadata = () => (el.currentTime = trecho(som, el.duration).inicio);
+      el.ontimeupdate = () => t === atual && conferir();
+      el.onended = () => t === atual && (som.loop ? trocar(0.05) : terminar(0.05));
+      el.onerror = () => {
+        if (acabou) return;
+        terminar(0.05);
+        aoFalhar();
+      };
+      el.src = urlMidia(som.rpg, som.arquivo);
+      ctx.createMediaElementSource(el).connect(env).connect(ganho);
+      return t;
+    }
+
+    function entrar(t, duracao) {
+      atual = t;
+      t.el.play().catch(() => {}); // arquivo ruim cai no onerror
+      rampa(t.env.gain, 1, duracao);
+    }
+
+    function sair(t, duracao) {
+      if (!t) return;
+      rampa(t.env.gain, 0, duracao);
+      setTimeout(() => {
+        t.el.onerror = null;
+        t.el.pause();
+        t.el.removeAttribute("src");
+        t.el.load(); // solta o arquivo
+        t.env.disconnect();
+      }, duracao * 1000 + 50);
+    }
+
+    function trocar(duracao) {
+      const velho = atual;
+      entrar(proximo ?? abrir(), duracao);
+      proximo = null;
+      sair(velho, duracao);
+    }
+
+    function terminar(duracao) {
+      if (acabou) return;
+      acabou = true;
+      sair(atual, duracao);
+      sair(proximo, 0);
+      atual = proximo = null;
+      setTimeout(() => ganho.disconnect(), duracao * 1000 + 100);
+      aoAcabar();
+    }
+
+    // roda ~4 vezes por segundo enquanto toca
+    function conferir() {
+      const { inicio, fim } = trecho(som, atual.el.duration);
+      const resta = fim - atual.el.currentTime;
+      if (som.loop) {
+        const emenda = Math.min(EMENDA, (fim - inicio) / 4);
+        if (resta < emenda + 5 && !proximo) proximo = abrir(); // deixa o começo pronto
+        if (resta <= emenda) trocar(emenda);
+      } else if (resta <= 0.3 && fim < atual.el.duration) {
+        terminar(Math.max(0.05, resta));
+      }
+    }
+
+    entrar(abrir(), ENTRADA);
+    return {
+      posicao: () => atual?.el.currentTime ?? 0,
+      ajustar(novo, antigo) {
+        ganho.gain.setTargetAtTime(ganhoDe(novo), ctx.currentTime, 0.02);
+        som = novo;
+        if (novo.inicio !== antigo.inicio && proximo) {
+          sair(proximo, 0); // o começo mudou: prepara de novo
+          proximo = null;
+        }
+      },
+      parar: () => terminar(SAIDA),
+    };
+  }
+
+  async function tocar(som) {
+    const voz = { som, fonte: null };
+    const acabou = () => vozes.delete(voz) && aoMudar();
+    const falhou = () => {
+      vozes.delete(voz);
+      aoMudar();
+      aoErro(`Não deu pra tocar “${som.nome}”. O arquivo sumiu ou o formato não é aceito.`);
+    };
+    vozes.add(voz);
+    aoMudar();
+    try {
+      if (som.duracao && som.duracao <= CURTO) {
+        const buffer = await carregar(som);
+        if (vozes.has(voz)) voz.fonte = tocarCurto(voz.som, buffer, acabou);
+      } else {
+        voz.fonte = tocarLongo(som, acabou, falhou);
+      }
+    } catch {
+      falhou();
+    }
+  }
+
+  function parar(id) {
+    for (const voz of [...vozes]) {
+      if (id !== undefined && voz.som.id !== id) continue;
+      vozes.delete(voz);
+      voz.fonte?.parar();
+    }
+    aoMudar();
+  }
+
+  return {
+    tocar,
+    parar,
+    pararTudo: () => parar(),
+    ajustar(som) {
+      for (const voz of vozes) {
+        if (voz.som.id !== som.id) continue;
+        voz.fonte?.ajustar(som, voz.som);
+        voz.som = som;
+      }
+    },
+    /** O que está tocando: [{ id, nome, posicao }], sem repetir o mesmo som. */
+    tocando: () => [
+      ...new Map(
+        [...vozes].map((v) => [v.som.id, { id: v.som.id, nome: v.som.nome, posicao: v.fonte?.posicao() ?? 0 }]),
+      ).values(),
+    ],
+    bloqueado: () => ctx.state === "suspended",
+    liberar: () => ctx.resume(),
+    esquecerArquivos: () => cache.clear(),
+    fechar() {
+      parar();
+      ctx.onstatechange = null;
+      ctx.close();
+    },
+  };
+}

@@ -17,11 +17,12 @@
         "height": 800,
         "minWidth": 800,
         "minHeight": 500,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AudioServiceOutOfProcess"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; font-src 'self' data: blob:"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; font-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; media-src 'self' midia: http://midia.localhost"
     }
   },
   "bundle": {
@@ -37,7 +38,7 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Escudo de mestre: lê as pastas dos seus RPGs e mostra em painéis.",
-    "longDescription": "Escudo de mestre que roda no PC. Lê pastas de documentos de RPG (markdown, PDF, imagens) e mostra o conteúdo em painéis que você monta, redimensiona e salva como layouts. Não usa internet nem altera os arquivos dos RPGs.",
+    "longDescription": "Escudo de mestre que roda no PC. Lê pastas de documentos de RPG (markdown, PDF, imagens) e mostra o conteúdo em painéis que você monta, redimensiona e salva como layouts. Só usa internet se você abrir um site nele, e não altera os arquivos dos RPGs.",
     "category": "RolePlayingGame",
     "windows": {
       "nsis": {

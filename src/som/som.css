@@ -1,0 +1,315 @@
+/* Tela da live: só o fundo. */
+.live {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  overflow: hidden;
+  user-select: none;
+}
+
+.live-camada,
+.live-fundo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.live-camada {
+  isolation: isolate;
+  background: #000;
+  opacity: 0;
+}
+
+.live-pronta {
+  opacity: 1;
+  animation: live-surge 1s ease;
+}
+
+@keyframes live-surge {
+  from {
+    opacity: 0;
+  }
+}
+
+.live-fundo {
+  object-fit: cover;
+}
+
+/* Mesa de som */
+.mesa {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.mesa-barra .barra-titulo {
+  flex: 0 1 auto;
+}
+
+.mesa-fundo {
+  display: flex;
+  align-items: center;
+}
+
+.mesa-fundo-nome {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-aberta {
+  color: var(--destaque);
+  border-color: var(--destaque);
+}
+
+/* listas, na barra de cima: com muitas, rola de lado */
+.mesa-listas {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.mesa-aba {
+  flex: none;
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 0.875rem;
+  color: var(--apagado);
+}
+
+.mesa-aba:hover {
+  color: var(--texto);
+}
+
+.mesa-aba[aria-pressed="true"] {
+  color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 12%, transparent);
+  border-color: color-mix(in srgb, var(--destaque) 55%, transparent);
+}
+
+/* o que está tocando, no rodapé: altura fixa, pra os painéis não pularem */
+.mesa-tocando {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  overflow-x: auto;
+  background: var(--superficie);
+  border-top: 1px solid var(--borda);
+}
+
+.tocando {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: color-mix(in srgb, var(--destaque) 16%, var(--superficie));
+  border: 1px solid color-mix(in srgb, var(--destaque) 45%, transparent);
+  border-radius: 999px;
+  padding: 3px 12px 3px 8px;
+  font-size: 0.875rem;
+}
+
+.tocando .icone,
+.mesa-tocando .botao .icone {
+  fill: currentColor;
+}
+
+.mesa-corpo {
+  flex: 1;
+  min-height: 0;
+}
+
+.mesa-lista {
+  padding: 10px;
+}
+
+.mesa-lista header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mesa-lista ul {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+.som {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 8px 8px 10px;
+  background: var(--superficie);
+  min-width: 0;
+}
+
+.som-tocando {
+  border-color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 10%, var(--superficie));
+}
+
+.som-linha {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.som-botao {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 16%, transparent);
+  transition: transform 120ms;
+}
+
+.som-botao .icone {
+  fill: currentColor;
+}
+
+.som-tocar:hover .som-botao {
+  transform: scale(1.08);
+}
+
+.som-tocando .som-botao {
+  color: var(--destaque-texto);
+  background: var(--destaque);
+}
+
+.som-progresso {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--destaque);
+  transform-origin: left;
+}
+
+.som-tocar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 2px;
+}
+
+.som-tocar:hover,
+.som-tocando .som-tocar {
+  color: var(--destaque);
+}
+
+.som-nome {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.som-posicao {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.som-opcao {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 5px 7px;
+  color: var(--apagado);
+}
+
+.som-opcao .icone {
+  display: block;
+}
+
+.som-opcao:hover {
+  color: var(--texto);
+  background: var(--superficie-hover);
+}
+
+.som-opcao[aria-pressed="true"] {
+  color: var(--destaque);
+  border-color: color-mix(in srgb, var(--destaque) 45%, transparent);
+}
+
+.som-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  font-size: 0.8rem;
+  color: var(--apagado);
+}
+
+.som-volume input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--destaque);
+}
+
+.som-volume span {
+  width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.som-ajustes {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 8px 4px 4px;
+  border-top: 1px solid var(--borda);
+}
+
+.som-tempo {
+  display: grid;
+  grid-template-columns: 3.5em 6em auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.som-tempo .campo {
+  padding: 4px 8px;
+}
+
+.som-natural {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  accent-color: var(--destaque);
+}
+
+.som-aviso {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--erro);
+}
+
+.lista-escolha .escolhido {
+  color: var(--destaque);
+}

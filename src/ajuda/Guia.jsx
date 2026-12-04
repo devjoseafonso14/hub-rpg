@@ -1,0 +1,143 @@
+import { useState } from "react";
+import Icone from "../components/Icone";
+import Desenho from "./Desenho";
+import { reverDicas } from "./Dicas";
+
+const TEMAS = [
+  {
+    id: "comeco",
+    nome: "Começo",
+    icone: "pasta",
+    corpo: (
+      <>
+        <p>
+          O HUB lê uma pasta do seu PC. <strong>Cada subpasta dela é um RPG</strong>, e os arquivos que você já tem
+          aparecem sozinhos.
+        </p>
+        <ol>
+          <li>Na tela inicial, escolha a pasta onde ficam os seus RPGs.</li>
+          <li>Clique num RPG e crie um <strong>layout</strong>: o arranjo de painéis que você quer ver na sessão.</li>
+          <li>Salve. Na próxima sessão, tudo abre do mesmo jeito com um clique.</li>
+        </ol>
+        <p className="apagado">O HUB nunca apaga nem renomeia os arquivos dos seus RPGs.</p>
+      </>
+    ),
+  },
+  {
+    id: "paineis",
+    nome: "Painéis",
+    icone: "layout",
+    corpo: (
+      <>
+        <div className="guia-passo">
+          <Desenho nome="arrastar" />
+          <p><strong>Abrir:</strong> arraste um arquivo da lateral pro meio da tela, ou clique nele pra abrir como aba.</p>
+        </div>
+        <div className="guia-passo">
+          <Desenho nome="dividir" />
+          <p><strong>Dividir:</strong> solte perto da borda de um painel. Dá pra arrastar as abas do mesmo jeito.</p>
+        </div>
+        <div className="guia-passo">
+          <Desenho nome="tamanho" />
+          <p><strong>Mudar o tamanho:</strong> puxe a linha entre dois painéis.</p>
+        </div>
+      </>
+    ),
+  },
+  {
+    id: "arquivos",
+    nome: "Arquivos",
+    icone: "texto",
+    corpo: (
+      <>
+        <p>Abre textos (<code>.md</code>), PDF, Word (<code>.docx</code>) e imagens. Se o arquivo mudar no PC, o painel atualiza sozinho.</p>
+        <ul>
+          <li><strong>Criar:</strong> “Novo arquivo”, ou o <strong>+</strong> que aparece ao passar o mouse numa pasta.</li>
+          <li><strong>Editar:</strong> botão “Editar” no painel do texto. Só grava quando você salva.</li>
+          <li><strong>Procurar:</strong> <kbd>Ctrl</kbd> <kbd>K</kbd> busca nos nomes e dentro dos textos e PDFs.</li>
+        </ul>
+        <p className="apagado">PDF e Word são só pra leitura.</p>
+      </>
+    ),
+  },
+  {
+    id: "sites",
+    nome: "Sites",
+    icone: "globo",
+    corpo: (
+      <>
+        <p>O botão “Sites” guarda os endereços que você usa na mesa, como Tabletop Audio e Roll20.</p>
+        <ul>
+          <li>Com um layout ou a mesa de som aberta, o site abre num painel, do lado das suas fichas.</li>
+          <li>O ícone <Icone nome="fora" /> abre numa janela separada.</li>
+        </ul>
+        <p className="apagado">É a única parte do HUB que usa a internet.</p>
+      </>
+    ),
+  },
+  {
+    id: "som",
+    nome: "Som e live",
+    icone: "mesa",
+    corpo: (
+      <>
+        <div className="guia-passo">
+          <Desenho nome="som" />
+          <p>Você controla na <strong>mesa de som</strong>, e o som sai pela <strong>tela da live</strong>.</p>
+        </div>
+        <ol>
+          <li>Coloque os áudios na pasta do RPG.</li>
+          <li>Crie uma lista pra cada momento, como “Cidade” ou “Combate”, e adicione os sons.</li>
+          <li>Clique pra tocar. Vários sons tocam juntos, cada um com seu volume.</li>
+          <li>Escolha uma imagem ou um vídeo de fundo.</li>
+          <li>Na chamada, compartilhe a janela “HUB de RPG - Live” com o som ligado.</li>
+        </ol>
+        <p>
+          Em <Icone nome="ajustes" /> dá pra escolher onde o som começa e termina. Nos efeitos curtos, o modo{" "}
+          <strong>Natural</strong> faz cada repetição sair um pouco diferente.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "atalhos",
+    nome: "Atalhos",
+    icone: "estrela",
+    corpo: (
+      <dl className="guia-atalhos">
+        <dt><kbd>F1</kbd></dt><dd>Abrir este guia</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Buscar nos arquivos</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Salvar o layout ou, editando, o arquivo</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Fechar um aviso ou limpar a busca</dd>
+        <dt><kbd>F11</kbd></dt><dd>Tela cheia na live (ou dois cliques nela)</dd>
+      </dl>
+    ),
+  },
+];
+
+/** Guia de uso. `tema`: por onde começa. `aoRever`: chamado antes de mostrar as dicas de novo. */
+export default function Guia({ tema, aoRever }) {
+  const [atual, setAtual] = useState(tema ?? "comeco");
+  return (
+    <div className="guia">
+      <nav className="guia-temas" aria-label="Assuntos">
+        {TEMAS.map((t) => (
+          <button key={t.id} aria-pressed={t.id === atual} onClick={() => setAtual(t.id)}>
+            <Icone nome={t.icone} />
+            {t.nome}
+          </button>
+        ))}
+      </nav>
+      <div className="guia-corpo">{TEMAS.find((t) => t.id === atual)?.corpo}</div>
+      <button
+        className="botao botao-pequeno"
+        onClick={() => {
+          aoRever?.();
+          reverDicas();
+        }}
+      >
+        Ver as dicas de novo
+      </button>
+    </div>
+  );
+}

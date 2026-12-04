@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { indicePara } from "../busca/indice";
+import Icone, { iconePara } from "./Icone";
 
 /**
  * Resultados da busca na sidebar: primeiro os arquivos cujo nome bate, depois os que têm o
@@ -38,6 +39,7 @@ export default function ResultadosBusca({ rpg, termo, abrir }) {
               <li key={item.caminho}>
                 <button className="busca-item" onClick={() => abrir(item)} title={item.caminho}>
                   <span className="busca-nome">
+                    <Icone nome={iconePara(item.extensao)} />
                     {item.nome}
                     {item.extensao && item.extensao !== "md" && <span className="arvore-ext">{item.extensao}</span>}
                   </span>
@@ -61,6 +63,7 @@ export default function ResultadosBusca({ rpg, termo, abrir }) {
                   title={item.caminho}
                 >
                   <span className="busca-nome">
+                    <Icone nome={iconePara(item.extensao)} />
                     {item.nome}
                     {item.extensao === "pdf" && <span className="arvore-ext">pdf</span>}
                     <span className="busca-total">{total}×</span>
