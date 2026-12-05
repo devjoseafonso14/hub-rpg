@@ -44,7 +44,7 @@ pub fn montar(raiz: &Path, rpg: &str, partes: Partes) -> HubResult<Value> {
         out["layouts"] = lista.into();
     }
     if partes.mesa && let Some(mesa) = dados::ler(raiz, rpg, "mesa")? {
-        out["mesa"] = json!({ "fundo": mesa.get("fundo"), "listas": mesa.get("listas") });
+        out["mesa"] = json!({ "fundo": mesa.get("fundo"), "fila": mesa.get("fila"), "listas": mesa.get("listas") });
     }
     if partes.sites && let Some(sites) = dados::ler(raiz, rpg, "sites")? {
         out["sites"] = sites;
@@ -63,8 +63,11 @@ struct Pacote {
     rpg: String,
     layouts: Vec<(String, Value)>,
     fundo: Option<String>,
+    /// Imagens e vídeos da live.
+    fila: Vec<String>,
     listas: Vec<(String, Vec<Value>)>,
-    sites: Vec<(String, String)>,
+    /// Nome, endereço e pasta.
+    sites: Vec<(String, String, Option<String>)>,
     cor: Option<String>,
     /// Arquivos do RPG citados nos layouts e nas listas.
     arquivos: BTreeSet<String>,
@@ -146,10 +149,10 @@ impl Pacote {
         limpo.insert("nome".into(), texto(som.get("nome"), "Som").into());
         let volume = som.get("volume").and_then(Value::as_f64).unwrap_or(70.0).clamp(0.0, 100.0);
         limpo.insert("volume".into(), volume.into());
-        for campo in ["loop", "natural"] {
+        for campo in ["loop", "natural", "passa"] {
             limpo.insert(campo.into(), (som.get(campo) == Some(&Value::Bool(true))).into());
         }
-        for campo in ["inicio", "fim", "duracao", "pausa"] {
+        for campo in ["inicio", "fim", "duracao", "pausa", "entra", "mistura"] {
             let n = som.get(campo).and_then(Value::as_f64).filter(|n| *n >= 0.0);
             limpo.insert(campo.into(), n.map_or(Value::Null, Value::from));
         }
@@ -180,6 +183,10 @@ fn conferir(conteudo: &str) -> HubResult<Pacote> {
         if mesa.get("fundo").is_some_and(|f| !f.is_null()) {
             p.fundo = Some(p.caminho(mesa.get("fundo"))?);
         }
+        for c in itens(mesa.get("fila"), "imagens da live")? {
+            let c = p.caminho(Some(c))?;
+            p.fila.push(c);
+        }
         for l in itens(mesa.get("listas"), "listas de som")? {
             let mut sons = Vec::new();
             for s in itens(l.get("sons"), "sons")? {
@@ -189,8 +196,12 @@ fn conferir(conteudo: &str) -> HubResult<Pacote> {
         }
     }
     for s in itens(v.get("sites"), "sites")? {
+        let pasta = Some(texto(s.get("pasta"), "")).filter(|p| !p.is_empty());
+        if s.get("url").is_none() && pasta.is_some() {
+            continue; // só marca que a pasta existe: entra junto com os sites dela
+        }
         let url = Pacote::url(s.get("url"))?;
-        p.sites.push((texto(s.get("nome"), &url), url));
+        p.sites.push((texto(s.get("nome"), &url), url, pasta));
     }
     p.cor = v
         .get("cor")
@@ -289,7 +300,7 @@ pub fn previa(raiz: &Path, rpg: &str, conteudo: &str) -> HubResult<Previa> {
     Ok(Previa {
         layouts: p.layouts.iter().map(|(n, d)| item(n, atual.tem_layout(n, d))).collect(),
         listas: p.listas.iter().map(|(n, s)| item(n, atual.tem_lista(n, s))).collect(),
-        sites: p.sites.iter().map(|(n, u)| item(n, atual.tem_site(u))).collect(),
+        sites: p.sites.iter().map(|(n, u, _)| item(n, atual.tem_site(u))).collect(),
         faltando: p.arquivos.iter().filter(|c| paths::resolver(&pasta, c).is_err()).cloned().collect(),
         sites_nos_layouts: p.sites_nos_layouts.into_iter().collect(),
         rpg: p.rpg,
@@ -348,9 +359,21 @@ pub fn importar(raiz: &Path, rpg: &str, conteudo: &str, partes: Partes) -> HubRe
         }
         let sem_fundo = atual.mesa.get("fundo").is_none_or(Value::is_null);
         let fundo = p.fundo.as_ref().filter(|_| sem_fundo);
-        if entrou.listas > 0 || fundo.is_some() {
+        // sem fila salva, o fundo é a primeira dela (é assim que a mesa lê)
+        let mut fila = match atual.mesa.get("fila") {
+            Some(f) => lista_vazia(Some(f.clone())),
+            None => atual.mesa.get("fundo").filter(|f| !f.is_null()).cloned().into_iter().collect(),
+        };
+        let antes = fila.len();
+        for c in p.fila.iter().chain(fundo) {
+            if !fila.iter().any(|x| x == c) {
+                fila.push(c.as_str().into());
+            }
+        }
+        if entrou.listas > 0 || fundo.is_some() || fila.len() > antes {
             let mesa = atual.mesa.as_object_mut().ok_or_else(|| HubError::Leitura("mesa.json".into()))?;
             mesa.insert("listas".into(), novas.into());
+            mesa.insert("fila".into(), fila.into());
             if let Some(f) = fundo {
                 mesa.insert("fundo".into(), f.as_str().into());
             }
@@ -358,9 +381,17 @@ pub fn importar(raiz: &Path, rpg: &str, conteudo: &str, partes: Partes) -> HubRe
         }
     }
     if partes.sites {
-        for (nome, url) in &p.sites {
+        for (nome, url, pasta) in &p.sites {
             if !atual.tem_site(url) {
-                atual.sites.push(json!({ "nome": nome, "url": url }));
+                let mut site = json!({ "nome": nome, "url": url });
+                if let Some(pasta) = pasta {
+                    let marca = json!({ "pasta": pasta });
+                    if !atual.sites.contains(&marca) {
+                        atual.sites.push(marca);
+                    }
+                    site["pasta"] = pasta.as_str().into();
+                }
+                atual.sites.push(site);
                 entrou.sites += 1;
             }
         }
@@ -443,9 +474,9 @@ mod tests {
         std::fs::write(d.path().join("B/sons/vento.mp3"), "x").unwrap();
         layouts::salvar(d.path(), "A", "Combate", dock("regras.md"), None).unwrap();
         let som = json!({ "id": "1", "arquivo": "sons/vento.mp3", "nome": "vento", "volume": 40, "loop": true, "inicio": null, "fim": 3.5, "duracao": 9 });
-        let mesa = json!({ "versao": 1, "fundo": "mapa.png", "dock": { "x": 1 }, "listas": [{ "id": "l", "nome": "Cidade", "sons": [som] }] });
+        let mesa = json!({ "versao": 1, "fundo": "mapa.png", "fila": ["mapa.png", "taverna.png"], "dock": { "x": 1 }, "listas": [{ "id": "l", "nome": "Cidade", "sons": [som] }] });
         dados::gravar(d.path(), "A", "mesa", &mesa).unwrap();
-        dados::gravar(d.path(), "A", "sites", &json!([{ "nome": "Roll20", "url": "https://app.roll20.net/" }])).unwrap();
+        dados::gravar(d.path(), "A", "sites", &json!([{ "pasta": "Mesas" }, { "nome": "Roll20", "url": "https://app.roll20.net/", "pasta": "Mesas" }])).unwrap();
         dados::gravar(d.path(), "A", "rpg", &json!({ "nome": "Aventura", "cor": "azul" })).unwrap();
         d
     }
@@ -456,7 +487,7 @@ mod tests {
         let json = montar(d.path(), "A", TUDO).unwrap().to_string();
         let p = previa(d.path(), "B", &json).unwrap();
         assert_eq!((p.rpg.as_str(), p.layouts.len(), p.listas.len(), p.sites.len()), ("Aventura", 1, 1, 1));
-        assert_eq!(p.faltando, ["mapa.png", "regras.md"]);
+        assert_eq!(p.faltando, ["mapa.png", "regras.md", "taverna.png"]);
 
         let e = importar(d.path(), "B", &json, TUDO).unwrap();
         assert_eq!(e, Entrou { layouts: 1, listas: 1, sites: 1, cor: Some("azul".into()) });
@@ -466,7 +497,10 @@ mod tests {
         assert_eq!((&som["arquivo"], &som["volume"], &som["fim"]), (&json!("sons/vento.mp3"), &json!(40.0), &json!(3.5)));
         assert_ne!(som["id"], json!("1")); // id novo: o som não se confunde com o do outro RPG
         assert_eq!((&mesa["fundo"], &mesa["dock"]), (&json!("mapa.png"), &json!(null)));
+        assert_eq!(mesa["fila"], json!(["mapa.png", "taverna.png"]));
         assert_eq!(dados::ler(d.path(), "B", "rpg").unwrap().unwrap()["cor"], "azul");
+        let sites = |rpg| dados::ler(d.path(), rpg, "sites").unwrap();
+        assert_eq!(sites("A"), sites("B"));
     }
 
     #[test]
@@ -519,6 +553,7 @@ mod tests {
             base(som("C:/Windows/x.mp3")),
             base(som(".hub/rpg.json")),
             base(json!({ "mesa": { "fundo": "//servidor/x.png" } })),
+            base(json!({ "mesa": { "fila": ["../x.png"] } })),
             base(json!({ "layouts": { "nome": "x" } })),
             base(json!({ "layouts": [{ "nome": "x", "dockview": dock("../../x.md") }] })),
             base(painel(json!({ "contentComponent": "outro" }))),

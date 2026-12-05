@@ -287,7 +287,7 @@ Cada uma termina com o critério de pronto atendido e testes passando.
 - **Prontas:** etapas 0 a 9, 11 (introdução), 12 (mesa de som e tela da live), 13 (sites) e 15 (exportar e importar), mais edição de `.md` e `.docx`, busca e o visual com guia e dicas.
 - **Faltam:** 10 (ficha controlável) e 14 (portraits).
 - **Falta conferir:** a tela da live numa chamada de verdade no Discord, e um `.docx` editado no HUB aberto no Word (o PC de desenvolvimento não tem Word; os arquivos passam no esquema oficial do formato).
-- **Instalador:** `HUB de RPG_0.4.0_x64-setup.exe`, na pasta principal (gerado por `Gerar instalador.bat`), com tudo que está pronto acima.
+- **Instalador:** `HUB de RPG_0.5.0_x64-setup.exe`, na pasta principal (gerado por `Gerar instalador.bat`), com tudo que está pronto acima.
 
 Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na área ativa (se já estiver aberto, só traz pra frente); arrastar solta onde cair (centro = aba, borda = divide). Links entre `.md` abrem num painel novo; links externos não navegam. "Salvar" (Ctrl+S) sobrescreve o layout aberto; layout novo pede nome. "Salvar como…" sempre cria outro. Sair com mudanças não salvas pergunta antes (tamanhos de painel não contam como mudança). Layouts podem ser apagados na tela do RPG, com confirmação.
 
@@ -314,7 +314,7 @@ Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na áre
     - Combate: tipo de layout com iniciativa e PV, lendo o cabeçalho e o estado.
 11. ✅ **Extra: introdução no estilo VEED.** Animação de abertura de uns 2 segundos ao abrir o app: o escudo (logo) à esquerda e, do lado, símbolos aleatórios que vão virando as letras de "HUB de RPG" (efeito de "decifrar" o texto). Depois some e mostra a tela inicial.
     - Leve: só texto e CSS (opacidade/transform), sem vídeo nem biblioteca; respeita "reduzir movimento" do Windows.
-    - Dá pra pular (clique ou tecla) e dá pra desativar de vez no guia ("?"). Aparece uma vez por abertura do app (`components/Intro.jsx`).
+    - Dá pra pular (clique ou tecla) e dá pra desativar de vez nas Configurações. Aparece uma vez por abertura do app (`components/Intro.jsx`).
 12. ✅ **Mesa de som e tela da live.** Duas janelas além da principal (`src/som/`): a mesa de som, que só o mestre vê, e a tela da live, que ele transmite.
     - **Tela da live:** mostra APENAS o fundo escolhido na mesa (imagem ou vídeo sem som, em loop sem corte seco), um por vez; trocar de fundo também é suave. É ela que toca os sons, pra saírem junto na transmissão. Dois cliques ou F11 = tela cheia.
     - **Mesa de som:** listas criadas pelo mestre, cada uma num painel (os mesmos do layout: abas, arrastar, redimensionar; o arranjo fica salvo na mesa). Fechar uma lista não para o que está tocando. "Parar tudo" e a faixa "tocando agora" ficam sempre à vista.
@@ -322,10 +322,15 @@ Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na áre
     - **Arquivos:** áudio, imagem e vídeo ficam na pasta do RPG; listas e ajustes em `.hub/som/mesa.json`. O arquivo de áudio não é alterado.
     - **Motor (`motor.js`, Web Audio):** até 30 s vai pra memória, com o fim já misturado no começo pro loop não ter corte; mais longo toca aos pedaços pelo protocolo `midia:` (`midia.rs`), misturando o fim com o começo. As janelas conversam por `BroadcastChannel`.
     - **Captura do som:** o WebView2 toca o áudio num processo "neto" do HUB, que o Windows não inclui ao capturar o app. Por isso `additionalBrowserArgs` desliga `AudioServiceOutOfProcess` (medido: sem isso, a captura do HUB vem muda). As opções têm que ser iguais em todas as janelas.
+    - **Fila de imagens:** painel "Imagens da live" (`Imagens.jsx`), com miniaturas, ordem por arrasto e troca direta, suave ou bem lenta. As setas na barra passam pra anterior e pra próxima.
+    - **Passagem entre músicas:** a música marcada com "Passar pra próxima" se mistura com a seguinte da lista no tempo escolhido ("Passa em"), e a outra entra em "Próxima entra em". Quem faz a passagem é a live, que já deixa a próxima aberta no ponto certo.
     - **Depois: efeitos na hora,** como reverse e abafado (debaixo d'água).
     - **Depois: baixar áudio por link** com o yt-dlp, só pra quem já tem ele instalado (não vai no instalador). Também usaria internet; usar com áudio próprio ou de licença livre.
 13. ✅ **Sites dentro do HUB.** Botão "Sites" no layout aberto e na mesa de som: favoritos por RPG em `.hub/sites.json` (começa com Tabletop Audio e Roll20), cada um abre num painel, que fica salvo no layout. O ↗ (e o botão da tela do RPG) abre em janela separada. O som do site é capturado junto com o do app.
     - **Painel (`PainelSite.jsx`):** Tabletop Audio e Roll20 proíbem `<iframe>`, então o painel é um WebView2 filho da janela (recurso `unstable` do Tauri), que flutua por cima do HUB. O front informa a posição e esconde o site quando há diálogo, arrasto ou outra aba na frente; escondido, ele continua tocando. Com isso, buscar janela no Rust é com `get_window`, não `get_webview_window`.
+    - **Organização:** pastas, renomear e arrastar na janela "Sites". O `sites.json` continua uma lista só: site com `pasta`, e `{ "pasta": "..." }` sozinho pra pasta existir vazia.
+    - **Abas:** link que abriria outra aba vira outro painel ao lado. Janelinha com tamanho definido (login) continua janela, porque conversa com o site que abriu. Site em janela separada ainda abre janelas.
+    - **Modo escuro:** nas Configurações (`Configuracoes.jsx`). Usa o modo escuro automático do próprio navegador, um site de cada vez, sem mexer no HUB.
     - **Isolamento (`site.rs`):** o Tauri recusa comandos vindos de fora, a janela não tem capability, o protocolo `midia:` só atende as janelas do HUB e o site não navega pra endereço interno (`*.localhost`).
 14. ⬜ **Portraits com câmera (sessão à distância).** Cada jogador aparece na tela da live numa moldura com a câmera dele e o nome do personagem, usando o [VDO.Ninja](https://vdo.ninja) (grátis, pelo navegador, sem instalar nada).
     - **Links:** o mestre cadastra um portrait por jogador e cola o link da câmera (`vdo.ninja/?view=...`). Opcional: o HUB cria o par de links, um de convite pro jogador abrir (`?push=...`) e um pra ele mesmo mostrar (`?view=...`).

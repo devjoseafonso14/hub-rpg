@@ -67,7 +67,7 @@ export default function EscolherArquivos({ titulo, arvore, extensoes, varios, va
         </button>
         {varios && (
           <button className="botao botao-principal" disabled={!marcados.length} onClick={() => aoConfirmar(marcados)}>
-            {marcados.length > 1 ? `Adicionar ${marcados.length} sons` : "Adicionar"}
+            {marcados.length > 1 ? `Adicionar ${marcados.length}` : "Adicionar"}
           </button>
         )}
       </div>

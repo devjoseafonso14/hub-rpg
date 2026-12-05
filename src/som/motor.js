@@ -4,9 +4,9 @@
 // - Som curto (efeito, pássaros): vai inteiro pra memória; no loop, o fim já vem misturado com o começo.
 //   No modo natural, cada repetição tem volume e pausa diferentes.
 // - Som longo (música, ambiente de 10 min): toca aos pedaços, direto do disco; no loop, o fim
-//   se mistura com o começo.
+//   se mistura com o começo. Com `passa`, em vez de repetir ela se mistura com a próxima da lista.
 import { readFileBytes, urlMidia } from "../api";
-import { CURTO } from "./tempo";
+import { MISTURA, ehCurto } from "./tempo";
 
 const CACHE_MAX = 180; // segundos de som curto guardados na memória
 const ENTRADA = 0.6;
@@ -43,7 +43,8 @@ export function costurar(buffer, { inicio, fim }) {
   return { buffer: novo, loopStart: (a + n) / taxa, loopEnd: b / taxa };
 }
 
-export function criarMotor({ aoMudar, aoErro }) {
+/** `proxima(som)`: a música que vem depois, pra quem tem `passa`. */
+export function criarMotor({ aoMudar, aoErro, proxima }) {
   const ctx = new AudioContext();
   // segura o pico quando muitos sons somam, pra não estourar
   const saida = new DynamicsCompressorNode(ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
@@ -163,21 +164,24 @@ export function criarMotor({ aoMudar, aoErro }) {
     };
   }
 
-  function tocarLongo(som, aoAcabar, aoFalhar) {
+  /** Já abre o arquivo no ponto `de` (padrão: o início do trecho); só toca no `comecar`. */
+  function tocarLongo(som, aoAcabar, aoFalhar, de) {
     const ganho = criarGanho(som);
     let atual = null;
-    let proximo = null;
+    let proximo = abrir(de);
+    let seguinte = null; // próxima música da lista, pronta pra entrar
+    let passagem = null; // relógio da passagem
     let acabou = false;
 
-    function abrir() {
+    function abrir(de) {
       const el = new Audio();
       const env = new GainNode(ctx, { gain: 0 });
       const t = { el, env };
       el.crossOrigin = "anonymous";
       el.preload = "auto";
-      el.onloadedmetadata = () => (el.currentTime = trecho(som, el.duration).inicio);
+      el.onloadedmetadata = () => (el.currentTime = de < el.duration ? de : trecho(som, el.duration).inicio);
       el.ontimeupdate = () => t === atual && conferir();
-      el.onended = () => t === atual && (som.loop ? trocar(0.05) : terminar(0.05));
+      el.onended = () => t === atual && (som.passa ? passar(0.05) : som.loop ? trocar(0.05) : terminar(0.05));
       el.onerror = () => {
         if (acabou) return;
         terminar(0.05);
@@ -218,13 +222,43 @@ export function criarMotor({ aoMudar, aoErro }) {
       acabou = true;
       sair(atual, duracao);
       sair(proximo, 0);
-      atual = proximo = null;
+      clearTimeout(passagem);
+      seguinte?.parar();
+      atual = proximo = seguinte = null;
       setTimeout(() => ganho.disconnect(), duracao * 1000 + 100);
       aoAcabar();
     }
 
+    // a próxima entra enquanto esta sai
+    function passar(duracao) {
+      if (acabou) return;
+      const alvo = proxima(som);
+      if (seguinte?.som !== alvo) {
+        seguinte?.parar(); // a lista mudou depois de preparar
+        seguinte = alvo && preparar(alvo, som.entra);
+      }
+      const entra = seguinte;
+      seguinte = null;
+      terminar(duracao);
+      entra?.comecar(duracao);
+    }
+
+    function conferirPassagem() {
+      const { duration, currentTime } = atual.el;
+      const mistura = Math.min(som.mistura ?? MISTURA, duration / 4);
+      const limite = duration - mistura;
+      // ponto que já tinha ficado pra trás quando ela entrou não vale: passa no fim
+      const ponto = som.fim > (de ?? som.inicio ?? 0) ? Math.min(som.fim, limite) : limite;
+      const resta = ponto - currentTime;
+      const alvo = resta < 5 && !seguinte ? proxima(som) : null;
+      if (alvo) seguinte = preparar(alvo, som.entra);
+      clearTimeout(passagem);
+      if (resta < 0.6) passagem = setTimeout(passar, resta * 1000, mistura);
+    }
+
     // roda ~4 vezes por segundo enquanto toca
     function conferir() {
+      if (som.passa) return conferirPassagem();
       const { inicio, fim } = trecho(som, atual.el.duration);
       const resta = fim - atual.el.currentTime;
       if (som.loop) {
@@ -236,8 +270,12 @@ export function criarMotor({ aoMudar, aoErro }) {
       }
     }
 
-    entrar(abrir(), ENTRADA);
     return {
+      comecar(duracao) {
+        if (acabou) return;
+        entrar(proximo ?? abrir(de), duracao);
+        proximo = null;
+      },
       posicao: () => atual?.el.currentTime ?? 0,
       ajustar(novo, antigo) {
         ganho.gain.setTargetAtTime(ganhoDe(novo), ctx.currentTime, 0.02);
@@ -251,25 +289,55 @@ export function criarMotor({ aoMudar, aoErro }) {
     };
   }
 
-  async function tocar(som) {
-    const voz = { som, fonte: null };
-    const acabou = () => vozes.delete(voz) && aoMudar();
-    const falhou = () => {
-      vozes.delete(voz);
-      aoMudar();
-      aoErro(`Não deu pra tocar “${som.nome}”. O arquivo sumiu ou o formato não é aceito.`);
+  function novaVoz(som) {
+    const voz = {
+      som,
+      fonte: null,
+      morta: false,
+      acabou() {
+        voz.morta = true;
+        if (vozes.delete(voz)) aoMudar();
+      },
+      falhou() {
+        voz.acabou();
+        aoErro(`Não deu pra tocar “${som.nome}”. O arquivo sumiu ou o formato não é aceito.`);
+      },
     };
+    return voz;
+  }
+
+  /** Deixa uma música aberta no ponto em que vai entrar. */
+  function preparar(som, de) {
+    const voz = novaVoz(som);
+    voz.fonte = tocarLongo(som, voz.acabou, voz.falhou, de ?? undefined);
+    return {
+      som,
+      parar: () => voz.fonte.parar(),
+      comecar(duracao) {
+        if (voz.morta) return;
+        // já estava tocando por fora: não toca duas vezes
+        if ([...vozes].some((v) => v.som.id === som.id)) return voz.fonte.parar();
+        vozes.add(voz);
+        voz.fonte.comecar(duracao);
+        aoMudar();
+      },
+    };
+  }
+
+  /** `som.de`: começa deste segundo (só música). */
+  async function tocar(som) {
+    const voz = novaVoz(som);
     vozes.add(voz);
     aoMudar();
+    if (!ehCurto(som)) {
+      voz.fonte = tocarLongo(som, voz.acabou, voz.falhou, som.de);
+      return voz.fonte.comecar(ENTRADA);
+    }
     try {
-      if (som.duracao && som.duracao <= CURTO) {
-        const buffer = await carregar(som);
-        if (vozes.has(voz)) voz.fonte = tocarCurto(voz.som, buffer, acabou);
-      } else {
-        voz.fonte = tocarLongo(som, acabou, falhou);
-      }
+      const buffer = await carregar(som);
+      if (vozes.has(voz)) voz.fonte = tocarCurto(voz.som, buffer, voz.acabou);
     } catch {
-      falhou();
+      voz.falhou();
     }
   }
 

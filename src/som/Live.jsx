@@ -4,6 +4,7 @@ import { escutarMudancas } from "../mudancas";
 import { abrirCanal } from "./canal";
 import Fundo from "./Fundo";
 import { criarMotor } from "./motor";
+import { proximaMusica } from "./tempo";
 import "./som.css";
 
 /**
@@ -16,6 +17,7 @@ export default function Live() {
   useEffect(() => {
     let canal;
     let relogio;
+    let filas = []; // as listas da mesa, pra saber que música vem depois
     const contar = () => {
       const tocando = motor.tocando();
       canal?.postMessage({ t: "estado", tocando, bloqueado: motor.bloqueado() });
@@ -25,10 +27,15 @@ export default function Live() {
     const motor = criarMotor({
       aoMudar: contar,
       aoErro: (texto) => canal?.postMessage({ t: "erro", texto }),
+      proxima(som) {
+        const lista = filas.find((sons) => sons.some((s) => s.id === som.id));
+        return lista && proximaMusica(lista, som.id);
+      },
     });
     canal = abrirCanal((m) => {
       if (m.t === "oi") contar();
       else if (m.t === "fundo") setFundo(m.fundo);
+      else if (m.t === "filas") filas = m.filas;
       else if (["tocar", "ajustar"].includes(m.t)) motor[m.t](m.som);
       else if (m.t === "parar") motor.parar(m.id);
       else if (m.t === "pararTudo") motor.pararTudo();

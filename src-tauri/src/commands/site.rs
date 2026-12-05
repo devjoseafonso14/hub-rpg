@@ -8,12 +8,16 @@
 //! capability, e o protocolo `midia:` só atende as janelas do HUB.
 
 use crate::error::{HubError, HubResult};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use tauri::webview::{NewWindowResponse, WebviewBuilder};
-use tauri::{LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::{NewWindowFeatures, NewWindowResponse, WebviewBuilder};
+use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl, WebviewWindowBuilder};
+use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+use windows_core::w;
 
 const PREFIXO: &str = "painel-";
+const EVENTO_ABA: &str = "hub://nova-aba";
+const EVENTO_TITULO: &str = "hub://titulo-do-site";
 
 /// Só site de verdade: `http(s)` e nunca os endereços internos do app (`tauri.localhost`...).
 fn permitido(url: &Url) -> bool {
@@ -34,7 +38,7 @@ fn pode_navegar(u: &Url) -> bool {
     permitido(u) || matches!(u.scheme(), "about" | "blob" | "data")
 }
 
-/// Links que abrem em outra aba: janela simples do próprio WebView2.
+/// Janela simples do próprio WebView2.
 fn nova_janela(u: Url) -> NewWindowResponse<tauri::Wry> {
     if permitido(&u) || u.scheme() == "about" {
         NewWindowResponse::Allow
@@ -43,10 +47,56 @@ fn nova_janela(u: Url) -> NewWindowResponse<tauri::Wry> {
     }
 }
 
+/// Num painel: link que abre outra aba vira outro painel (quem abre é o front). Janelinha com
+/// tamanho ou em branco (login com Google, por exemplo) continua janela, porque conversa com o site.
+fn nova_aba(janela: &tauri::Window, id: &str, u: Url, jeito: &NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
+    if jeito.size().is_some() || !permitido(&u) {
+        return nova_janela(u);
+    }
+    let _ = janela.emit(EVENTO_ABA, Aviso { painel: id, texto: u.as_str() });
+    NewWindowResponse::Deny
+}
+
+/// Aviso pro painel `painel`: endereço da aba nova ou título da página.
+#[derive(Clone, Serialize)]
+struct Aviso<'a> {
+    painel: &'a str,
+    texto: &'a str,
+}
+
+/// Modo escuro do próprio navegador: avisa que a pessoa prefere escuro e escurece quem não tem tema.
+fn escurecer(site: &tauri::Webview, escuro: bool) -> tauri::Result<()> {
+    site.with_webview(move |w| unsafe {
+        let (media, auto) = if escuro {
+            (
+                w!(r#"{"features":[{"name":"prefers-color-scheme","value":"dark"}]}"#),
+                w!(r#"{"enabled":true}"#),
+            )
+        } else {
+            (w!(r#"{"features":[]}"#), w!("{}"))
+        };
+        let pronto = || CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        if let Ok(w) = w.controller().CoreWebView2() {
+            let _ = w.CallDevToolsProtocolMethod(w!("Emulation.setEmulatedMedia"), media, &pronto());
+            let _ = w.CallDevToolsProtocolMethod(w!("Emulation.setAutoDarkModeOverride"), auto, &pronto());
+        }
+    })
+}
+
+/// Liga ou desliga o modo escuro nos sites abertos, em todas as janelas.
+#[tauri::command]
+pub async fn set_sites_dark(app: tauri::AppHandle, escuro: bool) {
+    for (rotulo, site) in app.webviews() {
+        if rotulo.starts_with(PREFIXO) || rotulo.starts_with("site-") {
+            let _ = escurecer(&site, escuro);
+        }
+    }
+}
+
 // ---------- janela separada ----------
 
 #[tauri::command]
-pub async fn open_site(app: tauri::AppHandle, url: String) -> HubResult<()> {
+pub async fn open_site(app: tauri::AppHandle, url: String, escuro: bool) -> HubResult<()> {
     let destino = ler_url(&url)?;
     let mut h = DefaultHasher::new();
     destino.as_str().hash(&mut h);
@@ -67,7 +117,7 @@ pub async fn open_site(app: tauri::AppHandle, url: String) -> HubResult<()> {
         .on_navigation(pode_navegar)
         .on_new_window(|u, _| nova_janela(u))
         .build()
-        .map(|_| ())
+        .and_then(|j| if escuro { escurecer(j.as_ref(), true) } else { Ok(()) })
         .map_err(|e| HubError::Leitura(format!("{url} ({e})")))
 }
 
@@ -106,17 +156,21 @@ fn falhou(e: tauri::Error) -> HubError {
 }
 
 #[tauri::command]
-pub async fn open_site_panel(janela: tauri::Window, id: String, url: String, area: Area) -> HubResult<()> {
+pub async fn open_site_panel(janela: tauri::Window, id: String, url: String, area: Area, escuro: bool) -> HubResult<()> {
     let destino = ler_url(&url)?;
+    let (aba, titulo) = ((janela.clone(), id.clone()), (janela.clone(), id.clone()));
     let site = WebviewBuilder::new(format!("{PREFIXO}{id}"), WebviewUrl::External(destino))
         .additional_browser_args(&super::janela::opcoes_webview(janela.app_handle()))
         .disable_drag_drop_handler()
         .focused(false)
         .on_navigation(pode_navegar)
-        .on_new_window(|u, _| nova_janela(u));
+        .on_document_title_changed(move |_, t| {
+            let _ = titulo.0.emit(EVENTO_TITULO, Aviso { painel: &titulo.1, texto: &t });
+        })
+        .on_new_window(move |u, jeito| nova_aba(&aba.0, &aba.1, u, &jeito));
     janela
         .add_child(site, area.posicao(), area.tamanho())
-        .map(|_| ())
+        .and_then(|s| if escuro { escurecer(&s, true) } else { Ok(()) })
         .map_err(falhou)
 }
 

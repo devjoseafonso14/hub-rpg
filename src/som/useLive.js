@@ -5,13 +5,15 @@ import { abrirCanal } from "./canal";
 
 const FECHADA = { aberta: false, tocando: [], bloqueado: false };
 
-/** Lado da mesa na conversa com a tela da live. `fundo` é mandado quando ela abre. */
-export function useLive(fundo) {
+/** Lado da mesa na conversa com a tela da live. `fundo` e `filas` são mandados quando ela abre. */
+export function useLive(fundo, filas) {
   const [live, setLive] = useState(FECHADA);
   const [erro, setErro] = useState(null);
   const canal = useRef(null);
   const fundoAtual = useRef(fundo);
   fundoAtual.current = fundo;
+  const filasAtuais = useRef(filas);
+  filasAtuais.current = filas;
   const aberta = useRef(false);
   const espera = useRef([]); // sons clicados com a live fechada: tocam quando ela abrir
 
@@ -23,6 +25,7 @@ export function useLive(fundo) {
     const c = abrirCanal((m) => {
       if (m.t === "pronta") {
         c.postMessage({ t: "fundo", fundo: fundoAtual.current });
+        c.postMessage({ t: "filas", filas: filasAtuais.current });
         for (const som of espera.current.splice(0)) c.postMessage({ t: "tocar", som });
       } else if (m.t === "estado") {
         aberta.current = true;
@@ -38,6 +41,8 @@ export function useLive(fundo) {
       parar.then((f) => f()).catch(() => {});
     };
   }, []);
+
+  useEffect(() => canal.current.postMessage({ t: "filas", filas }), [filas]);
 
   const abrir = useCallback(() => openWindow("live").catch((e) => setErro(String(e))), []);
   const enviar = useCallback((m) => canal.current?.postMessage(m), []);

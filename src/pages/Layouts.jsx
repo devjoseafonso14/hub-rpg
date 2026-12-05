@@ -9,6 +9,7 @@ import { Perguntar } from "../components/Dialogo";
 import BotaoSites from "../components/Sites";
 import Icone from "../components/Icone";
 import Pacote from "../components/Pacote";
+import BotaoConfig from "../components/Configuracoes";
 import BotaoAjuda from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
@@ -99,6 +100,7 @@ export default function Layouts() {
               Criar layout
             </button>
           )}
+          <BotaoConfig />
           <BotaoAjuda tema="paineis" />
         </div>
       </header>

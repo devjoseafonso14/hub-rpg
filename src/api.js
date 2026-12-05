@@ -159,9 +159,17 @@ export function importRpg(rpg, conteudo, partes) {
   return invoke("import_rpg", { rpg, conteudo, partes });
 }
 
+// Modo escuro nos sites: vale pros abertos e pros próximos, em todas as janelas.
+export const sitesEscuros = () => localStorage.getItem("hub.sitesEscuros") === "sim";
+
+export function setSitesDark(escuro) {
+  localStorage.setItem("hub.sitesEscuros", escuro ? "sim" : "nao");
+  return invoke("set_sites_dark", { escuro });
+}
+
 /** Abre um site (https://...) numa janela separada e isolada. */
 export function openSite(url) {
-  return invoke("open_site", { url });
+  return invoke("open_site", { url, escuro: sitesEscuros() });
 }
 
 /** Abre (ou traz pra frente) a janela "mesa" ou "live". */
@@ -176,7 +184,7 @@ export function toggleFullscreen() {
 
 // Site dentro de um painel (um navegador por cima da janela). area: { x, y, largura, altura }.
 export function openSitePanel(id, url, area) {
-  return invoke("open_site_panel", { id, url, area });
+  return invoke("open_site_panel", { id, url, area, escuro: sitesEscuros() });
 }
 
 /** Com área, mostra ali; com null, esconde (o site continua rodando). */

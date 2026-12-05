@@ -1,13 +1,14 @@
 import { createContext, useContext } from "react";
 import Icone from "../components/Icone";
 import Som from "./Som";
+import { proximaMusica } from "./tempo";
 
 /** Mesa → painéis de lista: { mesa, posicoes, ...ações }. */
 export const MesaContexto = createContext(null);
 
 /** Painel de uma lista de sons. */
 export default function Lista({ params }) {
-  const { mesa, posicoes, tocar, parar, mudarSom, tirarSom, pedir } = useContext(MesaContexto);
+  const { mesa, posicoes, tocar, parar, mudarSom, moverSom, tirarSom, ouvirPassagem, pedir } = useContext(MesaContexto);
   const lista = mesa.listas.find((l) => l.id === params.lista);
   if (!lista) return null;
   return (
@@ -26,17 +27,24 @@ export default function Lista({ params }) {
       </header>
       {lista.sons.length === 0 && <p className="apagado">Nenhum som nesta lista ainda.</p>}
       <ul>
-        {lista.sons.map((s) => (
-          <Som
-            key={s.id}
-            som={s}
-            posicao={posicoes.get(s.id)}
-            aoTocar={() => tocar(s)}
-            aoParar={() => parar(s.id)}
-            aoMudar={(campos) => mudarSom(lista, s, campos)}
-            aoRemover={() => tirarSom(lista, s)}
-          />
-        ))}
+        {lista.sons.map((s) => {
+          const proxima = proximaMusica(lista.sons, s.id);
+          return (
+            <Som
+              key={s.id}
+              som={s}
+              posicao={posicoes.get(s.id)}
+              proxima={proxima}
+              posicaoDaProxima={posicoes.get(proxima?.id)}
+              aoOuvir={() => ouvirPassagem(s, proxima)}
+              aoMover={(passo) => moverSom(lista, s, passo)}
+              aoTocar={() => tocar(s)}
+              aoParar={() => parar(s.id)}
+              aoMudar={(campos) => mudarSom(lista, s, campos)}
+              aoRemover={() => tirarSom(lista, s)}
+            />
+          );
+        })}
       </ul>
     </div>
   );

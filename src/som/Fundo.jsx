@@ -6,25 +6,29 @@ import { extensao } from "../viewers/caminhos";
 const EMENDA = 1.5; // segundos em que o fim do vídeo se mistura com o começo
 
 /** Uma camada do fundo. Aparece aos poucos quando a imagem/vídeo está pronta e avisa quando cobriu a anterior. */
-function Camada({ pronta, aoCobrir, children }) {
+function Camada({ pronta, transicao = 1, aoCobrir, children }) {
+  const tempo = { animationDuration: `${transicao}s` }; // 0 = troca direta
   return (
-    <div className={pronta ? "live-camada live-pronta" : "live-camada"} onAnimationEnd={aoCobrir}>
+    <div className={pronta ? "live-camada live-pronta" : "live-camada"} style={tempo} onAnimationEnd={aoCobrir}>
       {children}
     </div>
   );
 }
 
-function Imagem({ rpg, arquivo, aoCobrir }) {
+function Imagem({ rpg, arquivo, transicao, aoCobrir }) {
   const { url } = useUrlArquivo(rpg, arquivo, extensao(arquivo));
+  const [pronta, setPronta] = useState(false);
+  // só aparece depois de decodificada, senão a troca direta pisca preto
+  const carregou = (e) => e.target.decode().catch(() => {}).then(() => setPronta(true));
   return (
-    <Camada pronta={!!url} aoCobrir={aoCobrir}>
-      {url && <img className="live-fundo" src={url} alt="" />}
+    <Camada pronta={pronta} transicao={transicao} aoCobrir={aoCobrir}>
+      {url && <img className="live-fundo" src={url} alt="" onLoad={carregou} />}
     </Camada>
   );
 }
 
 /** Vídeo em loop sem corte: dois players do mesmo arquivo; perto do fim, o outro entra por cima. */
-function Video({ rpg, arquivo, aoCobrir }) {
+function Video({ rpg, arquivo, transicao, aoCobrir }) {
   const [pronto, setPronto] = useState(false);
   const a = useRef(null);
   const b = useRef(null);
@@ -65,7 +69,7 @@ function Video({ rpg, arquivo, aoCobrir }) {
 
   const src = urlMidia(rpg, arquivo);
   return (
-    <Camada pronta={pronto} aoCobrir={aoCobrir}>
+    <Camada pronta={pronto} transicao={transicao} aoCobrir={aoCobrir}>
       <video ref={a} className="live-fundo" src={src} muted playsInline preload="auto" onLoadedData={() => setPronto(true)} />
       <video ref={b} className="live-fundo" src={src} muted playsInline preload="auto" />
     </Camada>

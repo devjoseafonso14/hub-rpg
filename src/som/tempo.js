@@ -2,6 +2,16 @@
 
 /** Até aqui (segundos) o som é "curto": vai inteiro pra memória e pode ter o modo natural. */
 export const CURTO = 30;
+export const ehCurto = (som) => som.duracao != null && som.duracao <= CURTO;
+
+/** Segundos em que uma música se mistura com a próxima, se a pessoa não mudar. */
+export const MISTURA = 4;
+
+/** Música que vem depois desta na lista (depois da última, volta pra primeira). Efeito curto não conta. */
+export function proximaMusica(sons, id) {
+  const musicas = sons.filter((s) => !ehCurto(s));
+  return musicas[(musicas.findIndex((s) => s.id === id) + 1) % musicas.length];
+}
 
 export function formatarTempo(segundos) {
   if (segundos == null) return "";

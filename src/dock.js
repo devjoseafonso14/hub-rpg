@@ -11,5 +11,15 @@ export const tema = { ...themeDark, className: `${themeDark.className} hub-dock`
 export function abrirSite(api, { url, nome }, position) {
   const existente = api.panels.find((p) => p.params?.url === url);
   if (existente) return existente.api.setActive();
-  api.addPanel({ id: `site-${crypto.randomUUID()}`, component: "site", title: nome, params: { url, nome }, position });
+  novoSite(api, { url, nome }, position);
+}
+
+/** Aba nova pedida por um site (link que abre em outra aba): fica do lado dele. O nome vem da página. */
+export function abrirAba(api, url, doPainel) {
+  const nome = new URL(url).hostname.replace(/^www\./, "");
+  novoSite(api, { url, nome, nomeDaPagina: true }, { referencePanel: doPainel, direction: "within" });
+}
+
+function novoSite(api, params, position) {
+  api.addPanel({ id: `site-${crypto.randomUUID()}`, component: "site", title: params.nome, params, position });
 }

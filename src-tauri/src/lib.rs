@@ -61,6 +61,7 @@ pub fn run() {
             commands::pacote::pick_import,
             commands::pacote::import_rpg,
             commands::site::open_site,
+            commands::site::set_sites_dark,
             commands::site::open_site_panel,
             commands::site::place_site_panel,
             commands::site::navigate_site_panel,

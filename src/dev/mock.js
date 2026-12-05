@@ -245,6 +245,8 @@ mockIPC((cmd, args) => {
     case "close_site_panels":
       (window.__sitesMock ??= []).push([cmd, args]);
       return null;
+    case "set_sites_dark":
+      return null;
     case "open_site":
       console.info("[HUB mock] open_site", args.url);
       window.__site = args.url;

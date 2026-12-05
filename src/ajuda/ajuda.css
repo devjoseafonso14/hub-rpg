@@ -45,18 +45,6 @@
   font-size: 0.9rem;
 }
 
-.guia-rodape label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.guia-rodape input {
-  margin: 0;
-  accent-color: var(--destaque);
-}
-
 .guia-corpo {
   max-width: 620px;
   margin-bottom: 20px;

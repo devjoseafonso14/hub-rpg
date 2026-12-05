@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { closeSitePanel, navigateSitePanel, openSitePanel, placeSitePanel } from "../api";
+import { abrirAba } from "../dock";
 
 /** O retângulo está livre (nada do HUB, como um diálogo ou menu, por cima dele)? */
 function livre(el, r) {
@@ -18,8 +20,8 @@ function livre(el, r) {
  * gente diz onde ele fica e esconde quando a aba sai da frente, ao arrastar painéis e quando um
  * diálogo abre. Escondido, continua rodando (e tocando).
  */
-export default function PainelSite({ params }) {
-  const { url, nome } = params;
+export default function PainelSite({ params, api, containerApi }) {
+  const { url, nome, nomeDaPagina } = params;
   const caixa = useRef(null);
   const idAtual = useRef(null);
   const [erro, setErro] = useState(null);
@@ -83,6 +85,20 @@ export default function PainelSite({ params }) {
       if (aberto && !ocupado) closeSitePanel(id).catch(() => {});
     };
   }, [url]);
+
+  useEffect(() => {
+    let ultima = 0;
+    const aba = listen("hub://nova-aba", ({ payload }) => {
+      // propaganda que abre várias de uma vez: só a primeira entra
+      if (payload.painel !== idAtual.current || Date.now() - ultima < 500) return;
+      ultima = Date.now();
+      abrirAba(containerApi, payload.texto, api.id);
+    });
+    const titulo = listen("hub://titulo-do-site", ({ payload }) => {
+      if (nomeDaPagina && payload.painel === idAtual.current && payload.texto) api.setTitle(payload.texto);
+    });
+    return () => [aba, titulo].forEach((parar) => parar.then((f) => f()));
+  }, [api, containerApi, nomeDaPagina]);
 
   const navegar = (acao) => () => navigateSitePanel(idAtual.current, acao).catch(() => {});
   return (

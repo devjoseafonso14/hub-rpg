@@ -10,6 +10,7 @@ import { caminhosComRascunho, useRascunhos } from "../rascunhos";
 import { abrirMesa } from "../som/canal";
 import { useAtivo, useNav } from "../store";
 import Sidebar from "../components/Sidebar";
+import BotaoConfig from "../components/Configuracoes";
 import BotaoAjuda, { PainelGuia, abrirGuia } from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
@@ -312,6 +313,7 @@ export default function Workspace() {
               <Icone nome="salvar" />
               {salvando ? "Salvando…" : "Salvar"}
             </button>
+            <BotaoConfig className="botao botao-pequeno" />
             <BotaoAjuda className="botao botao-pequeno" aoAbrir={() => apiRef.current && abrirGuia(apiRef.current, "paineis")} />
           </div>
         </header>

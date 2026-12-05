@@ -2,11 +2,14 @@
 // (o som sai da tela da live de propósito: quem transmite essa janela transmite o som junto)
 //
 // mesa → live: { t: "oi" } | { t: "tocar", som } | { t: "ajustar", som } | { t: "parar", id }
-//              | { t: "pararTudo" } | { t: "fundo", fundo: { rpg, arquivo } | null }
+//              | { t: "pararTudo" } | { t: "fundo", fundo: { rpg, arquivo, transicao } | null }
+//              | { t: "filas", filas: [[som, ...], ...] } (as listas da mesa, quando mudam)
 // live → mesa: { t: "pronta" } (acabou de abrir) | { t: "estado", tocando, bloqueado }
 //              | { t: "erro", texto } | { t: "tchau" }
-// som: { id, rpg, arquivo, nome, volume (0–100), loop, inicio, fim, duracao, natural?, pausa? }
-// (tempos em segundos ou null; natural = cada repetição muda um pouco, com até `pausa` s de silêncio antes)
+// som: { id, rpg, arquivo, nome, volume (0–100), loop, inicio, fim, duracao, natural?, pausa?, passa?, entra?, mistura?, de? }
+// (tempos em segundos ou null; natural = cada repetição muda um pouco, com até `pausa` s de silêncio antes;
+// passa = no `fim` se mistura, por `mistura` s, com a próxima música da lista, que entra no segundo `entra`;
+// de = começa deste segundo, só desta vez)
 import { openWindow } from "../api";
 
 export function abrirCanal(aoReceber) {

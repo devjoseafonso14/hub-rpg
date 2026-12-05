@@ -3,6 +3,7 @@ import { getRoot, listRpgs, pickRoot } from "../api";
 import { corDe } from "../cores";
 import { lerUltimo, useNav } from "../store";
 import Icone, { Escudo } from "../components/Icone";
+import BotaoConfig from "../components/Configuracoes";
 import BotaoAjuda from "../ajuda/Ajuda";
 import Dicas from "../ajuda/Dicas";
 import Minimapa, { useLayoutSalvo } from "../components/Minimapa";
@@ -80,6 +81,7 @@ export default function Home() {
         </div>
         <div className="cabecalho-acoes">
           {raiz && botaoPasta}
+          <BotaoConfig />
           <BotaoAjuda />
         </div>
       </header>

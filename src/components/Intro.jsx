@@ -1,5 +1,5 @@
 // Introdução: ao abrir o app, símbolos vão virando "HUB de RPG" ao lado do escudo (uns 2 segundos).
-// Só texto e opacidade, e some da tela quando acaba. Clique ou tecla pula; o guia desliga de vez.
+// Só texto e opacidade, e some da tela quando acaba. Clique ou tecla pula; as configurações desligam de vez.
 import { useEffect, useRef, useState } from "react";
 import { Escudo } from "./Icone";
 

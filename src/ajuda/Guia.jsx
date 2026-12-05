@@ -1,6 +1,5 @@
 import { useState } from "react";
 import Icone from "../components/Icone";
-import { introLigada, ligarIntro } from "../components/Intro";
 import Desenho from "./Desenho";
 import { reverDicas } from "./Dicas";
 
@@ -76,6 +75,9 @@ const TEMAS = [
         <ul>
           <li>Com um layout ou a mesa de som aberta, o site abre num painel, do lado das suas fichas.</li>
           <li>O ícone <Icone nome="fora" /> abre numa janela separada.</li>
+          <li>Link que abriria outra aba vira outra aba do painel.</li>
+          <li>Crie pastas e arraste os sites pra elas. O lápis troca o nome.</li>
+          <li>Em <Icone nome="config" /> dá pra deixar todos os sites no modo escuro.</li>
         </ul>
         <p className="apagado">É a única parte do HUB que usa a internet.</p>
       </>
@@ -95,11 +97,12 @@ const TEMAS = [
           <li>Coloque os áudios na pasta do RPG.</li>
           <li>Crie uma lista pra cada momento, como “Cidade” ou “Combate”, e adicione os sons.</li>
           <li>Clique pra tocar. Vários sons tocam juntos, cada um com seu volume.</li>
-          <li>Escolha uma imagem ou um vídeo de fundo.</li>
+          <li>Em “Imagens”, monte a fila de imagens e vídeos. Um clique troca o que aparece.</li>
           <li>Na chamada, compartilhe a janela “HUB de RPG - Live” com o som ligado.</li>
         </ol>
         <p>
-          Em <Icone nome="ajustes" /> dá pra escolher onde o som começa e termina. Nos efeitos curtos, o modo{" "}
+          Em <Icone nome="ajustes" /> dá pra escolher onde o som começa e termina, e fazer uma música passar pra próxima
+          da lista no momento que você marcar. Nos efeitos curtos, o modo{" "}
           <strong>Natural</strong> faz cada repetição sair um pouco diferente.
         </p>
       </>
@@ -124,7 +127,6 @@ const TEMAS = [
 /** Guia de uso. `tema`: por onde começa. `aoRever`: chamado antes de mostrar as dicas de novo. */
 export default function Guia({ tema, aoRever }) {
   const [atual, setAtual] = useState(tema ?? "comeco");
-  const [intro, setIntro] = useState(introLigada);
   return (
     <div className="guia">
       <nav className="guia-temas" aria-label="Assuntos">
@@ -146,17 +148,6 @@ export default function Guia({ tema, aoRever }) {
         >
           Ver as dicas de novo
         </button>
-        <label>
-          <input
-            type="checkbox"
-            checked={intro}
-            onChange={(e) => {
-              ligarIntro(e.target.checked);
-              setIntro(e.target.checked);
-            }}
-          />
-          Mostrar a introdução ao abrir o HUB
-        </label>
       </div>
     </div>
   );
