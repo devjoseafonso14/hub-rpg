@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "instalador": "tauri build && node scripts/copiar-instalador.mjs",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+    "test": "node scripts/testar.mjs"
   },
   "dependencies": {
     "@milkdown/kit": "^7.23.1",

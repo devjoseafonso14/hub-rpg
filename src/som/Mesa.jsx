@@ -250,10 +250,11 @@ function MesaDoRpg({ rpg }) {
     mudarSom,
     tocar: (som) => live.tocar(praLive(som)),
     parar: (id) => live.enviar({ t: "parar", id }),
+    passarAgora: (id) => live.enviar({ t: "passarAgora", id }),
     pedir: (tipo, lista) => setDialogo({ tipo, lista }),
-    /** Toca a partir de 5 segundos antes da passagem, pra ouvir como ficou. */
-    ouvirPassagem(som, proxima) {
-      for (const s of [som, proxima]) live.enviar({ t: "parar", id: s.id });
+    /** Toca a partir de 5 segundos antes da passagem automática, pra ouvir como ficou. `entra`: a que vai entrar. */
+    ouvirPassagem(som, entra) {
+      for (const s of [som, entra]) live.enviar({ t: "parar", id: s.id });
       const fim = som.fim ?? som.duracao - (som.mistura ?? MISTURA);
       live.tocar(praLive({ ...som, de: Math.max(0, fim - 5) }));
     },

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import Icone from "../components/Icone";
-import { MISTURA, ehCurto, formatarTempo, lerTempo } from "./tempo";
+import { MISTURA, ehCurto, formatarTempo, lerTempo, podePassarAgora } from "./tempo";
 
 /** Campo de tempo ("1:23"). Vazio = começo/fim do arquivo. `agora` = onde o som está tocando. */
-function CampoTempo({ rotulo, valor, dica, agora, aoMudar }) {
+function CampoTempo({ rotulo, titulo, valor, dica, agora, aoMudar }) {
   const [texto, setTexto] = useState(formatarTempo(valor));
   useEffect(() => setTexto(formatarTempo(valor)), [valor]);
 
@@ -13,7 +13,7 @@ function CampoTempo({ rotulo, valor, dica, agora, aoMudar }) {
     else if (lido !== valor) aoMudar(lido);
   }
   return (
-    <label className="som-tempo">
+    <label className="som-tempo" title={titulo}>
       {rotulo}
       <input
         className="campo"
@@ -44,14 +44,31 @@ function Progresso({ som, posicao }) {
   return <span className="som-progresso" style={{ transform: `scaleX(${parte})` }} />;
 }
 
-/** Uma linha da lista: tocar/parar, loop, volume e ajustes do trecho. */
-export default function Som({ som, posicao, proxima, posicaoDaProxima, aoTocar, aoParar, aoMudar, aoOuvir, aoMover, aoRemover }) {
+/**
+ * Uma linha da lista: tocar/parar, passar agora, loop, volume e ajustes do trecho.
+ * `proxima` = a de depois na lista; `livre` = a que entra ao passar (pula as que já tocam).
+ */
+export default function Som({
+  som,
+  posicao,
+  proxima,
+  livre,
+  posicaoDaProxima,
+  aoTocar,
+  aoParar,
+  aoPassar,
+  aoMudar,
+  aoOuvir,
+  aoMover,
+  aoRemover,
+}) {
   const [ajustes, setAjustes] = useState(false);
   const tocando = posicao !== undefined;
   // efeito curto sem loop toca de novo a cada clique; o resto liga e desliga
   const curto = ehCurto(som);
   const natural = som.loop && !!som.natural;
   const repete = !som.loop && som.duracao != null && som.duracao <= 10;
+  const passaAgora = podePassarAgora(som, livre);
 
   return (
     <li className={tocando ? "som som-tocando" : "som"}>
@@ -68,6 +85,23 @@ export default function Som({ som, posicao, proxima, posicaoDaProxima, aoTocar, 
           <span className="som-nome">{som.nome}</span>
           {tocando && !repete && <span className="som-posicao">{formatarTempo(Math.floor(posicao))}</span>}
         </button>
+        {!curto && (
+          <button
+            className="som-opcao"
+            disabled={!tocando || !passaAgora}
+            onClick={aoPassar}
+            aria-label="Passar agora pra próxima"
+            title={
+              !passaAgora
+                ? "Nenhuma outra música livre nesta lista"
+                : tocando
+                  ? `Passar agora pra “${livre.nome}”, misturando`
+                  : `Toque pra poder passar pra “${livre.nome}”`
+            }
+          >
+            <Icone nome="proxima" />
+          </button>
+        )}
         <button
           className="som-opcao"
           aria-pressed={som.loop}
@@ -101,7 +135,7 @@ export default function Som({ som, posicao, proxima, posicaoDaProxima, aoTocar, 
       {som.passa && (
         <p className="som-passa">
           <Icone nome="proxima" />
-          Passa pra {proxima.id === som.id ? "ela mesma" : proxima.nome}
+          Passa pra {livre.id === som.id ? "ela mesma" : livre.nome}
           {som.fim != null && ` em ${formatarTempo(som.fim)}`}
         </p>
       )}
@@ -126,13 +160,18 @@ export default function Som({ som, posicao, proxima, posicaoDaProxima, aoTocar, 
                 checked={!!som.passa}
                 onChange={(e) => aoMudar(e.target.checked ? { passa: true, loop: false } : { passa: false })}
               />
-              Passar pra próxima música da lista, misturando as duas
+              Passar sozinha pra próxima no “Passa em” (vazio = no fim)
             </label>
           )}
-          {som.passa && (
+          {proxima && (som.passa || podePassarAgora(som, proxima)) && (
             <>
               <CampoTempo
                 rotulo="Próxima entra em"
+                titulo={
+                  proxima.id === som.id
+                    ? "Ponto em que ela mesma recomeça"
+                    : `Ponto de “${proxima.nome}”, a de depois na lista. Se ela já estiver tocando, vale pra música que entrar no lugar.`
+                }
                 valor={som.entra}
                 dica={formatarTempo(proxima.inicio ?? 0)}
                 agora={posicaoDaProxima}
@@ -151,11 +190,13 @@ export default function Som({ som, posicao, proxima, posicaoDaProxima, aoTocar, 
                 />
                 <span className="apagado">segundos</span>
               </label>
-              <button className="botao botao-pequeno" onClick={aoOuvir}>
-                <Icone nome="tocar" />
-                Ouvir a passagem
-              </button>
             </>
+          )}
+          {som.passa && (
+            <button className="botao botao-pequeno" onClick={aoOuvir} title="Toca 5 segundos antes do “Passa em”">
+              <Icone nome="tocar" />
+              Testar a passagem automática
+            </button>
           )}
           {curto && (
             <label className="som-natural">

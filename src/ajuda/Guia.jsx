@@ -101,8 +101,10 @@ const TEMAS = [
           <li>Na chamada, compartilhe a janela “HUB de RPG - Live” com o som ligado.</li>
         </ol>
         <p>
-          Em <Icone nome="ajustes" /> dá pra escolher onde o som começa e termina, e fazer uma música passar pra próxima
-          da lista no momento que você marcar. Nos efeitos curtos, o modo{" "}
+          Pra trocar de música misturando, aperte <Icone nome="proxima" /> na que está tocando: ela some dali mesmo e a
+          próxima da lista entra (as que já estão tocando são puladas). Em <Icone nome="ajustes" /> dá pra escolher onde
+          o som começa e termina, onde a próxima entra, quanto tempo dura a mistura e fazer a música passar sozinha no
+          momento que você marcar. Nos efeitos curtos, o modo{" "}
           <strong>Natural</strong> faz cada repetição sair um pouco diferente.
         </p>
       </>

@@ -1,0 +1,20 @@
+// `npm test`: roda os testes do Rust e os do front, sempre os dois (uma falha num não esconde o outro).
+// Sai com erro se qualquer um falhar.
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
+const rodadas = [
+  ["Rust", "cargo", ["test", "--manifest-path", join(raiz, "src-tauri", "Cargo.toml")]],
+  ["Front", process.execPath, ["--test", join(raiz, "src", "som", "tempo.test.js")]],
+];
+
+const falharam = rodadas
+  .filter(([, comando, args]) => spawnSync(comando, args, { cwd: raiz, stdio: "inherit" }).status !== 0)
+  .map(([nome]) => nome);
+
+if (falharam.length) {
+  console.error(`\nFalhou: ${falharam.join(" e ")}.`);
+  process.exit(1);
+}

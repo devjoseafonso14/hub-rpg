@@ -6,7 +6,7 @@
 // - Som longo (música, ambiente de 10 min): toca aos pedaços, direto do disco; no loop, o fim
 //   se mistura com o começo. Com `passa`, em vez de repetir ela se mistura com a próxima da lista.
 import { readFileBytes, urlMidia } from "../api";
-import { MISTURA, ehCurto } from "./tempo";
+import { ehCurto, misturaDe } from "./tempo";
 
 const CACHE_MAX = 180; // segundos de som curto guardados na memória
 const ENTRADA = 0.6;
@@ -52,6 +52,7 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
   ctx.onstatechange = () => aoMudar();
 
   const vozes = new Set(); // { som, fonte } (fonte = null enquanto carrega)
+  const sumindo = new Set(); // { env, soltar } das músicas que estão saindo (já fora de `vozes`)
   const cache = new Map(); // "rpg/arquivo" → Promise<AudioBuffer>
 
   function rampa(param, alvo, duracao) {
@@ -201,13 +202,20 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
     function sair(t, duracao) {
       if (!t) return;
       rampa(t.env.gain, 0, duracao);
-      setTimeout(() => {
-        t.el.onerror = null;
-        t.el.pause();
-        t.el.removeAttribute("src");
-        t.el.load(); // solta o arquivo
-        t.env.disconnect();
-      }, duracao * 1000 + 50);
+      const saida = {
+        env: t.env,
+        soltar() {
+          if (!sumindo.delete(saida)) return; // já foi solto
+          clearTimeout(relogio);
+          t.el.onerror = null;
+          t.el.pause();
+          t.el.removeAttribute("src");
+          t.el.load(); // solta o arquivo
+          t.env.disconnect();
+        },
+      };
+      sumindo.add(saida);
+      const relogio = setTimeout(saida.soltar, duracao * 1000 + 50);
     }
 
     function trocar(duracao) {
@@ -230,9 +238,8 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
     }
 
     // a próxima entra enquanto esta sai
-    function passar(duracao) {
+    function passar(duracao, alvo = proxima(som)) {
       if (acabou) return;
-      const alvo = proxima(som);
       if (seguinte?.som !== alvo) {
         seguinte?.parar(); // a lista mudou depois de preparar
         seguinte = alvo && preparar(alvo, som.entra);
@@ -245,7 +252,7 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
 
     function conferirPassagem() {
       const { duration, currentTime } = atual.el;
-      const mistura = Math.min(som.mistura ?? MISTURA, duration / 4);
+      const mistura = misturaDe(som, duration);
       const limite = duration - mistura;
       // ponto que já tinha ficado pra trás quando ela entrou não vale: passa no fim
       const ponto = som.fim > (de ?? som.inicio ?? 0) ? Math.min(som.fim, limite) : limite;
@@ -277,6 +284,16 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
         proximo = null;
       },
       posicao: () => atual?.el.currentTime ?? 0,
+      /** Passa pra próxima já, de onde está (a mistura cabe no que resta da música). */
+      passarAgora() {
+        if (acabou || !atual) return;
+        const alvo = proxima(som);
+        if (!alvo || alvo.id === som.id) return; // nenhuma outra livre
+        const { duration, currentTime } = atual.el;
+        const fim = som.passa ? duration : trecho(som, duration).fim; // com `passa`, o fim é o "Passa em"
+        // a rampa acaba um pouco antes do fim, pra não estalar se o arquivo terminar junto
+        passar(misturaDe(som, duration, fim - currentTime - 0.1), alvo);
+      },
       ajustar(novo, antigo) {
         ganho.gain.setTargetAtTime(ganhoDe(novo), ctx.currentTime, 0.02);
         som = novo;
@@ -342,6 +359,14 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
   }
 
   function parar(id) {
+    // parar tudo cala também quem está sumindo numa passagem e já solta o arquivo
+    // (antes de pôr os outros pra sair, que saem com a rampa de sempre)
+    if (id === undefined) {
+      for (const s of [...sumindo]) {
+        rampa(s.env.gain, 0, 0.1);
+        setTimeout(s.soltar, 150);
+      }
+    }
     for (const voz of [...vozes]) {
       if (id !== undefined && voz.som.id !== id) continue;
       vozes.delete(voz);
@@ -354,6 +379,18 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
     tocar,
     parar,
     pararTudo: () => parar(),
+    /** Passa a música `id` pra próxima da lista agora. Outra cópia dela tocando só sai. */
+    passarAgora(id) {
+      const [primeira, ...outras] = [...vozes].filter((v) => v.som.id === id && v.fonte?.passarAgora);
+      if (!primeira) return;
+      primeira.fonte.passarAgora();
+      if (!primeira.morta) return; // não passou
+      for (const voz of outras) {
+        vozes.delete(voz);
+        voz.fonte.parar();
+      }
+      aoMudar();
+    },
     ajustar(som) {
       for (const voz of vozes) {
         if (voz.som.id !== som.id) continue;

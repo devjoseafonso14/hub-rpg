@@ -275,7 +275,7 @@ Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o c
 | Imagem | bytes do Rust (`read_file_bytes`, chega como `ArrayBuffer`) → `Blob` → `<img>` | Sem abrir o disco inteiro pro front. Vale pra imagem no markdown e capa do `rpg.json` |
 | Busca | Fuse.js | Busca aproximada (a decidir se entra e em que etapa) |
 | Estado | zustand | Estado de interface |
-| Testes | `cargo test` (Rust) + Vitest (front, quando tiver lógica) | Testes de atalho usam junction (`mklink /J`), que não pede administrador |
+| Testes | `cargo test` (Rust) + `node --test` (contas puras do front, como `src/som/tempo.test.js`); os dois rodam no `npm test` | Testes de atalho usam junction (`mklink /J`), que não pede administrador |
 | Ver telas sem o Tauri | `mockIPC` de `@tauri-apps/api/mocks` (`src/dev/mock.js`) | Abrir `http://127.0.0.1:1420` num navegador com o modo dev rodando |
 
 ## Etapas
@@ -285,7 +285,8 @@ Cada uma termina com o critério de pronto atendido e testes passando.
 **Andamento (04/dez/2026):** ✅ pronta, ⬜ falta fazer.
 
 - **Prontas:** etapas 0 a 9, 11 (introdução), 12 (mesa de som e tela da live), 13 (sites) e 15 (exportar e importar), mais edição de `.md` e `.docx`, busca e o visual com guia e dicas.
-- **Faltam:** 10 (ficha controlável) e 14 (portraits). A melhorar na etapa 12: passagem entre músicas na hora da troca. A conferir: a emenda do loop dos vídeos da live. Ideias pra depois: busca numa pasta e, na etapa 12, pastas na fila de imagens, link na live, abertura da live, ajustes da troca entre fundos, efeitos de som na hora e baixar áudio por link.
+- **Faltam:** 10 (ficha controlável) e 14 (portraits). A conferir: a emenda do loop dos vídeos da live. Ideias pra depois: busca numa pasta e, na etapa 12, pastas na fila de imagens, link na live, abertura da live, ajustes da troca entre fundos, efeitos de som na hora e baixar áudio por link.
+- **Feito em 07/dez/2026 (falta o mestre ouvir):** passagem entre músicas na hora, com o botão "Passar agora" (etapa 12).
 - **Conferido pelo mestre (07/dez/2026):** a tela da live numa chamada do Discord fica boa, e o `.docx` editado no HUB abre no Word (edição simples).
 - **Instalador:** `HUB de RPG_0.5.0_x64-setup.exe`, na pasta principal (gerado por `Gerar instalador.bat`), com tudo que está pronto acima.
 
@@ -324,8 +325,7 @@ Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na áre
     - **Motor (`motor.js`, Web Audio):** até 30 s vai pra memória, com o fim já misturado no começo pro loop não ter corte; mais longo toca aos pedaços pelo protocolo `midia:` (`midia.rs`), misturando o fim com o começo. As janelas conversam por `BroadcastChannel`.
     - **Captura do som:** o WebView2 toca o áudio num processo "neto" do HUB, que o Windows não inclui ao capturar o app. Por isso `additionalBrowserArgs` desliga `AudioServiceOutOfProcess` (medido: sem isso, a captura do HUB vem muda). As opções têm que ser iguais em todas as janelas.
     - **Fila de imagens:** painel "Imagens da live" (`Imagens.jsx`), com miniaturas, ordem por arrasto e troca direta, suave ou bem lenta. As setas na barra passam pra anterior e pra próxima.
-    - **Passagem entre músicas:** a música marcada com "Passar pra próxima" se mistura com a seguinte da lista no tempo escolhido ("Passa em"), e a outra entra em "Próxima entra em". Quem faz a passagem é a live, que já deixa a próxima aberta no ponto certo.
-    - **A melhorar: passagem na hora.** Hoje a passagem só acontece no tempo marcado ("Passa em") ou no fim da música, e pra isso o som é levado até esse ponto. O certo: a mistura com a próxima começa NO MOMENTO em que o mestre troca de música, de onde ela estiver tocando, sem pular pro fim. O "Passa em" fica só como passagem automática, pra quem quiser.
+    - **Passagem entre músicas:** o botão "Passar agora" (seta, na linha da música que toca) mistura na hora, de onde ela está, com a próxima música da lista, que entra em "Próxima entra em"; a mistura dura "Mistura" (no máximo 1/4 da música e o que resta dela, `misturaDe` em `tempo.js`). A próxima que já está tocando (uma chuva de fundo) é pulada (`proximaLivre`). A caixinha "Passar sozinha pra próxima" faz a mesma passagem sozinha no "Passa em" (ou no fim); "Testar a passagem automática" toca 5 s antes desse ponto. Quem faz a passagem é a live (mensagem `passarAgora`); "Parar tudo" cala também quem está sumindo numa mistura. Plano: `planos/passagem-na-hora.md`.
     - **A conferir: emenda do loop dos vídeos da live.** Hoje o fim do vídeo se mistura com o começo em 1,5 s (`EMENDA` em `Fundo.jsx`). Ver se a emenda fica boa em vídeos de tamanhos diferentes e se não pisca nem dá um salto.
     - **Depois: ajustes da troca entre fundos.** Hoje são três opções pra todos (direta, suave, bem lenta). Ideia: escolher o tempo da mistura, o tipo (misturar, escurecer e clarear, corte seco) e se espera o vídeo atual terminar a volta antes de trocar; dá pra deixar um ajuste diferente em cada imagem.
     - **Depois: link na live.** Pôr na fila um endereço de imagem ou vídeo da internet, além dos arquivos do RPG. Usa internet só enquanto o link estiver na tela; o link precisa ser liberado no CSP da tela da live, e só nela.

@@ -13,6 +13,32 @@ export function proximaMusica(sons, id) {
   return musicas[(musicas.findIndex((s) => s.id === id) + 1) % musicas.length];
 }
 
+/**
+ * Próxima música pra passar: como `proximaMusica`, mas pula as que já estão tocando (`tocando.has(id)`).
+ * Ela mesma é a última opção da volta (passa pra ela mesma). Sem música: undefined.
+ */
+export function proximaLivre(sons, id, tocando) {
+  const musicas = sons.filter((s) => !ehCurto(s));
+  const i = musicas.findIndex((s) => s.id === id);
+  for (let passo = 1; passo < musicas.length; passo++) {
+    const s = musicas[(i + passo) % musicas.length];
+    if (s.id !== id && !tocando.has(s.id)) return s;
+  }
+  return musicas.find((s) => s.id === id) ?? musicas[0];
+}
+
+/** Dá pra passar esta música agora pra `proxima` (outra música da lista). */
+export const podePassarAgora = (som, proxima) => !ehCurto(som) && !!proxima && proxima.id !== som.id;
+
+/**
+ * Segundos da mistura com a próxima: a escolhida (ou MISTURA), no máximo 1/4 da música e o que resta
+ * dela. O que não for número (arquivo ainda abrindo) não limita. Nunca menos que 0,05 s, pra não estalar.
+ */
+export function misturaDe(som, duracao, resta) {
+  const tetos = [duracao / 4, resta].filter(Number.isFinite);
+  return Math.max(0.05, Math.min(som.mistura ?? MISTURA, ...tetos));
+}
+
 export function formatarTempo(segundos) {
   if (segundos == null) return "";
   const decimos = Math.round(segundos * 10);

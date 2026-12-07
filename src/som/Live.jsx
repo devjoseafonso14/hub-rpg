@@ -4,7 +4,7 @@ import { escutarMudancas } from "../mudancas";
 import { abrirCanal } from "./canal";
 import Fundo from "./Fundo";
 import { criarMotor } from "./motor";
-import { proximaMusica } from "./tempo";
+import { proximaLivre } from "./tempo";
 import "./som.css";
 
 /**
@@ -27,9 +27,10 @@ export default function Live() {
     const motor = criarMotor({
       aoMudar: contar,
       aoErro: (texto) => canal?.postMessage({ t: "erro", texto }),
+      // a próxima da lista que não está tocando (uma chuva no meio fica tocando e é pulada)
       proxima(som) {
         const lista = filas.find((sons) => sons.some((s) => s.id === som.id));
-        return lista && proximaMusica(lista, som.id);
+        return lista && proximaLivre(lista, som.id, new Set(motor.tocando().map((t) => t.id)));
       },
     });
     canal = abrirCanal((m) => {
@@ -38,6 +39,7 @@ export default function Live() {
       else if (m.t === "filas") filas = m.filas;
       else if (["tocar", "ajustar"].includes(m.t)) motor[m.t](m.som);
       else if (m.t === "parar") motor.parar(m.id);
+      else if (m.t === "passarAgora") motor.passarAgora(m.id);
       else if (m.t === "pararTudo") motor.pararTudo();
     });
     canal.postMessage({ t: "pronta" });

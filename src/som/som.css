@@ -318,7 +318,7 @@ li:hover > .imagem-tirar,
   display: block;
 }
 
-.som-opcao:hover {
+.som-opcao:hover:not(:disabled) {
   color: var(--texto);
   background: var(--superficie-hover);
 }
