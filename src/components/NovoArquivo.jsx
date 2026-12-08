@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createFile, listTemplates } from "../api";
 
 /** Todas as pastas da árvore, com o caminho mostrado "reinos › reino-norte". */
-function listarPastas(arvore, pai = []) {
+export function listarPastas(arvore, pai = []) {
   const out = [];
   for (const no of arvore ?? []) {
     if (no.tipo !== "pasta") continue;

@@ -44,6 +44,13 @@ function Progresso({ som, posicao }) {
   return <span className="som-progresso" style={{ transform: `scaleX(${parte})` }} />;
 }
 
+const EFEITOS = [
+  ["reverso", "Reverso", "Toca de trás pra frente"],
+  ["abafado", "Abafado", "Debaixo d'água ou do outro lado da parede"],
+  ["chiado", "Chiado", "Rádio velho ou alto-falante ruim"],
+  ["eco", "Eco", "Caverna ou salão grande"],
+];
+
 /**
  * Uma linha da lista: tocar/parar, passar agora, loop, volume e ajustes do trecho.
  * `proxima` = a de depois na lista; `livre` = a que entra ao passar (pula as que já tocam).
@@ -63,6 +70,9 @@ export default function Som({
   aoRemover,
 }) {
   const [ajustes, setAjustes] = useState(false);
+  const [verEfeitos, setVerEfeitos] = useState(false);
+  const efeitos = som.efeitos ?? {};
+  const algumEfeito = EFEITOS.some(([e]) => efeitos[e]);
   const tocando = posicao !== undefined;
   // efeito curto sem loop toca de novo a cada clique; o resto liga e desliga
   const curto = ehCurto(som);
@@ -112,6 +122,15 @@ export default function Som({
           <Icone nome="repetir" />
         </button>
         <button
+          className={algumEfeito ? "som-opcao som-opcao-ligada" : "som-opcao"}
+          aria-expanded={verEfeitos || algumEfeito}
+          onClick={() => setVerEfeitos(!verEfeitos)}
+          aria-label={`Efeitos de ${som.nome}`}
+          title={algumEfeito ? "Efeitos ligados (ficam à vista enquanto algum estiver ligado)" : "Reverso, abafado, chiado e eco"}
+        >
+          <Icone nome="efeitos" />
+        </button>
+        <button
           className="som-opcao"
           aria-expanded={ajustes}
           onClick={() => setAjustes(!ajustes)}
@@ -140,6 +159,23 @@ export default function Som({
         </p>
       )}
       {tocando && <Progresso som={som} posicao={posicao} />}
+      {(verEfeitos || algumEfeito) && (
+        <div className="som-efeitos" role="group" aria-label={`Efeitos de ${som.nome}`}>
+          {EFEITOS.map(([e, rotulo, dica]) => (
+            <button
+              key={e}
+              className="botao botao-pequeno"
+              aria-pressed={!!efeitos[e]}
+              // reverso só em som de até 30 s (ligado, dá pra desligar mesmo assim)
+              disabled={e === "reverso" && !curto && !efeitos.reverso}
+              title={e === "reverso" && !curto ? "Só pra sons de até 30 segundos" : dica}
+              onClick={() => aoMudar({ efeitos: { ...efeitos, [e]: !efeitos[e] } })}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+      )}
       {ajustes && (
         <div className="som-ajustes">
           <CampoTempo rotulo="Início" valor={som.inicio} dica="0:00" agora={posicao} aoMudar={(inicio) => aoMudar({ inicio })} />

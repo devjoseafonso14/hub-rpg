@@ -8,11 +8,10 @@
 // - A busca em si é feita aqui, a cada tecla, sem ir ao disco.
 import { fileInfo, loadCache, readFileBytes, readTexts, saveCache } from "../api";
 import { escutarMudancas } from "../mudancas";
-import { distanciaAproximada, errosAceitos, normalizar, normalizarComMapa, posicoes } from "./texto";
+import { procurar } from "./procura";
+import { normalizarComMapa } from "./texto";
 
 const CACHE = "busca-pdf.json";
-const MAX_RESULTADOS = 80;
-const TRECHOS_POR_ARQUIVO = 3;
 
 const indices = new Map();
 
@@ -237,79 +236,8 @@ class Indice {
     this.avisar();
   }
 
-  /**
-   * Busca `termo`. Devolve:
-   * { arquivos: [item], conteudo: [{ item, total, trechos: [{ antes, achado, depois, pagina }] , paginas }] }
-   */
-  buscar(termo) {
-    const q = normalizar(termo);
-    if (!q) return { arquivos: [], conteudo: [] };
-
-    // nomes: contém = melhor; senão, aproximado (tolera erro de digitação)
-    const aceitos = errosAceitos(q.length);
-    const arquivos = [];
-    for (const item of this.itens) {
-      const nome = normalizar(item.nome);
-      let nota;
-      if (nome.startsWith(q)) nota = 0;
-      else if (nome.includes(q)) nota = 1;
-      else if (normalizar(item.caminho).includes(q)) nota = 3;
-      else if (aceitos > 0) {
-        const d = distanciaAproximada(q, nome);
-        if (d <= aceitos) nota = 1 + d;
-      }
-      if (nota !== undefined) arquivos.push({ item, nota });
-    }
-    arquivos.sort((a, b) => a.nota - b.nota || a.item.nome.length - b.item.nome.length);
-
-    // conteúdo: o termo inteiro, como no Ctrl+F (mínimo 2 letras)
-    const conteudo = [];
-    if (q.length >= 2) {
-      for (const item of this.itens) {
-        const doc = this.docs.get(item.caminho);
-        if (!doc) continue;
-        let total = 0;
-        const trechos = [];
-        const paginas = [];
-        for (const p of doc.partes) {
-          const achados = posicoes(p.norm, q);
-          if (!achados.length) continue;
-          total += achados.length;
-          if (p.pagina) paginas.push(p.pagina);
-          for (const pos of achados) {
-            if (trechos.length >= TRECHOS_POR_ARQUIVO) break;
-            trechos.push(trecho(p, pos, q.length));
-          }
-        }
-        if (total) conteudo.push({ item, total, trechos, paginas });
-      }
-      conteudo.sort((a, b) => b.total - a.total || a.item.nome.localeCompare(b.item.nome, "pt-BR"));
-    }
-
-    return {
-      arquivos: arquivos.slice(0, MAX_RESULTADOS).map((a) => a.item),
-      conteudo: conteudo.slice(0, MAX_RESULTADOS),
-      maisConteudo: Math.max(0, conteudo.length - MAX_RESULTADOS),
-    };
+  /** Busca `termo` no RPG inteiro ou, com `pasta`, só dentro dela (veja `procurar`). */
+  buscar(termo, pasta = null) {
+    return procurar(this.itens, this.docs, termo, pasta);
   }
-}
-
-const MARCACAO = /[*_`#>|]+/g;
-
-/** Pedaço do texto original em volta de um achado (pos/tamanho no normalizado). */
-function trecho(p, pos, tamanho) {
-  const ini = p.mapa[pos];
-  const fim = p.mapa[pos + tamanho - 1] + 1;
-  let a = Math.max(0, ini - 45);
-  let d = Math.min(p.texto.length, fim + 70);
-  // começa/termina em espaço, pra não cortar palavra
-  if (a > 0) a = p.texto.indexOf(" ", a) + 1 || a;
-  if (d < p.texto.length) d = p.texto.lastIndexOf(" ", d) > fim ? p.texto.lastIndexOf(" ", d) : d;
-  const limpar = (t) => t.replace(/\s+/g, " ").replace(MARCACAO, "");
-  return {
-    antes: (a > 0 ? "…" : "") + limpar(p.texto.slice(a, ini)).trimStart(),
-    achado: p.texto.slice(ini, fim).replace(/\s+/g, " "),
-    depois: limpar(p.texto.slice(fim, d)).trimEnd() + (d < p.texto.length ? "…" : ""),
-    pagina: p.pagina,
-  };
 }

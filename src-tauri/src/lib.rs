@@ -16,8 +16,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(watcher::Vigia::default())
         .manage(commands::janela::Pendente::default())
+        .manage(commands::baixar::Baixador::default())
         // fechar a janela com edição ou layout não salvo: o front pergunta antes
-        .on_window_event(commands::janela::ao_fechar)
+        // fechar a mesa no meio de um download cancela ele
+        .on_window_event(|janela, evento| {
+            commands::janela::ao_fechar(janela, evento);
+            commands::baixar::ao_fechar(janela, evento);
+        })
         // áudio e vídeo do RPG, aos pedaços (mesa de som e tela da live)
         .register_asynchronous_uri_scheme_protocol("midia", |ctx, pedido, resposta| {
             // sites abertos pelo HUB não leem arquivos do RPG
@@ -67,7 +72,17 @@ pub fn run() {
             commands::site::navigate_site_panel,
             commands::site::close_site_panel,
             commands::site::close_site_panels,
+            commands::baixar::tem_ytdlp,
+            commands::baixar::baixar_audio,
+            commands::baixar::cancelar_download,
         ])
-        .run(tauri::generate_context!())
-        .expect("erro ao iniciar o HUB de RPG");
+        .build(tauri::generate_context!())
+        .expect("erro ao iniciar o HUB de RPG")
+        .run(|app, evento| {
+            // o app fechou: não deixa um download (yt-dlp) rodando nem a pasta temporária dele
+            if let tauri::RunEvent::Exit = evento {
+                use tauri::Manager;
+                app.state::<commands::baixar::Baixador>().cancelar_e_esperar(std::time::Duration::from_secs(2));
+            }
+        });
 }

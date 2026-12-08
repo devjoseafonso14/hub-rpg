@@ -1,11 +1,12 @@
 // Motor de som da tela da live (Web Audio). Vários sons ao mesmo tempo, cada um com volume,
-// loop e trecho (início e fim).
+// loop, trecho (início e fim) e efeitos na hora (`efeitos.js`; o reverso só no som curto).
 //
 // - Som curto (efeito, pássaros): vai inteiro pra memória; no loop, o fim já vem misturado com o começo.
 //   No modo natural, cada repetição tem volume e pausa diferentes.
 // - Som longo (música, ambiente de 10 min): toca aos pedaços, direto do disco; no loop, o fim
 //   se mistura com o começo. Com `passa`, em vez de repetir ela se mistura com a próxima da lista.
 import { readFileBytes, urlMidia } from "../api";
+import { criarCadeia, criarRecursos, espelhar, inverterAmostras, posicaoReal } from "./efeitos";
 import { ehCurto, misturaDe } from "./tempo";
 
 const CACHE_MAX = 180; // segundos de som curto guardados na memória
@@ -54,6 +55,18 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
   const vozes = new Set(); // { som, fonte } (fonte = null enquanto carrega)
   const sumindo = new Set(); // { env, soltar } das músicas que estão saindo (já fora de `vozes`)
   const cache = new Map(); // "rpg/arquivo" → Promise<AudioBuffer>
+  const recursos = criarRecursos(ctx); // impulso do eco e ruído do chiado, feitos uma vez só
+  const invertidos = new WeakMap(); // buffer → o mesmo de trás pra frente (some junto com o cache)
+
+  function invertido(buffer) {
+    let novo = invertidos.get(buffer);
+    if (!novo) {
+      novo = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+      for (let c = 0; c < buffer.numberOfChannels; c++) novo.copyToChannel(inverterAmostras(buffer.getChannelData(c)), c);
+      invertidos.set(buffer, novo);
+    }
+    return novo;
+  }
 
   function rampa(param, alvo, duracao) {
     const de = param.value;
@@ -68,10 +81,10 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
   // o ouvido percebe volume em curva, não em linha reta
   const ganhoDe = (som) => (som.volume / 100) ** 2;
 
+  /** Volume da voz e a cadeia de efeitos dela (sem efeito, o volume liga direto na saída). */
   function criarGanho(som) {
     const ganho = new GainNode(ctx, { gain: ganhoDe(som) });
-    ganho.connect(saida);
-    return ganho;
+    return [ganho, criarCadeia(ctx, ganho, saida, recursos, som.efeitos)];
   }
 
   async function carregar(som) {
@@ -95,20 +108,26 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
   }
 
   function tocarCurto(som, buffer, aoAcabar) {
-    const ganho = criarGanho(som);
+    const [ganho, cadeia] = criarGanho(som);
     let atual = null; // { env, fonte, posicao }
     let parou = false;
+    cadeia.comecar();
 
+    // `de` e `posicao()` são sempre tempo real do arquivo; só aqui dentro vira tempo do buffer invertido
     function iniciar(s, de, entrada, espera = 0) {
-      const f = trecho(s, buffer.duration);
-      const base = de >= f.inicio && de < f.fim ? de : f.inicio;
+      const reverso = !!s.efeitos?.reverso;
+      const fonteDe = reverso ? invertido(buffer) : buffer;
+      const real = trecho(s, buffer.duration);
+      const f = reverso ? espelhar(real, buffer.duration) : real;
+      const ponto = reverso && de >= 0 ? posicaoReal(de, buffer.duration) : de;
+      const base = ponto >= f.inicio && ponto < f.fim ? ponto : f.inicio;
       const quando = ctx.currentTime + espera;
       const natural = s.loop && s.natural;
-      const volta = s.loop && !natural ? costurar(buffer, f) : null;
+      const volta = s.loop && !natural ? costurar(fonteDe, f) : null;
       const env = new GainNode(ctx, { gain: entrada || natural ? 0 : 1 });
       const fonte = volta
         ? new AudioBufferSourceNode(ctx, { ...volta, loop: true })
-        : new AudioBufferSourceNode(ctx, { buffer });
+        : new AudioBufferSourceNode(ctx, { buffer: fonteDe });
       fonte.connect(env).connect(ganho);
       if (volta) fonte.start(0, base);
       else fonte.start(quando, base, f.fim - base);
@@ -127,16 +146,17 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
         env,
         fonte,
         posicao() {
-          const p = base + Math.max(0, ctx.currentTime - quando);
-          if (!volta || p < volta.loopEnd) return Math.min(p, f.fim);
-          return volta.loopStart + ((p - volta.loopStart) % (volta.loopEnd - volta.loopStart));
+          let p = base + Math.max(0, ctx.currentTime - quando);
+          if (!volta || p < volta.loopEnd) p = Math.min(p, f.fim);
+          else p = volta.loopStart + ((p - volta.loopStart) % (volta.loopEnd - volta.loopStart));
+          return reverso ? posicaoReal(p, buffer.duration) : p;
         },
       };
       fonte.onended = () => {
         env.disconnect();
         if (este !== atual) return; // foi trocada por outra (mudou o trecho ou o loop)
         if (natural && !parou) return iniciar(som, -1, 0, Math.random() * (som.pausa ?? 0));
-        ganho.disconnect();
+        cadeia.soltar();
         aoAcabar();
       };
       atual = este;
@@ -152,14 +172,17 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
       posicao: () => atual.posicao(),
       ajustar(novo, antigo) {
         ganho.gain.setTargetAtTime(ganhoDe(novo), ctx.currentTime, 0.02);
+        cadeia.trocar(novo.efeitos); // não faz nada se os efeitos não mudaram
         som = novo;
-        if (["loop", "natural", "inicio", "fim"].every((c) => novo[c] === antigo[c])) return;
+        const mesmos = ["loop", "natural", "inicio", "fim"].every((c) => novo[c] === antigo[c]);
+        if (mesmos && !!novo.efeitos?.reverso === !!antigo.efeitos?.reverso) return;
         const velho = atual;
         iniciar(novo, velho.posicao(), 0.05); // continua de onde estava
         sair(velho, 0.05);
       },
       parar() {
         parou = true;
+        cadeia.calar(SAIDA);
         sair(atual, SAIDA);
       },
     };
@@ -167,7 +190,7 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
 
   /** Já abre o arquivo no ponto `de` (padrão: o início do trecho); só toca no `comecar`. */
   function tocarLongo(som, aoAcabar, aoFalhar, de) {
-    const ganho = criarGanho(som);
+    const [ganho, cadeia] = criarGanho(som);
     let atual = null;
     let proximo = abrir(de);
     let seguinte = null; // próxima música da lista, pronta pra entrar
@@ -228,12 +251,13 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
     function terminar(duracao) {
       if (acabou) return;
       acabou = true;
+      cadeia.calar(duracao);
       sair(atual, duracao);
       sair(proximo, 0);
       clearTimeout(passagem);
       seguinte?.parar();
       atual = proximo = seguinte = null;
-      setTimeout(() => ganho.disconnect(), duracao * 1000 + 100);
+      setTimeout(cadeia.soltar, duracao * 1000 + 100);
       aoAcabar();
     }
 
@@ -280,6 +304,7 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
     return {
       comecar(duracao) {
         if (acabou) return;
+        cadeia.comecar();
         entrar(proximo ?? abrir(de), duracao);
         proximo = null;
       },
@@ -296,6 +321,7 @@ export function criarMotor({ aoMudar, aoErro, proxima }) {
       },
       ajustar(novo, antigo) {
         ganho.gain.setTargetAtTime(ganhoDe(novo), ctx.currentTime, 0.02);
+        cadeia.trocar(novo.efeitos); // o reverso não vale no longo (toca aos pedaços do disco)
         som = novo;
         if (novo.inicio !== antigo.inicio && proximo) {
           sair(proximo, 0); // o começo mudou: prepara de novo

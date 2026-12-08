@@ -21,13 +21,40 @@
   opacity: 0;
 }
 
+/* a camada entra do jeito da troca (--troca = duração); as animações terminam, nada fica rodando */
 .live-pronta {
   opacity: 1;
-  animation: live-surge 1s ease;
+  animation: live-surge var(--troca, 1s) ease;
 }
 
 @keyframes live-surge {
   from {
+    opacity: 0;
+  }
+}
+
+/* escurecer e clarear: a camada (fundo preto) cobre a tela na 1ª metade; a imagem acende na 2ª */
+.live-escurece {
+  opacity: 1;
+  animation: live-escurece var(--troca, 1s) linear;
+}
+
+.live-escurece > .live-fundo {
+  animation: live-acende var(--troca, 1s) linear;
+}
+
+@keyframes live-escurece {
+  from {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes live-acende {
+  0%,
+  50% {
     opacity: 0;
   }
 }
@@ -151,21 +178,104 @@
 }
 
 /* imagens da live */
-.imagens-troca {
+.troca-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  font-size: 0.8rem;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--fundo);
+}
+
+.troca-editor label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.8rem;
-  color: var(--apagado);
 }
 
-.imagens-troca .campo {
+.troca-editor .campo {
   width: auto;
   padding: 4px 8px;
 }
 
+.troca-editor input[type="number"] {
+  width: 5em;
+}
+
+.imagens li > .troca-editor {
+  margin-top: 4px;
+}
+
+.imagem-ajustar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  opacity: 0;
+  background: var(--fundo);
+}
+
+/* pontinho: a imagem tem troca própria */
+.imagem-propria {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--destaque);
+}
+
+.imagem-quadro {
+  position: relative;
+}
+
 .mesa-lista .imagens {
   grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+}
+
+/* pastas da fila de imagens (como as dos sites) */
+.imagens-pasta-titulo {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+
+.imagens-pasta-nome {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border: none;
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.imagens-pasta .imagens {
+  margin-left: 18px;
+}
+
+.imagens-alvo {
+  border-radius: 6px;
+  background: var(--superficie-hover);
+}
+
+.imagens-solte {
+  margin: 4px 0 8px 18px;
+  padding: 6px;
+}
+
+.imagens-nome-pasta {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
 }
 
 .imagens li {
@@ -203,6 +313,23 @@
   color: var(--apagado);
 }
 
+/* link da internet: globo e o domínio (a mesa não baixa o link) */
+.imagem-link {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 6px;
+  font-size: 0.8em;
+}
+
+.imagem-link .apagado {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .imagem-quadro canvas {
   width: 100%;
   height: 100%;
@@ -219,7 +346,10 @@
 }
 
 li:hover > .imagem-tirar,
-.imagem-tirar:focus-visible {
+.imagem-tirar:focus-visible,
+li:hover > .imagem-ajustar,
+.imagem-ajustar:focus-visible,
+.imagem-ajustar[aria-expanded="true"] {
   opacity: 1;
 }
 
@@ -328,6 +458,22 @@ li:hover > .imagem-tirar,
   border-color: color-mix(in srgb, var(--destaque) 45%, transparent);
 }
 
+.som-opcao-ligada {
+  color: var(--destaque);
+}
+
+.som-efeitos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 4px 6px;
+}
+
+.som-efeitos .botao[aria-pressed="true"] {
+  color: var(--destaque);
+  border-color: color-mix(in srgb, var(--destaque) 45%, transparent);
+}
+
 .som-volume {
   display: flex;
   align-items: center;
@@ -401,4 +547,177 @@ li:hover > .imagem-tirar,
 
 .lista-escolha .escolhido {
   color: var(--destaque);
+}
+
+/* ---------- portraits com câmera ---------- */
+
+/* na live: por cima do fundo, sem pegar clique (o duplo clique de tela cheia continua valendo) */
+.live-portraits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.portrait {
+  position: absolute;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 3px solid var(--cor-portrait, #d9a75a);
+  border-radius: 10px;
+  background: #000;
+  overflow: hidden;
+  contain: strict;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.5);
+}
+
+.portrait-quadro {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: #111;
+}
+
+.portrait-camera,
+.portrait-foto {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+
+.portrait-foto {
+  object-fit: cover;
+}
+
+.portrait-inicial {
+  font-size: 3rem;
+  font-weight: 700;
+  color: var(--cor-portrait, #d9a75a);
+}
+
+.portrait-nome {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25em 0.5em;
+  background: var(--cor-portrait, #d9a75a);
+  color: #111;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portrait-nome strong,
+.portrait-nome small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* na mesa: a tela da live em miniatura */
+.portraits-tela {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 0.5rem 0;
+  border: 1px solid var(--borda, #444);
+  border-radius: 6px;
+  background: #000;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.portraits-tela-vazia {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+}
+
+.portraits-caixa {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  padding: 0.2rem 0.3rem;
+  border: 2px solid var(--destaque);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font-size: 0.75rem;
+  cursor: move;
+  user-select: none;
+  overflow: hidden;
+}
+
+.portraits-caixa.arrastando {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.portraits-caixa-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portraits-canto {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--destaque);
+  cursor: nwse-resize;
+}
+
+.portraits-arranjo,
+.portraits-privacidade {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.portraits-arranjo .campo {
+  width: auto;
+}
+
+.portraits-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.portraits-lista li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0;
+}
+
+.portraits-lista .som-nome {
+  flex: 1;
+  min-width: 0;
+}
+
+.portraits-form label {
+  display: block;
+  margin-bottom: 0.6rem;
+}
+
+.portraits-convite,
+.portraits-imagem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.portraits-convite .campo {
+  flex: 1 1 100%;
 }

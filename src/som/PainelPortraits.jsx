@@ -1,0 +1,522 @@
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { loadData, saveData } from "../api";
+import { Modal, Perguntar, PedirNome } from "../components/Dialogo";
+import Icone from "../components/Icone";
+import { corDe } from "../cores";
+import { EXTENSOES_IMAGEM, useUrlArquivo } from "../viewers/arquivos";
+import { extensao, nomeBase } from "../viewers/caminhos";
+import { abrirCanal, escutarRecarga } from "./canal";
+import EscolherArquivos from "./EscolherArquivos";
+import { MesaContexto } from "./Lista";
+import {
+  MAX_LIGADAS,
+  apagarArranjo,
+  apagarPortrait,
+  arranjoAtual,
+  criarLinks,
+  ligar,
+  linkDeCamera,
+  linkRepetido,
+  moldurasParaLive,
+  motivoDoLink,
+  mover,
+  moverMoldura,
+  normalizar,
+  redimensionar,
+  salvarArranjo,
+  salvarPortrait,
+  srcDaCamera,
+  textoCurto,
+  trocarArranjo,
+} from "./portraits";
+
+// ---------- mesa: o arquivo e a conversa com a live ----------
+
+/**
+ * Portraits do RPG na mesa (`.hub/portraits.json`). Fica na mesa, não no painel: fechar o painel não
+ * derruba as câmeras da live. Manda pra live o que está ligado; trocar de RPG ou fechar a mesa tira tudo.
+ */
+export function usePortraits(rpg) {
+  const [arq, setArq] = useState(null); // null = carregando (ou arquivo estragado: não grava por cima)
+  const [erro, setErro] = useState(null);
+  const atual = useRef(null);
+  atual.current = arq;
+  const canal = useRef(null);
+  const quadro = useRef(null); // { raf, msg }: movimento esperando o próximo quadro
+  const cor = corDe(rpg);
+  const praLive = useCallback((a) => (a ? moldurasParaLive(a, rpg.pasta, cor) : null), [rpg.pasta, cor]);
+  const praLiveAtual = useRef(praLive);
+  praLiveAtual.current = praLive;
+  const aGravar = useRef(null); // { arq, relogio }: gravação esperando
+
+  // abre; e relê quando a importação muda o arquivo por fora (o disco é que vale)
+  useEffect(() => {
+    let vivo = true;
+    const ler = () => {
+      clearTimeout(aGravar.current?.relogio);
+      aGravar.current = null;
+      loadData(rpg.pasta, "portraits")
+        .then((a) => vivo && setArq(normalizar(a)))
+        .catch((e) => vivo && setErro(`Não deu pra abrir os portraits: ${e}`));
+    };
+    setArq(null); // outro RPG: nada do anterior é gravado nem mandado pra live enquanto o novo abre
+    ler();
+    const parar = escutarRecarga(rpg.pasta, ler);
+    return () => {
+      vivo = false;
+      parar();
+    };
+  }, [rpg.pasta]);
+
+  // grava logo depois da última mudança (20 cliques seguidos = uma gravação)
+  const gravar = useCallback(() => {
+    const g = aGravar.current;
+    if (!g) return;
+    clearTimeout(g.relogio);
+    aGravar.current = null;
+    saveData(rpg.pasta, "portraits", g.arq).catch((e) => setErro(`Não deu pra salvar os portraits: ${e}`));
+  }, [rpg.pasta]);
+
+  const cancelarQuadro = useCallback(() => {
+    if (quadro.current) cancelAnimationFrame(quadro.current.raf);
+    quadro.current = null;
+  }, []);
+
+  useEffect(() => {
+    const c = abrirCanal((m) => m.t === "pronta" && c.postMessage({ t: "portraits", portraits: praLiveAtual.current(atual.current) }));
+    canal.current = c;
+    const tchau = () => {
+      gravar();
+      c.postMessage({ t: "portraits", portraits: null });
+    };
+    window.addEventListener("pagehide", tchau);
+    return () => {
+      window.removeEventListener("pagehide", tchau);
+      cancelarQuadro();
+      tchau();
+      c.close();
+      canal.current = null;
+    };
+  }, [gravar, cancelarQuadro]);
+
+  // mudou o que está ligado (ou a cor): a live recebe a lista inteira
+  useEffect(() => {
+    if (arq) canal.current?.postMessage({ t: "portraits", portraits: praLive(arq) });
+  }, [arq, praLive]);
+
+  const mudar = useCallback(
+    (fn) => {
+      const antes = atual.current;
+      if (!antes) return;
+      const novo = fn(antes);
+      if (novo === antes) return;
+      atual.current = novo;
+      setArq(novo);
+      clearTimeout(aGravar.current?.relogio);
+      aGravar.current = { arq: novo, relogio: setTimeout(gravar, 400) };
+    },
+    [gravar],
+  );
+
+  /** Arrastando: só a moldura que mexe, no máximo uma vez por quadro. */
+  const moverAoVivo = useCallback((id, moldura) => {
+    const msg = { t: "portraitMove", id, ...moldura };
+    if (quadro.current) return void (quadro.current.msg = msg);
+    quadro.current = { msg, raf: requestAnimationFrame(() => {
+      canal.current?.postMessage(quadro.current.msg);
+      quadro.current = null;
+    }) };
+  }, []);
+
+  /** Soltou (ou Esc, ou perdeu o ponteiro): grava onde ficou, uma vez. */
+  const soltar = useCallback(
+    (id, moldura) => {
+      cancelarQuadro();
+      mudar((a) => moverMoldura(a, id, moldura));
+      // mesmo sem mudança no arquivo, a live pode ter recebido movimentos: manda a lista de novo
+      canal.current?.postMessage({ t: "portraits", portraits: praLiveAtual.current(atual.current) });
+    },
+    [cancelarQuadro, mudar],
+  );
+
+  return { arq, erro, limparErro: () => setErro(null), mudar, moverAoVivo, soltar };
+}
+
+// ---------- live: as molduras por cima do fundo ----------
+
+function ImagemDoPortrait({ rpg, arquivo }) {
+  const { url } = useUrlArquivo(rpg, arquivo, extensao(arquivo));
+  return url ? <img className="portrait-foto" src={url} alt="" /> : null;
+}
+
+/**
+ * Uma moldura na live. Com link: a câmera num iframe do VDO.Ninja (sem som, sem câmera nem microfone
+ * daqui, sem poder navegar a live). Desligada = desmontada = câmera desconectada.
+ * O iframe não chega aos comandos do HUB: a ACL do Tauri recusa origem remota (nenhuma capability
+ * pode ter `remote.urls`).
+ */
+function Moldura({ m, privacidade }) {
+  const src = m.link ? srcDaCamera(m.link, privacidade) : null;
+  return (
+    <figure className="portrait" style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.l}%`, height: `${m.a}%` }}>
+      <div className="portrait-quadro">
+        {src ? (
+          <iframe
+            className="portrait-camera"
+            src={src}
+            title={`Câmera de ${m.personagem}`}
+            sandbox="allow-scripts allow-same-origin"
+            allow="autoplay"
+            referrerPolicy="no-referrer"
+          />
+        ) : m.imagem && EXTENSOES_IMAGEM.includes(extensao(m.imagem)) ? (
+          <ImagemDoPortrait rpg={m.rpg} arquivo={m.imagem} />
+        ) : (
+          <span className="portrait-inicial">{Array.from(m.personagem)[0]}</span>
+        )}
+      </div>
+      <figcaption className="portrait-nome">
+        <strong>{m.personagem}</strong>
+        {m.jogador && <small>{m.jogador}</small>}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Camada dos portraits na tela da live (`portraits` = mensagem da mesa, ou null). */
+export function CamadaPortraits({ portraits }) {
+  if (!portraits?.molduras.length) return null;
+  return (
+    <div className="live-portraits" style={{ "--cor-portrait": portraits.cor }}>
+      {portraits.molduras.map((m) => (
+        <Moldura key={m.id} m={m} privacidade={portraits.privacidade} />
+      ))}
+    </div>
+  );
+}
+
+// ---------- painel da mesa ----------
+
+/** A tela da live em miniatura: arrastar move, o canto muda o tamanho. */
+function Miniatura({ arq, moverAoVivo, soltar }) {
+  const tela = useRef(null);
+  const [arrasto, setArrasto] = useState(null); // { id, modo, x0, y0, inicio, mol }
+  const vivo = useRef(null);
+  vivo.current = arrasto;
+  const molduras = arranjoAtual(arq).molduras;
+
+  const acabar = useCallback(() => {
+    const a = vivo.current;
+    if (!a) return;
+    vivo.current = null;
+    setArrasto(null);
+    soltar(a.id, a.mol);
+  }, [soltar]);
+
+  // Esc no meio do arrasto: fica onde está e grava (só escuta enquanto arrasta)
+  const arrastando = Boolean(arrasto);
+  useEffect(() => {
+    if (!arrastando) return;
+    const tecla = (e) => e.key === "Escape" && acabar();
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [arrastando, acabar]);
+
+  const comecar = (e, id, modo) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const inicio = molduras[id];
+    vivo.current = { id, modo, x0: e.clientX, y0: e.clientY, inicio, mol: inicio };
+    setArrasto(vivo.current);
+  };
+  const andar = (e) => {
+    const a = vivo.current;
+    if (!a) return;
+    const r = tela.current.getBoundingClientRect();
+    const dx = ((e.clientX - a.x0) / r.width) * 100;
+    const dy = ((e.clientY - a.y0) / r.height) * 100;
+    const mol = a.modo === "mover" ? mover(a.inicio, dx, dy) : redimensionar(a.inicio, dx, dy);
+    const novo = { ...a, mol };
+    vivo.current = novo;
+    setArrasto(novo);
+    moverAoVivo(a.id, mol);
+  };
+  const eventos = { onPointerMove: andar, onPointerUp: acabar, onPointerCancel: acabar, onLostPointerCapture: acabar };
+
+  return (
+    <div className="portraits-tela" ref={tela} aria-label="A tela da live em miniatura">
+      {arq.portraits
+        .filter((p) => molduras[p.id])
+        .map((p) => {
+          const m = arrasto?.id === p.id ? arrasto.mol : molduras[p.id];
+          return (
+            <div
+              key={p.id}
+              className={arrasto?.id === p.id ? "portraits-caixa arrastando" : "portraits-caixa"}
+              style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.l}%`, height: `${m.a}%` }}
+              title="Arraste pra mover"
+              onPointerDown={(e) => comecar(e, p.id, "mover")}
+              {...(arrasto?.id === p.id && arrasto.modo === "mover" ? eventos : {})}
+            >
+              <span className="portraits-caixa-nome">{p.personagem}</span>
+              {p.link && <Icone nome="live" />}
+              <span
+                className="portraits-canto"
+                title="Puxe pra mudar o tamanho"
+                onPointerDown={(e) => comecar(e, p.id, "tamanho")}
+                {...(arrasto?.id === p.id && arrasto.modo === "tamanho" ? eventos : {})}
+              />
+            </div>
+          );
+        })}
+      {Object.keys(molduras).length === 0 && <span className="portraits-tela-vazia apagado">Ligue um portrait no olhinho pra ele aparecer aqui.</span>}
+    </div>
+  );
+}
+
+/** Cadastrar ou mudar um portrait. */
+function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancelar }) {
+  const [campos, setCampos] = useState({
+    personagem: portrait?.personagem ?? "",
+    jogador: portrait?.jogador ?? "",
+    link: portrait?.link ?? "",
+    imagem: portrait?.imagem ?? "",
+  });
+  const [convite, setConvite] = useState(null);
+  const [copiado, setCopiado] = useState(false);
+  const [escolhendo, setEscolhendo] = useState(false);
+  const mudar = (k) => (e) => setCampos({ ...campos, [k]: e.target.value });
+
+  const motivo = motivoDoLink(campos.link);
+  const link = linkDeCamera(campos.link);
+  const repetido = linkRepetido(arq, link, portrait?.id);
+  const valido = textoCurto(campos.personagem) && !motivo && !repetido;
+
+  if (escolhendo)
+    return (
+      <EscolherArquivos
+        titulo="Imagem do personagem"
+        arvore={arvore}
+        extensoes={EXTENSOES_IMAGEM}
+        vazio="Nenhuma imagem neste RPG."
+        aoCancelar={() => setEscolhendo(false)}
+        aoConfirmar={([a]) => {
+          setEscolhendo(false);
+          if (a) setCampos({ ...campos, imagem: a.caminho });
+        }}
+      />
+    );
+
+  return (
+    <Modal titulo={portrait ? `Portrait de ${portrait.personagem}` : "Novo portrait"} aoCancelar={aoCancelar}>
+      <form
+        className="portraits-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valido) aoSalvar({ id: portrait?.id, ...campos, link: link ?? undefined, imagem: campos.imagem || undefined });
+        }}
+      >
+        <label>
+          Personagem
+          <input className="campo" value={campos.personagem} onChange={mudar("personagem")} maxLength={80} autoFocus />
+        </label>
+        <label>
+          Jogador <span className="apagado">(opcional)</span>
+          <input className="campo" value={campos.jogador} onChange={mudar("jogador")} maxLength={80} />
+        </label>
+        <label>
+          Link de ver a câmera <span className="apagado">(opcional, do VDO.Ninja)</span>
+          <input className="campo" value={campos.link} onChange={mudar("link")} placeholder="https://vdo.ninja/?view=..." spellCheck={false} />
+        </label>
+        {motivo && <p className="aviso-erro">{motivo}</p>}
+        {repetido && <p className="aviso-erro">Outro portrait já usa este link.</p>}
+        <p>
+          <button
+            type="button"
+            className="botao botao-pequeno"
+            onClick={() => {
+              const par = criarLinks(privacidade);
+              setCampos({ ...campos, link: par.ver });
+              setConvite(par.convite);
+              setCopiado(false);
+            }}
+            title="Monta um link de convite pro jogador e o de ver, sem usar a internet"
+          >
+            Criar links
+          </button>
+        </p>
+        {convite && (
+          <div className="portraits-convite">
+            <span>Mande este convite pro jogador. Ele abre no navegador e liga a câmera:</span>
+            <input className="campo" value={convite} readOnly onFocus={(e) => e.target.select()} />
+            <button
+              type="button"
+              className="botao botao-pequeno"
+              onClick={() => navigator.clipboard?.writeText(convite).then(() => setCopiado(true), () => setCopiado(false))}
+            >
+              {copiado ? "Copiado" : "Copiar"}
+            </button>
+          </div>
+        )}
+        <div className="portraits-imagem">
+          <span>Imagem (aparece sem câmera):</span>
+          <span className="apagado">{campos.imagem ? nomeBase(campos.imagem) : "nenhuma"}</span>
+          <button type="button" className="botao botao-pequeno" onClick={() => setEscolhendo(true)}>
+            Escolher
+          </button>
+          {campos.imagem && (
+            <button type="button" className="som-opcao" onClick={() => setCampos({ ...campos, imagem: "" })} aria-label="Tirar a imagem" title="Tirar a imagem">
+              <Icone nome="fechar" />
+            </button>
+          )}
+        </div>
+        <div className="modal-acoes">
+          <button type="button" className="botao" onClick={aoCancelar}>
+            Cancelar
+          </button>
+          <button type="submit" className="botao botao-principal" disabled={!valido}>
+            Salvar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Painel "Portraits" da mesa: cadastro, liga/desliga, arranjos e a miniatura da live. */
+export default function PainelPortraits() {
+  const { portraits, arvore } = useContext(MesaContexto);
+  const { arq, erro, limparErro, mudar, moverAoVivo, soltar } = portraits;
+  const [dialogo, setDialogo] = useState(null); // { tipo: "novo" | "editar" | "apagar" | "arranjo" | "apagarArranjo", portrait? }
+  const fechar = () => setDialogo(null);
+
+  if (!arq)
+    return (
+      <div className="painel-rolagem mesa-lista">
+        {erro ? <p className="aviso-erro">{erro}</p> : <p className="apagado">Abrindo…</p>}
+      </div>
+    );
+
+  const ligadas = arranjoAtual(arq).molduras;
+  const quantas = Object.keys(ligadas).length;
+  return (
+    <div className="painel-rolagem mesa-lista portraits">
+      <header>
+        <button className="botao botao-pequeno" onClick={() => setDialogo({ tipo: "novo" })}>
+          <Icone nome="mais" />
+          Novo portrait
+        </button>
+        <label className="portraits-arranjo">
+          Arranjo
+          <select className="campo" value={arq.atual} onChange={(e) => mudar((a) => trocarArranjo(a, e.target.value))}>
+            {arq.arranjos.map((a) => (
+              <option key={a.nome} value={a.nome}>
+                {a.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="botao botao-pequeno" onClick={() => setDialogo({ tipo: "arranjo" })} title="Guarda o jeito atual com um nome">
+          Salvar como…
+        </button>
+        {arq.arranjos.length > 1 && (
+          <button className="som-opcao" onClick={() => setDialogo({ tipo: "apagarArranjo" })} aria-label="Apagar este arranjo" title="Apagar este arranjo">
+            <Icone nome="lixeira" />
+          </button>
+        )}
+        <label className="portraits-privacidade" title="A imagem passa por um servidor do VDO.Ninja: esconde o seu endereço de internet do jogador. Pode deixar a imagem um pouco pior.">
+          <input type="checkbox" checked={arq.privacidade} onChange={(e) => mudar((a) => ({ ...a, privacidade: e.target.checked }))} />
+          Privacidade
+        </label>
+      </header>
+      {erro && (
+        <p className="aviso-erro">
+          {erro}
+          <button className="fechar-aviso" onClick={limparErro} aria-label="Fechar aviso">
+            ×
+          </button>
+        </p>
+      )}
+
+      <Miniatura arq={arq} moverAoVivo={moverAoVivo} soltar={soltar} />
+      <p className="apagado">
+        {quantas}/{MAX_LIGADAS} ligados. As câmeras entram sem som (a voz fica no Discord). Desligado, a câmera desconecta.
+      </p>
+
+      {arq.portraits.length === 0 ? (
+        <p className="apagado">Cadastre um portrait por jogador: o nome do personagem e o link de ver a câmera do VDO.Ninja.</p>
+      ) : (
+        <ul className="portraits-lista">
+          {arq.portraits.map((p) => {
+            const ligado = Boolean(ligadas[p.id]);
+            return (
+              <li key={p.id}>
+                <button
+                  className="som-opcao"
+                  aria-pressed={ligado}
+                  disabled={!ligado && quantas >= MAX_LIGADAS}
+                  onClick={() => mudar((a) => ligar(a, p.id, !ligado))}
+                  aria-label={ligado ? `Tirar ${p.personagem} da live` : `Mostrar ${p.personagem} na live`}
+                  title={ligado ? "Na live (clique pra tirar)" : quantas >= MAX_LIGADAS ? `No máximo ${MAX_LIGADAS} ao mesmo tempo` : "Mostrar na live"}
+                >
+                  <Icone nome={ligado ? "live" : "pessoa"} />
+                </button>
+                <span className="som-nome">
+                  {p.personagem}
+                  {p.jogador && <span className="apagado"> · {p.jogador}</span>}
+                </span>
+                <span className="apagado">{p.link ? "câmera" : p.imagem ? "imagem" : ""}</span>
+                <button className="som-opcao" onClick={() => setDialogo({ tipo: "editar", portrait: p })} aria-label={`Editar ${p.personagem}`} title="Editar">
+                  <Icone nome="editar" />
+                </button>
+                <button className="som-opcao" onClick={() => setDialogo({ tipo: "apagar", portrait: p })} aria-label={`Apagar ${p.personagem}`} title="Apagar">
+                  <Icone nome="lixeira" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {(dialogo?.tipo === "novo" || dialogo?.tipo === "editar") && (
+        <EditarPortrait
+          portrait={dialogo.portrait}
+          arq={arq}
+          arvore={arvore}
+          privacidade={arq.privacidade}
+          aoCancelar={fechar}
+          aoSalvar={(campos) => {
+            fechar();
+            mudar((a) => salvarPortrait(a, campos));
+          }}
+        />
+      )}
+      {dialogo?.tipo === "apagar" && (
+        <Perguntar
+          titulo={`Apagar o portrait de “${dialogo.portrait.personagem}”?`}
+          texto="Sai da live e de todos os arranjos. A imagem continua na pasta do RPG."
+          aoCancelar={fechar}
+          opcoes={[{ rotulo: "Apagar", perigo: true, acao: () => (fechar(), mudar((a) => apagarPortrait(a, dialogo.portrait.id))) }]}
+        />
+      )}
+      {dialogo?.tipo === "arranjo" && (
+        <PedirNome
+          titulo="Salvar o arranjo como"
+          inicial={arq.atual}
+          aoCancelar={fechar}
+          aoConfirmar={(nome) => (fechar(), mudar((a) => salvarArranjo(a, nome)))}
+        />
+      )}
+      {dialogo?.tipo === "apagarArranjo" && (
+        <Perguntar
+          titulo={`Apagar o arranjo “${arq.atual}”?`}
+          texto="Os portraits continuam cadastrados."
+          aoCancelar={fechar}
+          opcoes={[{ rotulo: "Apagar", perigo: true, acao: () => (fechar(), mudar((a) => apagarArranjo(a, a.atual))) }]}
+        />
+      )}
+    </div>
+  );
+}

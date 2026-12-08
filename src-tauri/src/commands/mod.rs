@@ -1,6 +1,7 @@
 //! Comandos que o front chama com `invoke()`. Cada um é uma casca fina:
 //! pega a pasta raiz e chama a função testável do mesmo arquivo.
 
+pub mod baixar;
 pub mod busca;
 pub mod criar;
 pub mod dados;

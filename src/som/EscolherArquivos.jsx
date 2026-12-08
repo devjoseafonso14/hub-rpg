@@ -12,8 +12,11 @@ function arquivosCom(arvore, extensoes, out = []) {
   return out;
 }
 
-/** Escolhe arquivos do RPG. `varios`: marca vários e confirma; senão, um clique escolhe. */
-export default function EscolherArquivos({ titulo, arvore, extensoes, varios, vazio, aoConfirmar, aoCancelar }) {
+/**
+ * Escolhe arquivos do RPG. `varios`: marca vários e confirma; senão, um clique escolhe.
+ * `extra` (opcional): algo a mais mostrado antes dos botões (ex.: "Baixar por link…").
+ */
+export default function EscolherArquivos({ titulo, arvore, extensoes, varios, vazio, extra, aoConfirmar, aoCancelar }) {
   const [busca, setBusca] = useState("");
   const [marcados, setMarcados] = useState([]);
   const campo = useRef(null);
@@ -61,6 +64,7 @@ export default function EscolherArquivos({ titulo, arvore, extensoes, varios, va
           );
         })}
       </ul>
+      {extra}
       <div className="modal-acoes">
         <button className="botao" onClick={aoCancelar}>
           Cancelar

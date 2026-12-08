@@ -16,6 +16,8 @@ import { temViewer } from "../viewers/registry";
 export default function Sidebar({ arvore, erro, abrir, novo }) {
   const rpg = useNav((s) => s.rpg.pasta);
   const [termo, setTermo] = useState("");
+  // busca numa pasta: caminho da pasta escolhida na lupa (null = RPG inteiro); não fica salvo
+  const [escopo, setEscopo] = useState(null);
   const [abertas, setAbertas] = useState(() => new Set());
   // pastas já abertas alguma vez: o conteúdo fica montado (escondido) pra animar ao fechar
   const [visitadas, setVisitadas] = useState(() => new Set());
@@ -34,24 +36,58 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
     if (arvore) indicePara(rpg).definirArvore(arvore);
   }, [rpg, arvore]);
 
+  // trocou de RPG: volta pra busca no RPG inteiro
+  useEffect(() => setEscopo(null), [rpg]);
+
+  // a pasta da busca sumiu (apagada ou renomeada fora do app): volta pro RPG inteiro
+  const pastaEscopo = escopo && arvore ? acharPasta(arvore, escopo) : null;
+  useEffect(() => {
+    if (escopo && arvore && !pastaEscopo) setEscopo(null);
+  }, [escopo, arvore, pastaEscopo]);
+
   if (erro) return <p className="sidebar-aviso aviso-erro">{erro}</p>;
   if (!arvore) return <p className="sidebar-aviso apagado">Carregando…</p>;
 
   const buscando = termo.trim().length > 0;
+  const semPasta = () => setEscopo(null);
+  const buscarEm = (caminho) => {
+    setEscopo(caminho);
+    indicePara(rpg).preparar();
+    document.getElementById("busca-campo")?.focus();
+  };
   const topo = (
     <div className="sidebar-topo">
+      {pastaEscopo && (
+        <div className="busca-escopo">
+          <span className="busca-escopo-nome" title={pastaEscopo.caminho}>
+            em: <strong>{pastaEscopo.nome}</strong>
+          </span>
+          <button
+            className="busca-escopo-tirar"
+            onClick={() => {
+              semPasta();
+              document.getElementById("busca-campo")?.focus();
+            }}
+            aria-label="Buscar no RPG inteiro"
+            title="Buscar no RPG inteiro"
+          >
+            <Icone nome="fechar" />
+          </button>
+        </div>
+      )}
       <input
         id="busca-campo"
         data-dica="busca"
         className="campo busca-campo"
         type="search"
         value={termo}
-        placeholder="Buscar (Ctrl+K)"
-        aria-label="Buscar nos arquivos do RPG"
+        placeholder={pastaEscopo ? `Buscar em ${pastaEscopo.nome}` : "Buscar (Ctrl+K)"}
+        aria-label={pastaEscopo ? `Buscar em ${pastaEscopo.nome}` : "Buscar nos arquivos do RPG"}
         onFocus={() => indicePara(rpg).preparar()}
         onChange={(e) => setTermo(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setTermo("");
+          // Esc limpa o texto; com o campo já vazio, tira a pasta da busca
+          if (e.key === "Escape") termo ? setTermo("") : semPasta();
           if (e.key === "Enter") document.querySelector(".busca-resultados .busca-item")?.click();
         }}
       />
@@ -64,11 +100,20 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
     </div>
   );
 
-  const ctx = { abertas, visitadas, alternar, abrir, novo };
+  const ctx = { abertas, visitadas, alternar, abrir, novo, buscarEm };
   return (
     <>
       {topo}
-      {buscando && <ResultadosBusca rpg={rpg} termo={termo} abrir={abrir} />}
+      {buscando && (
+        <ResultadosBusca
+          rpg={rpg}
+          termo={termo}
+          abrir={abrir}
+          pasta={pastaEscopo ? escopo : null}
+          nomePasta={pastaEscopo?.nome}
+          semPasta={semPasta}
+        />
+      )}
       {/* escondida (não desmontada) durante a busca: as pastas abertas continuam abertas */}
       <div hidden={buscando}>
         {arvore.length === 0 ? (
@@ -83,6 +128,16 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
       </div>
     </>
   );
+}
+
+/** A pasta da árvore com esse caminho (ou null). */
+function acharPasta(arvore, caminho) {
+  for (const no of arvore) {
+    if (no.tipo !== "pasta") continue;
+    if (no.caminho === caminho) return no;
+    if (caminho.startsWith(`${no.caminho}/`)) return acharPasta(no.filhos ?? [], caminho);
+  }
+  return null;
 }
 
 // espera do mouse parado no item antes de preparar a prévia: passar o mouse pela lista não lê nada
@@ -104,7 +159,7 @@ function arrastavel(rpg, item) {
 
 function No({ no, nivel, ctx }) {
   const rpg = useNav((s) => s.rpg.pasta);
-  const { abertas, visitadas, alternar, abrir, novo } = ctx;
+  const { abertas, visitadas, alternar, abrir, novo, buscarEm } = ctx;
   // o arquivo em foco ou, se ele está numa pasta fechada, a pasta
   const ativo = useAtivo(
     ({ caminho }) =>
@@ -139,6 +194,14 @@ function No({ no, nivel, ctx }) {
           >
             <IconeItem icone={no.icone} padrao="pasta" />
             <span className="arvore-texto">{no.nome}</span>
+          </button>
+          <button
+            className="arvore-mais arvore-lupa"
+            onClick={() => buscarEm(no.caminho)}
+            aria-label={`Buscar em ${no.nome}`}
+            title={`Buscar em ${no.nome}`}
+          >
+            <Icone nome="lupa" />
           </button>
           <button
             className="arvore-mais"

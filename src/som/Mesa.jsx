@@ -17,18 +17,19 @@ import Dicas from "../ajuda/Dicas";
 import Aba from "../components/Aba";
 import Icone from "../components/Icone";
 import EscolherArquivos from "./EscolherArquivos";
+import BaixarAudio from "./BaixarAudio";
+import { temYtDlp } from "../api";
+import { chave, completar, fimDaAbertura, grupoDe, linkDeMidia, nomeDaChave, normalizarAbertura, normalizarTroca, primeiroFundo, trocaDoItem, vizinha } from "./fila";
 import Imagens from "./Imagens";
+import PainelPortraits, { usePortraits } from "./PainelPortraits";
 import Lista, { MesaContexto } from "./Lista";
 import { MISTURA } from "./tempo";
 import { useLive } from "./useLive";
 import "./som.css";
 
-const AUDIO = ["mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac"];
+const AUDIO = ["mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm"];
 const FUNDO = [...EXTENSOES_IMAGEM, "mp4", "m4v", "webm"];
-const NOVA = { versao: 1, fundo: null, fila: [], transicao: 1, listas: [], dock: null };
-// mesa de antes da fila de imagens: o fundo dela é a primeira da fila
-const completar = (m) => ({ ...NOVA, fila: m?.fundo ? [m.fundo] : [], ...m });
-const COMPONENTES = { lista: Lista, imagens: Imagens, site: PainelSite, guia: PainelGuia };
+const COMPONENTES = { lista: Lista, imagens: Imagens, portraits: PainelPortraits, site: PainelSite, guia: PainelGuia };
 const DICAS = [
   { alvo: "listas", texto: "Faça uma lista pra cada momento da sessão. Dá pra deixar várias abertas ao mesmo tempo." },
   { alvo: "fundo", texto: "Escolha as imagens e vídeos da live. Um clique troca o que aparece na tela." },
@@ -85,12 +86,25 @@ function MesaDoRpg({ rpg }) {
   const [mesa, setMesa] = useState(null); // null = carregando (ou arquivo estragado: não grava por cima)
   const [arvore, setArvore] = useState(null);
   const [erro, setErro] = useState(null);
-  const [dialogo, setDialogo] = useState(null); // { tipo: "nova" | "imagens" | "sons" | "renomear" | "apagar", lista? }
-  const fundoDe = (m) => (m?.fundo ? { rpg: rpg.pasta, arquivo: m.fundo, transicao: m.transicao } : null);
+  const [dialogo, setDialogo] = useState(null); // { tipo: "nova" | "imagens" | "sons" | "baixar" | "renomear" | "apagar", lista? }
+  // tem yt-dlp no computador? pergunta uma vez ao abrir (só olha o PATH)
+  const [ytdlp, setYtdlp] = useState(false);
+  useEffect(() => {
+    temYtDlp().then(setYtdlp, () => setYtdlp(false));
+  }, []);
+  // o fundo entra do jeito dele (ajuste próprio) ou do padrão da mesa
+  // link só vai pra live se passar na regra (mesa editada à mão não abre endereço qualquer)
+  function fundoDe(m) {
+    if (!m?.fundo) return null;
+    const troca = trocaDoItem(m.fila.find((i) => chave(i) === m.fundo), m.troca);
+    const url = linkDeMidia(m.fundo);
+    return url ? { rpg: rpg.pasta, url, troca } : { rpg: rpg.pasta, arquivo: m.fundo, troca };
+  }
   const praLive = (som) => ({ ...som, rpg: rpg.pasta });
   const listas = mesa?.listas;
   const filas = useMemo(() => (listas ?? []).map((l) => l.sons.map((s) => ({ ...s, rpg: rpg.pasta }))), [listas, rpg.pasta]);
   const live = useLive(fundoDe(mesa), filas);
+  const portraits = usePortraits(rpg);
 
   useEffect(() => {
     let vivo = true;
@@ -175,20 +189,65 @@ function MesaDoRpg({ rpg }) {
     mudar((m) => ({ ...m, fundo: arquivo }));
     live.enviar({ t: "fundo", fundo: fundoDe(atual.current) });
   }
+  // anda dentro da pasta da imagem que está na tela (ou entre as soltas)
   function mostrarVizinha(passo) {
     const { fila, fundo } = atual.current;
-    const i = fila.indexOf(fundo);
-    mostrar(fila[i < 0 ? 0 : (i + passo + fila.length) % fila.length]);
+    const k = vizinha(fila, fundo, passo);
+    if (k) mostrar(k);
   }
+  // as novas entram fora das pastas
   function adicionarImagens(arquivos) {
     setDialogo(null);
-    mudar((m) => ({ ...m, fila: [...new Set([...m.fila, ...arquivos.map((a) => a.caminho)])] }));
+    mudar((m) => {
+      const tem = new Set(m.fila.map(chave));
+      const novos = [...new Set(arquivos.map((a) => a.caminho))].filter((c) => !tem.has(c));
+      return { ...m, fila: [...m.fila, ...novos.map((arquivo) => ({ arquivo }))] };
+    });
     if (!atual.current.fundo) mostrar(arquivos[0].caminho);
   }
+  // link já validado por `linkDeMidia`; repetido não entra
+  function adicionarLink(url) {
+    mudar((m) => (m.fila.some((i) => chave(i) === url) ? m : { ...m, fila: [...m.fila, { url }] }));
+    if (!atual.current.fundo) mostrar(url);
+  }
+  // ---------- abertura da live ----------
+  // a mesa já grava o primeiro fundo: se a live ou a mesa fecharem no meio, ao reabrir aparece ele
+  function comecarAbertura() {
+    const m = atual.current;
+    const a = m.abertura;
+    if (!a || live.emAbertura) return;
+    const k = chave(a.fundo);
+    const url = a.fundo.url !== undefined ? linkDeMidia(k) : null;
+    if (a.fundo.url !== undefined && !url) return setErro("O link da abertura não vale mais. Escolha outro.");
+    // a abertura entra sem esperar o vídeo da tela terminar a volta
+    const troca = { ...trocaDoItem(a.fundo, m.troca), esperar: false };
+    const fundo = { rpg: rpg.pasta, ...(url ? { url } : { arquivo: k }), troca, vez: true, comSom: a.somDoVideo };
+    const som = a.som && {
+      id: "abertura",
+      rpg: rpg.pasta,
+      arquivo: a.som,
+      nome: `Abertura: ${nomeBase(a.som)}`,
+      volume: a.volume,
+      loop: false,
+      inicio: null,
+      fim: null,
+      duracao: null,
+    };
+    const primeiro = chave(primeiroFundo(m.fila));
+    if (m.fundo !== primeiro) mudar((x) => ({ ...x, fundo: primeiro }));
+    live.comecarAbertura({ t: "abertura", fundo, som, depois: fundoDe(atual.current), fim: fimDaAbertura(a), segundos: a.segundos });
+  }
+
   function abrirImagens() {
     const painel = dock.current?.getPanel("imagens");
     if (painel) return painel.api.setActive();
     dock.current?.addPanel({ id: "imagens", component: "imagens", title: "Imagens da live", position: aoLado() });
+  }
+
+  function abrirPortraits() {
+    const painel = dock.current?.getPanel("portraits");
+    if (painel) return painel.api.setActive();
+    dock.current?.addPanel({ id: "portraits", component: "portraits", title: "Portraits", position: aoLado() });
   }
 
   // ---------- painéis (listas e sites) ----------
@@ -242,10 +301,18 @@ function MesaDoRpg({ rpg }) {
   const contexto = {
     rpg,
     mesa,
+    arvore,
+    portraits,
     mostrar,
     mostrarVizinha,
+    adicionarLink,
     mudarFila: (fila) => mudar((m) => ({ ...m, fila })),
-    mudarTransicao: (transicao) => mudar((m) => ({ ...m, transicao })),
+    mudarTroca: (troca) => mudar((m) => ({ ...m, troca: normalizarTroca(troca) })),
+    /** Muda campos de um item da fila (`troca: undefined` = volta ao padrão). */
+    mudarAbertura: (campos) => mudar((m) => ({ ...m, abertura: campos && normalizarAbertura({ ...m.abertura, ...campos }) })),
+    emAbertura: live.emAbertura,
+    mudarItem: (k, campos) => mudar((m) => ({ ...m, fila: m.fila.map((i) => (chave(i) === k ? { ...i, ...campos } : i)) })),
+    esperando: live.esperando,
     posicoes,
     mudarSom,
     tocar: (som) => live.tocar(praLive(som)),
@@ -268,6 +335,7 @@ function MesaDoRpg({ rpg }) {
       mudarLista(lista.id, (l) => ({ ...l, sons: l.sons.filter((s) => s.id !== som.id) }));
     },
   };
+  const variasNoGrupo = Boolean(mesa) && grupoDe(mesa.fila, mesa.fundo).length > 1;
 
   return (
     <div className="mesa">
@@ -298,7 +366,7 @@ function MesaDoRpg({ rpg }) {
         )}
         {mesa && (
           <div className="mesa-fundo" data-dica="fundo">
-            {mesa.fila.length > 1 && (
+            {variasNoGrupo && (
               <button className="som-opcao" onClick={() => mostrarVizinha(-1)} aria-label="Imagem anterior" title="Imagem anterior">
                 <Icone nome="anterior" />
               </button>
@@ -309,9 +377,10 @@ function MesaDoRpg({ rpg }) {
               title={mesa.fundo ? `Na live: ${mesa.fundo}` : "Escolher as imagens da live"}
             >
               <Icone nome="imagem" />
-              <span className="mesa-fundo-nome">{mesa.fundo ? nomeBase(mesa.fundo) : "Imagens"}</span>
+              <span className="mesa-fundo-nome">{live.emAbertura ? "Abertura" : mesa.fundo ? nomeDaChave(mesa.fundo, nomeBase) : "Imagens"}</span>
+              {live.esperando && <span className="apagado">esperando o vídeo terminar a volta</span>}
             </button>
-            {mesa.fila.length > 1 && (
+            {variasNoGrupo && (
               <button className="som-opcao" onClick={() => mostrarVizinha(1)} aria-label="Próxima imagem" title="Próxima imagem">
                 <Icone nome="proxima" />
               </button>
@@ -323,11 +392,29 @@ function MesaDoRpg({ rpg }) {
             )}
           </div>
         )}
+        {mesa && (
+          <button className="botao botao-pequeno" onClick={abrirPortraits} title="Câmeras dos jogadores na tela da live">
+            <Icone nome="pessoa" />
+            Portraits
+          </button>
+        )}
         <BotaoSites
           rpg={rpg.pasta}
           className="botao botao-pequeno"
           aoAbrir={(site) => dock.current && abrirSite(dock.current, site, aoLado())}
         />
+        {mesa?.abertura &&
+          (live.emAbertura ? (
+            <button className="botao botao-pequeno" onClick={() => live.enviar({ t: "pularAbertura" })} title="Passa já pro primeiro fundo da fila">
+              <Icone nome="proxima" />
+              Pular abertura
+            </button>
+          ) : (
+            <button className="botao botao-pequeno" onClick={comecarAbertura} title="Abre a tela da live, se precisar, e começa a abertura">
+              <Icone nome="tocar" />
+              Começar a live
+            </button>
+          ))}
         <button className={live.aberta ? "botao botao-pequeno live-aberta" : "botao botao-pequeno botao-principal"} data-dica="live" onClick={live.abrir}>
           <Icone nome="live" />
           {live.aberta ? "Live aberta" : "Abrir tela da live"}
@@ -371,7 +458,7 @@ function MesaDoRpg({ rpg }) {
       )}
 
       <footer className="mesa-tocando" aria-label="Tocando agora">
-        <button className="botao botao-pequeno" disabled={!live.tocando.length} onClick={() => live.enviar({ t: "pararTudo" })}>
+        <button className="botao botao-pequeno" disabled={!live.tocando.length && !live.emAbertura} onClick={() => live.enviar({ t: "pararTudo" })}>
           <Icone nome="parar" />
           Parar tudo
         </button>
@@ -439,7 +526,26 @@ function MesaDoRpg({ rpg }) {
           varios
           vazio="Nenhum áudio neste RPG. Coloque os arquivos (.mp3, .ogg, .wav…) na pasta dele e eles aparecem aqui."
           aoCancelar={fechar}
+          extra={
+            ytdlp ? (
+              <p>
+                <button className="botao" onClick={() => setDialogo({ tipo: "baixar", lista: dialogo.lista })}>
+                  Baixar por link…
+                </button>
+              </p>
+            ) : (
+              <p className="dica apagado">Com o yt-dlp instalado no computador, dá pra baixar áudio por link aqui.</p>
+            )
+          }
           aoConfirmar={(arquivos) => adicionar(dialogo.lista, arquivos)}
+        />
+      )}
+      {dialogo?.tipo === "baixar" && (
+        <BaixarAudio
+          rpg={rpg.pasta}
+          arvore={arvore}
+          aoCancelar={fechar}
+          aoBaixar={(caminho) => adicionar(dialogo.lista, [{ caminho }])}
         />
       )}
       {dialogo?.tipo === "imagens" && (
@@ -451,6 +557,32 @@ function MesaDoRpg({ rpg }) {
           vazio="Nenhuma imagem ou vídeo (.mp4, .webm) neste RPG."
           aoCancelar={fechar}
           aoConfirmar={adicionarImagens}
+        />
+      )}
+      {dialogo?.tipo === "abertura" && (
+        <EscolherArquivos
+          titulo="Imagem ou vídeo da abertura"
+          arvore={arvore}
+          extensoes={FUNDO}
+          vazio="Nenhuma imagem ou vídeo (.mp4, .webm) neste RPG."
+          aoCancelar={fechar}
+          aoConfirmar={([a]) => {
+            fechar();
+            if (a) mudar((m) => ({ ...m, abertura: normalizarAbertura({ ...m.abertura, fundo: { arquivo: a.caminho } }) }));
+          }}
+        />
+      )}
+      {dialogo?.tipo === "aberturaSom" && (
+        <EscolherArquivos
+          titulo="Música da abertura"
+          arvore={arvore}
+          extensoes={AUDIO}
+          vazio="Nenhum áudio neste RPG."
+          aoCancelar={fechar}
+          aoConfirmar={([a]) => {
+            fechar();
+            if (a) mudar((m) => ({ ...m, abertura: m.abertura && { ...m.abertura, som: a.caminho } }));
+          }}
         />
       )}
     </div>

@@ -50,10 +50,12 @@ export default function Pacote({ rpg, aoImportar }) {
         e.layouts && contar(e.layouts, "layout", "layouts"),
         e.listas && contar(e.listas, "lista de som", "listas de som"),
         e.sites && contar(e.sites, "site", "sites"),
+        e.portraits && contar(e.portraits, "portrait", "portraits"),
+        e.arranjos && contar(e.arranjos, "arranjo de portraits", "arranjos de portraits"),
         e.cor && "a cor",
       ].filter(Boolean);
       setAviso(entrou.length ? `Entrou: ${entrou.join(", ")}.` : "Nada novo: você já tem tudo isso.");
-      if (partes.mesa) recarregarMesa(rpg);
+      if (partes.mesa || partes.portraits) recarregarMesa(rpg);
       aoImportar(e);
     });
 
@@ -85,22 +87,32 @@ const PARTES = [
   { id: "layouts", nome: "Layouts" },
   { id: "mesa", nome: "Mesa de som" },
   { id: "sites", nome: "Sites favoritos" },
+  { id: "portraits", nome: "Portraits da live" },
   { id: "cor", nome: "Cor do RPG" },
 ];
 
+// Os links das câmeras dão acesso à câmera de cada jogador: só vão (ou entram) se o mestre marcar.
+const LINKS = { id: "links_camera", nome: "Links das câmeras", detalhe: "quem tiver o arquivo pode ver a câmera dos jogadores" };
+/** As escolhas, com "Links das câmeras" logo depois de "Portraits" (só com os portraits marcados). */
+const comLinks = (opcoes, partes) =>
+  opcoes.flatMap((p) => (p.id === "portraits" && partes.portraits ? [p, LINKS] : [p]));
+/** Sem portraits marcados, os links não vão. */
+const limpar = (partes) => ({ ...partes, links_camera: Boolean(partes.portraits && partes.links_camera) });
+
 function Exportar({ aoCancelar, aoConfirmar }) {
-  const [partes, setPartes] = useState({ layouts: true, mesa: true, sites: true, cor: true });
+  const [partes, setPartes] = useState({ layouts: true, mesa: true, sites: true, portraits: true, links_camera: false, cor: true });
+  const final = limpar(partes);
   return (
     <Modal titulo="Exportar" aoCancelar={aoCancelar}>
       <p className="apagado">
         Vai tudo num arquivo só. Os textos, imagens e áudios do RPG não vão junto: quem importar precisa ter a mesma pasta.
       </p>
-      <Escolhas partes={partes} setPartes={setPartes} opcoes={PARTES} />
+      <Escolhas partes={partes} setPartes={setPartes} opcoes={comLinks(PARTES, partes)} />
       <Acoes
         rotulo="Escolher onde salvar"
-        parado={!Object.values(partes).some(Boolean)}
+        parado={!Object.values(final).some(Boolean)}
         aoCancelar={aoCancelar}
-        aoConfirmar={() => aoConfirmar(partes)}
+        aoConfirmar={() => aoConfirmar(final)}
       />
     </Modal>
   );
@@ -122,13 +134,17 @@ function Importar({ previa, aoCancelar, aoConfirmar }) {
     layouts: previa.layouts.length > 0,
     mesa: previa.listas.length > 0,
     sites: previa.sites.length > 0,
+    portraits: previa.portraits.length > 0,
+    links_camera: false,
     cor: false,
   });
+  const final = limpar(partes);
+  const comOsLinks = previa.links_camera ? comLinks(opcoes, partes) : opcoes;
   return (
     <Modal titulo={`Importar de “${previa.rpg}”`} aoCancelar={aoCancelar}>
       <p className="apagado">Nada do que você já tem é apagado ou trocado. Nome repetido ganha um número.</p>
       {opcoes.length === 0 && <p>Este arquivo está vazio.</p>}
-      <Escolhas partes={partes} setPartes={setPartes} opcoes={opcoes} />
+      <Escolhas partes={partes} setPartes={setPartes} opcoes={comOsLinks} />
       {previa.sites_nos_layouts.length > 0 && (
         <Detalhes titulo={`Os layouts abrem ${contar(previa.sites_nos_layouts.length, "site", "sites")}`} itens={previa.sites_nos_layouts} />
       )}
@@ -140,9 +156,9 @@ function Importar({ previa, aoCancelar, aoConfirmar }) {
       )}
       <Acoes
         rotulo="Importar"
-        parado={!Object.values(partes).some(Boolean)}
+        parado={!Object.values(final).some(Boolean)}
         aoCancelar={aoCancelar}
-        aoConfirmar={() => aoConfirmar(partes)}
+        aoConfirmar={() => aoConfirmar(final)}
       />
     </Modal>
   );

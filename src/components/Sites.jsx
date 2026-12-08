@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { loadData, openSite, saveData } from "../api";
+import { pastasDe, trocarPasta as trocarPastaDe } from "../pastas";
 import { Modal } from "./Dialogo";
 import Icone from "./Icone";
 
@@ -39,9 +40,8 @@ export default function BotaoSites({ rpg, className, aoAbrir }) {
 
 /**
  * O arquivo é uma lista só: site = { nome, url, pasta? }; pasta criada = { pasta }, sem url (assim
- * ela existe mesmo vazia). Site sem `pasta` fica solto, no começo.
+ * ela existe mesmo vazia). Site sem `pasta` fica solto, no começo. As contas das pastas: `src/pastas.js`.
  */
-const pastasDe = (itens) => [...new Set(itens.map((s) => s.pasta).filter(Boolean))];
 
 function Sites({ rpg, aoAbrir, aoFechar }) {
   const [itens, setItens] = useState(null); // null = carregando (ou arquivo estragado: não grava por cima)
@@ -92,12 +92,7 @@ function Sites({ rpg, aoAbrir, aoFechar }) {
     if (!pastas.includes(nome)) mudar([...itens, { pasta: nome }]);
   }
   // renomear pra uma que já existe junta as duas; sem nome novo, desfaz a pasta e solta os sites
-  const trocarPasta = (antiga, nova) =>
-    mudar(
-      itens
-        .filter((s) => nova || s.url || s.pasta !== antiga)
-        .map((s) => (s.pasta === antiga ? { ...s, pasta: nova } : s)),
-    );
+  const trocarPasta = (antiga, nova) => mudar(trocarPastaDe(itens, antiga, nova, (s) => s.url));
 
   function soltar(e, pasta, antesDe) {
     e.preventDefault();

@@ -5,8 +5,9 @@ import Icone, { iconePara } from "./Icone";
 /**
  * Resultados da busca na sidebar: primeiro os arquivos cujo nome bate, depois os que têm o
  * termo no texto (.md e PDF), com trechos. Clicar abre; no conteúdo, abre já no trecho.
+ * Com `pasta`, só procura dentro dela; `semPasta()` volta pro RPG inteiro.
  */
-export default function ResultadosBusca({ rpg, termo, abrir }) {
+export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomePasta, semPasta }) {
   const indice = indicePara(rpg);
   const [, setVersao] = useState(0);
   const [atrasado, setAtrasado] = useState(termo);
@@ -19,7 +20,7 @@ export default function ResultadosBusca({ rpg, termo, abrir }) {
     return () => clearTimeout(t);
   }, [termo]);
 
-  const r = indice.buscar(atrasado);
+  const r = indice.buscar(atrasado, pasta);
   const { lendo, pdfsFeitos, pdfsTotal } = indice.progresso;
   const abrirNo = (item, destaque) => abrir({ ...item, destaque: { termo: atrasado.trim(), ...destaque } });
 
@@ -90,7 +91,14 @@ export default function ResultadosBusca({ rpg, termo, abrir }) {
       )}
 
       {!r.arquivos.length && !r.conteudo.length && atrasado.trim() && (
-        <p className="busca-status apagado">{lendo ? "Ainda lendo os arquivos…" : "Nada encontrado."}</p>
+        <p className="busca-status apagado">
+          {lendo ? "Ainda lendo os arquivos…" : pasta ? `Nada em ${nomePasta}.` : "Nada encontrado."}
+        </p>
+      )}
+      {!r.arquivos.length && !r.conteudo.length && atrasado.trim() && pasta && !lendo && (
+        <button className="botao botao-pequeno busca-tudo" onClick={semPasta}>
+          Buscar no RPG inteiro
+        </button>
       )}
     </div>
   );

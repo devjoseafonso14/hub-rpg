@@ -209,3 +209,18 @@ export function closeSitePanels() {
 export function urlMidia(rpg, path) {
   return convertFileSrc(`${rpg}/${path}`, "midia");
 }
+
+/** Tem `yt-dlp.exe` no computador? Só olha o PATH (não roda nada). */
+export function temYtDlp() {
+  return invoke("tem_ytdlp");
+}
+
+/** Baixa o áudio do link com o yt-dlp e guarda como `<pasta>/<nome>.<ext>` (nunca substitui). Devolve o caminho. */
+export function baixarAudio(rpg, url, pasta, nome) {
+  return invoke("baixar_audio", { rpg, url, pasta, nome });
+}
+
+/** Para o download que estiver rodando (sem download: não faz nada). */
+export function cancelarDownload() {
+  return invoke("cancelar_download");
+}

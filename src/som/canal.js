@@ -3,15 +3,21 @@
 //
 // mesa → live: { t: "oi" } | { t: "tocar", som } | { t: "ajustar", som } | { t: "parar", id }
 //              | { t: "passarAgora", id } (mistura já com a próxima música livre da lista, de onde ela está)
-//              | { t: "pararTudo" } | { t: "fundo", fundo: { rpg, arquivo, transicao } | null }
+//              | { t: "pararTudo" } | { t: "fundo", fundo: { rpg, arquivo | url, troca } | null } (url = link https)
+//              (troca = { tipo: "misturar" | "escurecer" | "corte", tempo, esperar }: como este fundo entra; ver fila.js)
 //              | { t: "filas", filas: [[som, ...], ...] } (as listas da mesa, quando mudam)
+//              | { t: "abertura", fundo: { ...fundo, vez: true, comSom }, som: som | null, depois: fundo | null,
+//                  fim: "video" | "som" | "tempo", segundos } (vez = o vídeo toca uma vez; acaba no fim do vídeo,
+//                  da música ou nos segundos, e a live passa pro `depois`) | { t: "pularAbertura" }
+//              ("pararTudo" e um "fundo" novo também acabam a abertura)
 // live → mesa: { t: "pronta" } (acabou de abrir) | { t: "estado", tocando, bloqueado }
-//              | { t: "erro", texto } | { t: "tchau" }
-// som: { id, rpg, arquivo, nome, volume (0–100), loop, inicio, fim, duracao, natural?, pausa?, passa?, entra?, mistura?, de? }
+//              | { t: "erro", texto } | { t: "tchau" } | { t: "aberturaAcabou" }
+//              | { t: "esperando", arquivo: chave | null } (arquivo ou url do fundo guardado até o vídeo da tela terminar a volta)
+// som: { id, rpg, arquivo, nome, volume (0–100), loop, inicio, fim, duracao, natural?, pausa?, passa?, entra?, mistura?, de?, efeitos? }
 // (tempos em segundos ou null; natural = cada repetição muda um pouco, com até `pausa` s de silêncio antes;
 // passa = no `fim` se mistura sozinha, por `mistura` s, com a próxima música da lista, que entra no segundo `entra`
 // (`entra` e `mistura` valem também pro "Passar agora"; a próxima que já toca é pulada);
-// de = começa deste segundo, só desta vez)
+// de = começa deste segundo, só desta vez; efeitos = { reverso?, abafado?, chiado?, eco? }, ligados pelo mestre)
 import { openWindow } from "../api";
 
 export function abrirCanal(aoReceber) {

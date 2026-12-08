@@ -2,6 +2,7 @@
 //! - `mesa`: listas da mesa de som (`.hub/som/mesa.json`). Só marcações (volume, loop, início e
 //!   fim); os arquivos de áudio não são alterados;
 //! - `sites`: sites favoritos (`.hub/sites.json`);
+//! - `portraits`: portraits com câmera da live e os arranjos deles (`.hub/portraits.json`);
 //! - `rpg`: nome, descrição, capa e cor (`.hub/rpg.json`). O front só troca a cor.
 
 use crate::error::{HubError, HubResult};
@@ -14,6 +15,7 @@ fn lugar(nome: &str) -> HubResult<(&'static str, &'static str)> {
     match nome {
         "mesa" => Ok(("som", "mesa.json")),
         "sites" => Ok(("", "sites.json")),
+        "portraits" => Ok(("", "portraits.json")),
         "rpg" => Ok(("", "rpg.json")),
         _ => Err(HubError::CaminhoInvalido(nome.to_string())),
     }
@@ -92,6 +94,17 @@ mod tests {
         assert_eq!(ler(d.path(), "R", "mesa").unwrap(), Some(mesa));
         assert!(gravar(d.path(), "..", "mesa", &json!({})).is_err());
         assert!(gravar(d.path(), "R", "../x", &json!({})).is_err());
+    }
+
+    #[test]
+    fn grava_e_le_portraits() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("R")).unwrap();
+        assert_eq!(ler(d.path(), "R", "portraits").unwrap(), None);
+        let p = json!({ "versao": 1, "portraits": [], "arranjos": [], "atual": "Todos" });
+        gravar(d.path(), "R", "portraits", &p).unwrap();
+        assert!(d.path().join("R/.hub/portraits.json").is_file());
+        assert_eq!(ler(d.path(), "R", "portraits").unwrap(), Some(p));
     }
 
     #[test]

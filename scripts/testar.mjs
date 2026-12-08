@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const rodadas = [
   ["Rust", "cargo", ["test", "--manifest-path", join(raiz, "src-tauri", "Cargo.toml")]],
-  ["Front", process.execPath, ["--test", join(raiz, "src", "som", "tempo.test.js")]],
+  [
+    "Front",
+    process.execPath,
+    ["--test", join(raiz, "src", "som", "tempo.test.js"), join(raiz, "src", "som", "fila.test.js"), join(raiz, "src", "som", "abertura.test.js"), join(raiz, "src", "som", "efeitos.test.js"), join(raiz, "src", "som", "portraits.test.js"), join(raiz, "src", "busca", "procura.test.js"), join(raiz, "src", "pastas.test.js")],
+  ],
 ];
 
 const falharam = rodadas

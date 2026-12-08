@@ -59,6 +59,7 @@ const TEMAS = [
           <li><strong>Criar:</strong> “Novo arquivo”, ou o <strong>+</strong> que aparece ao passar o mouse numa pasta.</li>
           <li><strong>Editar:</strong> botão “Editar” no painel do texto. Só grava quando você salva.</li>
           <li><strong>Procurar:</strong> <kbd>Ctrl</kbd> <kbd>K</kbd> busca nos nomes e dentro dos textos e PDFs.</li>
+          <li><strong>Procurar numa pasta:</strong> passe o mouse numa pasta e clique na lupa; o <strong>×</strong> (ou <kbd>Esc</kbd> com o campo vazio) volta pro RPG inteiro.</li>
         </ul>
         <p>No Word, dá pra mexer no texto, inclusive dentro das tabelas. As imagens ficam como estão.</p>
         <p className="apagado">PDF é só pra leitura.</p>
@@ -106,6 +107,12 @@ const TEMAS = [
           o som começa e termina, onde a próxima entra, quanto tempo dura a mistura e fazer a música passar sozinha no
           momento que você marcar. Nos efeitos curtos, o modo{" "}
           <strong>Natural</strong> faz cada repetição sair um pouco diferente.
+        </p>
+        <p>
+          Em <Icone nome="efeitos" /> cada som liga e desliga, na hora e sem parar, os efeitos{" "}
+          <strong>Abafado</strong> (debaixo d'água), <strong>Chiado</strong> (rádio velho), <strong>Eco</strong>{" "}
+          (caverna) e <strong>Reverso</strong> (de trás pra frente, só em sons de até 30 segundos). Dá pra juntar mais de
+          um, e eles ficam lembrados no som. Na passagem, a próxima música entra com os efeitos dela.
         </p>
       </>
     ),

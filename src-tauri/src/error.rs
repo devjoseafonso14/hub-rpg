@@ -21,6 +21,8 @@ pub enum HubError {
     JaExiste(String),
     /// O arquivo mudou no disco (fora do HUB) desde que o editor abriu: não grava por cima.
     Conflito(String),
+    /// Baixar por link (yt-dlp) não deu certo: a mensagem já vem pronta pro mestre.
+    Baixar(String),
 }
 
 impl fmt::Display for HubError {
@@ -34,6 +36,7 @@ impl fmt::Display for HubError {
             HubError::Escrita(c) => write!(f, "não foi possível gravar: {c}"),
             HubError::JaExiste(c) => write!(f, "já existe: {c}"),
             HubError::Conflito(c) => write!(f, "conflito: {c} mudou fora do HUB"),
+            HubError::Baixar(c) => write!(f, "{c}"),
         }
     }
 }
