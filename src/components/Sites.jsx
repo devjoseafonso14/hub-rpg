@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadData, openSite, saveData } from "../api";
 import { pastasDe, trocarPasta as trocarPastaDe } from "../pastas";
 import { Modal } from "./Dialogo";
+import BotaoIcone from "./BotaoIcone";
 import Icone from "./Icone";
 
 // sugestões de quem ainda não tem lista própria
@@ -23,17 +24,17 @@ function lerEndereco(texto) {
 
 /**
  * Botão "Sites": favoritos do RPG. Com `aoAbrir(site)`, o clique abre num painel e o ↗ abre numa
- * janela separada; sem, abre sempre em janela.
+ * janela separada; sem, abre sempre em janela. `aberto`/`aoMudar` (opcionais) deixam quem usa abrir
+ * de fora (busca de ações); `criando` abre já com o campo de pasta nova.
  */
-export default function BotaoSites({ rpg, className, aoAbrir }) {
-  const [aberto, setAberto] = useState(false);
+export default function BotaoSites({ rpg, aoAbrir, aberto: deFora, aoMudar, criando = false }) {
+  const [interno, setInterno] = useState(false);
+  const aberto = deFora ?? interno;
+  const mudar = aoMudar ?? setInterno;
   return (
     <>
-      <button className={className} data-dica="sites" title="Sites" onClick={() => setAberto(true)}>
-        <Icone nome="globo" />
-        Sites
-      </button>
-      {aberto && <Sites rpg={rpg} aoAbrir={aoAbrir} aoFechar={() => setAberto(false)} />}
+      <BotaoIcone icone="globo" rotulo="Sites" data-dica="sites" onClick={() => mudar(true)} />
+      {aberto && <Sites rpg={rpg} aoAbrir={aoAbrir} aoFechar={() => mudar(false)} comecarCriando={criando} />}
     </>
   );
 }
@@ -43,11 +44,11 @@ export default function BotaoSites({ rpg, className, aoAbrir }) {
  * ela existe mesmo vazia). Site sem `pasta` fica solto, no começo. As contas das pastas: `src/pastas.js`.
  */
 
-function Sites({ rpg, aoAbrir, aoFechar }) {
+function Sites({ rpg, aoAbrir, aoFechar, comecarCriando = false }) {
   const [itens, setItens] = useState(null); // null = carregando (ou arquivo estragado: não grava por cima)
   const [texto, setTexto] = useState("");
   const [editando, setEditando] = useState(null); // url do site, ou "pasta:Nome"
-  const [criando, setCriando] = useState(false);
+  const [criando, setCriando] = useState(comecarCriando); // só vale ao abrir
   const [fechadas, setFechadas] = useState(() => new Set());
   const [alvo, setAlvo] = useState(null); // onde o site arrastado vai cair
   const [erro, setErro] = useState(null);
@@ -128,7 +129,7 @@ function Sites({ rpg, aoAbrir, aoFechar }) {
     ) : (
       <li
         key={s.url}
-        className={alvo === s.url ? "site site-alvo" : "site"}
+        className={alvo === s.url ? "site linha-hover site-alvo" : "site linha-hover"}
         draggable
         onDragStart={(e) => {
           arrastado.current = s.url;
@@ -174,7 +175,7 @@ function Sites({ rpg, aoAbrir, aoFechar }) {
                   {editando === chave ? (
                     <Editar nome={p} aoCancelar={() => setEditando(null)} aoSalvar={(nome) => trocarPasta(p, nome)} />
                   ) : (
-                    <div className={alvo === chave ? "site site-alvo" : "site"}>
+                    <div className={alvo === chave ? "site linha-hover site-alvo" : "site linha-hover"}>
                       <button
                         type="button"
                         className="site-pasta-nome"
@@ -231,7 +232,7 @@ function Sites({ rpg, aoAbrir, aoFechar }) {
 
 function Acao({ icone, rotulo, de, aoClicar }) {
   return (
-    <button type="button" className="site-tirar" onClick={aoClicar} aria-label={`${rotulo}: ${de}`} title={rotulo}>
+    <button type="button" className="site-tirar acao-hover" onClick={aoClicar} aria-label={`${rotulo}: ${de}`} title={rotulo}>
       <Icone nome={icone} />
     </button>
   );

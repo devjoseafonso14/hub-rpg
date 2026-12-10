@@ -10,6 +10,10 @@ const DESENHOS = {
   arquivo: "M6 3h8l5 5v13H6zM14 3v5h5",
   // ações
   mais: "M12 5v14M5 12h14",
+  menos: "M5 12h14",
+  certo: "M5 12.5l4.5 4.5L19 7.5",
+  subir: "M12 19V5M6 11l6-6 6 6",
+  descer: "M12 5v14M6 13l6 6 6-6",
   lupa: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20",
   voltar: "M19 12H5M11 6l-6 6 6 6",
   anterior: "M14.5 6l-6 6 6 6",
@@ -67,13 +71,20 @@ export function IconeItem({ icone, padrao }) {
   return <Icone nome={DESENHOS[icone] ? icone : padrao} />;
 }
 
-/** Escudo do app (o mesmo desenho de src-tauri/app-icon.svg). */
-export function Escudo() {
+const CONTORNO_ESCUDO = "M512 150L812 250V520C812 700 680 820 512 890 344 820 212 700 212 520V250z";
+
+/** Escudo do app (o mesmo desenho de src-tauri/app-icon.svg). `desenho`: com o contorno à parte, pra introdução desenhar. */
+export function Escudo({ desenho = false }) {
   return (
     <svg className="escudo" viewBox="190 130 644 780" aria-hidden="true">
-      <path fill="currentColor" d="M512 150L812 250V520C812 700 680 820 512 890 344 820 212 700 212 520V250z" />
-      <path fill="var(--fundo)" d="M512 215L752 295V520C752 665 650 765 512 825 374 765 272 665 272 520V295z" />
-      <path fill="currentColor" d="M402 380h64v118h92V380h64v300h-64V560h-92v120h-64z" />
+      <g className="escudo-cheio">
+        <path fill="currentColor" d={CONTORNO_ESCUDO} />
+        <path fill="var(--fundo)" d="M512 215L752 295V520C752 665 650 765 512 825 374 765 272 665 272 520V295z" />
+        <path fill="currentColor" d="M402 380h64v118h92V380h64v300h-64V560h-92v120h-64z" />
+      </g>
+      {desenho && (
+        <path className="escudo-contorno" fill="none" stroke="currentColor" strokeWidth="14" strokeLinejoin="round" pathLength="1" d={CONTORNO_ESCUDO} />
+      )}
     </svg>
   );
 }

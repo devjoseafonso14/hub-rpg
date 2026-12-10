@@ -15,6 +15,9 @@ const RPGS = [
     pasta: "Campanha Sombria",
     nome: "Campanha Sombria",
     descricao: "Campanha de fantasia sombria (dados de teste).",
+    sistema: "Sistema de teste",
+    mestre: "Mestre de teste",
+    jogadores: [{ jogador: "Jogadora 1", personagem: "Personagem A" }, { personagem: "Personagem B" }],
   },
   { pasta: "Heróis", nome: "Heróis" },
   {
@@ -203,6 +206,9 @@ mockIPC((cmd, args) => {
       return null;
     case "set_pending":
       window.__pendente = args.valor;
+      return null;
+    case "janela_pronta":
+      window.__janelaPronta = (window.__janelaPronta ?? 0) + 1;
       return null;
     case "close_app":
       console.info("[HUB mock] close_app");

@@ -1,13 +1,13 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Modal } from "../components/Dialogo";
-import Icone from "../components/Icone";
+import BotaoIcone from "../components/BotaoIcone";
 import "./ajuda.css";
 
 // só carrega quando alguém abre
 const Guia = lazy(() => import("./Guia"));
 
 /** Botão "?" (e F1). Com `aoAbrir`, quem usa decide onde o guia abre; sem, abre numa janelinha. */
-export default function BotaoAjuda({ className = "botao", tema, aoAbrir }) {
+export default function BotaoAjuda({ tema, aoAbrir }) {
   const [aberto, setAberto] = useState(false);
   const abrir = aoAbrir ?? (() => setAberto(true));
   useEffect(() => {
@@ -22,9 +22,7 @@ export default function BotaoAjuda({ className = "botao", tema, aoAbrir }) {
   const fechar = () => setAberto(false);
   return (
     <>
-      <button className={`${className} botao-icone`} onClick={abrir} data-dica="ajuda" aria-label="Guia de uso" title="Como usar (F1)">
-        <Icone nome="ajuda" />
-      </button>
+      <BotaoIcone icone="ajuda" rotulo="Guia de uso" dica="Como usar (F1)" onClick={abrir} data-dica="ajuda" />
       {aberto && (
         <Modal titulo="Como usar o HUB" largo aoCancelar={fechar}>
           <Suspense fallback={null}>

@@ -15,7 +15,9 @@ import BotaoAjuda, { PainelGuia, abrirGuia } from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
 import Aba from "../components/Aba";
+import BotaoIcone from "../components/BotaoIcone";
 import Icone from "../components/Icone";
+import AvisoVazio from "../components/Vazio";
 import EscolherArquivos from "./EscolherArquivos";
 import BaixarAudio from "./BaixarAudio";
 import { temYtDlp } from "../api";
@@ -32,6 +34,7 @@ const FUNDO = [...EXTENSOES_IMAGEM, "mp4", "m4v", "webm"];
 const COMPONENTES = { lista: Lista, imagens: Imagens, portraits: PainelPortraits, site: PainelSite, guia: PainelGuia };
 const DICAS = [
   { alvo: "listas", texto: "Faça uma lista pra cada momento da sessão. Dá pra deixar várias abertas ao mesmo tempo." },
+  { alvo: "som", texto: "Passe o mouse num som pra ver as outras opções." },
   { alvo: "fundo", texto: "Escolha as imagens e vídeos da live. Um clique troca o que aparece na tela." },
   { alvo: "live", texto: "O som sai pela tela da live. Na chamada, compartilhe essa janela com o som ligado." },
 ];
@@ -40,18 +43,21 @@ const idPainel = (lista) => `lista-${lista.id}`;
 function Vazio() {
   const { mesa, pedir } = useContext(MesaContexto);
   return (
-    <div className="dock-vazio">
+    <div className="dock-vazio dock-vazio-leve">
       <Desenho nome="som" />
-      <p className="dock-vazio-titulo">Nenhuma lista aberta</p>
-      <p className="apagado">
-        Uma lista junta os sons de um momento, como “Cidade” ou “Combate”.
-        {mesa.listas.length > 0 && " Clique no nome de uma ali em cima pra abrir."}
-      </p>
-      {mesa.listas.length === 0 && (
-        <button className="botao botao-principal" onClick={() => pedir("nova")}>
-          <Icone nome="mais" />
-          Criar a primeira lista
-        </button>
+      {mesa.listas.length === 0 ? (
+        <AvisoVazio
+          texto="Nenhuma lista ainda."
+          botao={{
+            rotulo: "Criar a primeira lista",
+            icone: "mais",
+            principal: true,
+            dica: "Uma lista junta os sons de um momento, como “Cidade” ou “Combate”",
+            aoClicar: () => pedir("nova"),
+          }}
+        />
+      ) : (
+        <AvisoVazio texto="Nenhuma lista aberta. Escolha uma ali em cima." />
       )}
     </div>
   );
@@ -358,10 +364,7 @@ function MesaDoRpg({ rpg }) {
                 {l.nome}
               </button>
             ))}
-            <button className="botao botao-pequeno" title="Nova lista" onClick={() => setDialogo({ tipo: "nova" })}>
-              <Icone nome="mais" />
-              Nova lista
-            </button>
+            <BotaoIcone icone="mais" rotulo="Nova lista" onClick={() => setDialogo({ tipo: "nova" })} />
           </nav>
         )}
         {mesa && (
@@ -393,16 +396,9 @@ function MesaDoRpg({ rpg }) {
           </div>
         )}
         {mesa && (
-          <button className="botao botao-pequeno" onClick={abrirPortraits} title="Câmeras dos jogadores na tela da live">
-            <Icone nome="pessoa" />
-            Portraits
-          </button>
+          <BotaoIcone icone="pessoa" rotulo="Portraits" dica="Portraits: câmeras dos jogadores na tela da live" onClick={abrirPortraits} />
         )}
-        <BotaoSites
-          rpg={rpg.pasta}
-          className="botao botao-pequeno"
-          aoAbrir={(site) => dock.current && abrirSite(dock.current, site, aoLado())}
-        />
+        <BotaoSites rpg={rpg.pasta} aoAbrir={(site) => dock.current && abrirSite(dock.current, site, aoLado())} />
         {mesa?.abertura &&
           (live.emAbertura ? (
             <button className="botao botao-pequeno" onClick={() => live.enviar({ t: "pularAbertura" })} title="Passa já pro primeiro fundo da fila">
@@ -419,8 +415,8 @@ function MesaDoRpg({ rpg }) {
           <Icone nome="live" />
           {live.aberta ? "Live aberta" : "Abrir tela da live"}
         </button>
-        <BotaoConfig className="botao botao-pequeno" />
-        <BotaoAjuda className="botao botao-pequeno" aoAbrir={() => dock.current && abrirGuia(dock.current, "som")} />
+        <BotaoConfig />
+        <BotaoAjuda aoAbrir={() => dock.current && abrirGuia(dock.current, "som")} />
       </header>
 
       {aviso && (

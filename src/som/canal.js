@@ -51,6 +51,13 @@ export function escutarRecarga(pasta, fn) {
   return () => canal.close();
 }
 
+/** "Parar tudo" de fora da mesa (busca de ações): a mesma mensagem do botão; sem live aberta, se perde. */
+export function pararTudoNaLive() {
+  const canal = new BroadcastChannel("hub-som");
+  canal.postMessage({ t: "pararTudo" });
+  canal.close();
+}
+
 export function abrirMesa(rpg) {
   guardarRpg(rpg);
   return openWindow("mesa");

@@ -23,7 +23,7 @@ const formatoData = new Intl.DateTimeFormat("pt-BR", {
 const DICAS = [
   { alvo: "criar", texto: "Um layout guarda como os painéis ficam na tela. Faça um pra cada tipo de cena." },
   { alvo: "mesa", texto: "Aqui você toca músicas e efeitos, e escolhe o que aparece na tela da live." },
-  { alvo: "sites", texto: "Abra o Tabletop Audio, o Roll20 ou outro site sem sair do HUB." },
+  { alvo: "sites", texto: "Seus sites ficam aqui: abra o Tabletop Audio, o Roll20 ou outro sem sair do HUB." },
 ];
 
 /** Tela de um RPG: layouts salvos + "Criar layout". */
@@ -89,7 +89,7 @@ export default function Layouts() {
         </div>
         <div className="cabecalho-acoes">
           <BotaoCor rpg={rpg} aoEscolher={trocarCor} />
-          <BotaoSites rpg={rpg.pasta} className="botao" />
+          <BotaoSites rpg={rpg.pasta} />
           <button className="botao" data-dica="mesa" onClick={() => abrirMesa(rpg).catch((e) => setErro(String(e)))}>
             <Icone nome="mesa" />
             Mesa de som

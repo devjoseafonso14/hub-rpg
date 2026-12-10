@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { procurarAcoes, soAcoes } from "../busca/acoes";
 import { indicePara } from "../busca/indice";
 import Icone, { iconePara } from "./Icone";
 
@@ -6,8 +7,9 @@ import Icone, { iconePara } from "./Icone";
  * Resultados da busca na sidebar: primeiro os arquivos cujo nome bate, depois os que têm o
  * termo no texto (.md e PDF), com trechos. Clicar abre; no conteúdo, abre já no trecho.
  * Com `pasta`, só procura dentro dela; `semPasta()` volta pro RPG inteiro.
+ * `acoes` (busca de ações, ver `busca/acoes.js`) aparecem no topo; com ">", só elas. Fazer uma chama `aoFazer`.
  */
-export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomePasta, semPasta }) {
+export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomePasta, semPasta, acoes = [], aoFazer }) {
   const indice = indicePara(rpg);
   const [, setVersao] = useState(0);
   const [atrasado, setAtrasado] = useState(termo);
@@ -20,16 +22,57 @@ export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomeP
     return () => clearTimeout(t);
   }, [termo]);
 
-  const r = indice.buscar(atrasado, pasta);
+  // ações: termo atual, sem esperar (são poucas); com ">", nada de arquivos
+  const achadas = procurarAcoes(acoes, termo);
+  const r = soAcoes(atrasado) ? { arquivos: [], conteudo: [] } : indice.buscar(atrasado, pasta);
   const { lendo, pdfsFeitos, pdfsTotal } = indice.progresso;
   const abrirNo = (item, destaque) => abrir({ ...item, destaque: { termo: atrasado.trim(), ...destaque } });
 
+  // ↑/↓ andam pelos resultados (↑ no primeiro volta pro campo); Esc volta pro campo
+  const teclas = (e) => {
+    const campo = document.getElementById("busca-campo");
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      campo?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const todos = [...e.currentTarget.querySelectorAll(":is(.busca-item:not(:disabled), .busca-trecho)")];
+    const i = todos.indexOf(document.activeElement);
+    const alvo = e.key === "ArrowDown" ? todos[i + 1] : i <= 0 ? campo : todos[i - 1];
+    alvo?.focus();
+  };
+  const fazer = (acao) => {
+    aoFazer?.();
+    acao.fazer();
+  };
+
   return (
-    <div className="busca-resultados" aria-live="polite">
+    <div className="busca-resultados" aria-live="polite" onKeyDown={teclas}>
       {lendo && (
         <p className="busca-status apagado">
           Lendo PDFs pra busca… {pdfsFeitos}/{pdfsTotal}
         </p>
+      )}
+
+      {achadas.length > 0 && (
+        <section>
+          <h3 className="busca-grupo">Ações</h3>
+          <ul className="busca-lista">
+            {achadas.map((a) => (
+              <li key={a.id}>
+                <button className="busca-item busca-acao" onClick={() => fazer(a)} disabled={a.desabilitada} title={a.dica}>
+                  <span className="busca-nome">
+                    <Icone nome={a.icone} />
+                    {a.nome}
+                    {a.atalho && <span className="busca-total">{a.atalho}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {r.arquivos.length > 0 && (
@@ -90,7 +133,7 @@ export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomeP
         </section>
       )}
 
-      {!r.arquivos.length && !r.conteudo.length && atrasado.trim() && (
+      {!r.arquivos.length && !r.conteudo.length && !achadas.length && atrasado.trim() && (
         <p className="busca-status apagado">
           {lendo ? "Ainda lendo os arquivos…" : pasta ? `Nada em ${nomePasta}.` : "Nada encontrado."}
         </p>

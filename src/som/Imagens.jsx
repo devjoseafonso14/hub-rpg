@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { readFileBytes } from "../api";
+import BotaoIcone from "../components/BotaoIcone";
+import Vazio from "../components/Vazio";
 import Icone from "../components/Icone";
 import { EXTENSOES_IMAGEM, mimePara } from "../viewers/arquivos";
 import { extensao, nomeBase } from "../viewers/caminhos";
@@ -366,49 +368,37 @@ export default function Imagens() {
   return (
     <div className="painel-rolagem mesa-lista">
       <header>
-        <button className="botao botao-pequeno" onClick={() => pedir("imagens")}>
-          <Icone nome="mais" />
-          Adicionar imagens
-        </button>
-        <button
-          className="botao botao-pequeno"
+        <BotaoIcone icone="mais" rotulo="Adicionar imagens" onClick={() => pedir("imagens")} />
+        <BotaoIcone
+          icone="globo"
+          rotulo="Adicionar link"
+          dica="Adicionar link: imagem ou vídeo da internet. Links usam a internet só enquanto estão na tela."
           onClick={() => setColando(true)}
           disabled={colando}
-          title="Imagem ou vídeo da internet. Links usam a internet só enquanto estão na tela."
-        >
-          <Icone nome="globo" />
-          Adicionar link
-        </button>
-        <button className="botao botao-pequeno" onClick={() => setNomeando("nova")} disabled={nomeando === "nova"}>
-          <Icone nome="pasta" />
-          Nova pasta
-        </button>
+        />
+        <BotaoIcone icone="pasta" rotulo="Nova pasta" onClick={() => setNomeando("nova")} disabled={nomeando === "nova"} />
+        {grupoDe(fila, fundo).length > 1 && (
+          <>
+            <BotaoIcone icone="anterior" rotulo="Anterior" dica="Anterior: anda dentro da pasta da imagem na tela" onClick={() => mostrarVizinha(-1)} />
+            <BotaoIcone icone="proxima" rotulo="Próxima" dica="Próxima: anda dentro da pasta da imagem na tela" onClick={() => mostrarVizinha(1)} />
+          </>
+        )}
         <button
-          className="botao botao-pequeno"
+          className="botao botao-pequeno barra-estado"
           aria-expanded={editando === "padrao"}
           onClick={() => setEditando(editando === "padrao" ? null : "padrao")}
-          title="Como uma imagem entra no lugar da outra (as que não têm ajuste próprio)"
+          title={`Troca: ${textoDaTroca(troca)}. Como uma imagem entra no lugar da outra (as que não têm ajuste próprio)`}
         >
           Troca: {textoDaTroca(troca)}
         </button>
         <button
-          className="botao botao-pequeno"
+          className="botao botao-pequeno barra-estado"
           aria-expanded={editando === "abertura"}
           onClick={() => setEditando(editando === "abertura" ? null : "abertura")}
-          title="Imagem ou vídeo, com música, que entra quando a live começa"
+          title={`Abertura: ${mesa.abertura ? nomeDaChave(chave(mesa.abertura.fundo), nomeBase) : "nenhuma"}. Imagem ou vídeo, com música, que entra quando a live começa`}
         >
           Abertura: {mesa.abertura ? nomeDaChave(chave(mesa.abertura.fundo), nomeBase) : "nenhuma"}
         </button>
-        {grupoDe(fila, fundo).length > 1 && (
-          <>
-            <button className="botao botao-pequeno" onClick={() => mostrarVizinha(-1)} title="Anda dentro da pasta da imagem na tela">
-              Anterior
-            </button>
-            <button className="botao botao-pequeno" onClick={() => mostrarVizinha(1)} title="Anda dentro da pasta da imagem na tela">
-              Próxima
-            </button>
-          </>
-        )}
       </header>
       {editando === "padrao" && <EditorTroca troca={troca} aoMudar={mudarTroca} />}
       {editando === "abertura" && <EditorAbertura abertura={mesa.abertura} imagens={imagens} aoMudar={mudarAbertura} aoEscolher={pedir} />}
@@ -424,7 +414,15 @@ export default function Imagens() {
       )}
       {nomeando === "nova" && <NomePasta aoSalvar={nomearPasta} aoCancelar={() => (setNomeando(null), setAviso(null))} />}
       {imagens.length === 0 && (
-        <p className="apagado">Escolha as imagens e vídeos da sessão. Depois, um clique mostra cada um na tela da live.</p>
+        <Vazio
+          texto="Nenhuma imagem ainda."
+          botao={{
+            rotulo: "Adicionar imagens",
+            icone: "mais",
+            dica: "Escolha as imagens e vídeos da sessão. Depois, um clique mostra cada um na tela da live",
+            aoClicar: () => pedir("imagens"),
+          }}
+        />
       )}
       <div {...receber("solto", undefined, null)}>
         {soltas.length > 0 && <ul className="imagens">{soltas.map(linha)}</ul>}
@@ -441,7 +439,7 @@ export default function Imagens() {
             {nomeando === p ? (
               <NomePasta nome={p} aoSalvar={nomearPasta} aoCancelar={() => (setNomeando(null), setAviso(null))} />
             ) : (
-              <div className={alvo === alvoDe ? "imagens-pasta-titulo imagens-alvo" : "imagens-pasta-titulo"}>
+              <div className={alvo === alvoDe ? "imagens-pasta-titulo linha-hover imagens-alvo" : "imagens-pasta-titulo linha-hover"}>
                 <button
                   className="imagens-pasta-nome"
                   aria-expanded={aberta}
@@ -451,11 +449,11 @@ export default function Imagens() {
                   {p}
                   <span className="apagado">{dentro.length}</span>
                 </button>
-                <button className="som-opcao" onClick={() => setNomeando(p)} aria-label={`Renomear a pasta ${p}`} title="Renomear (nome de outra pasta junta as duas)">
+                <button className="som-opcao acao-hover" onClick={() => setNomeando(p)} aria-label={`Renomear a pasta ${p}`} title="Renomear (nome de outra pasta junta as duas)">
                   <Icone nome="editar" />
                 </button>
                 <button
-                  className="som-opcao"
+                  className="som-opcao acao-hover"
                   onClick={() => mudarFila(trocarPasta(fila, p, undefined, (i) => chave(i) !== null))}
                   aria-label={`Desfazer a pasta ${p}`}
                   title="Desfazer a pasta (as imagens ficam na fila, fora das pastas)"

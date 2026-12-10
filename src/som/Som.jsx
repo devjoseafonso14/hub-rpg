@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import BotaoIcone from "../components/BotaoIcone";
 import Icone from "../components/Icone";
+import Menu from "../components/Menu";
 import { MISTURA, ehCurto, formatarTempo, lerTempo, podePassarAgora } from "./tempo";
 
 /** Campo de tempo ("1:23"). Vazio = começo/fim do arquivo. `agora` = onde o som está tocando. */
@@ -68,6 +70,8 @@ export default function Som({
   aoOuvir,
   aoMover,
   aoRemover,
+  aoEscolherMenu,
+  dica,
 }) {
   const [ajustes, setAjustes] = useState(false);
   const [verEfeitos, setVerEfeitos] = useState(false);
@@ -81,7 +85,7 @@ export default function Som({
   const passaAgora = podePassarAgora(som, livre);
 
   return (
-    <li className={tocando ? "som som-tocando" : "som"}>
+    <li className={tocando ? "som som-tocando" : "som"} data-som-id={som.id} data-dica={dica}>
       <div className="som-linha">
         <button
           className="som-tocar"
@@ -97,7 +101,7 @@ export default function Som({
         </button>
         {!curto && (
           <button
-            className="som-opcao"
+            className="som-opcao som-extra"
             disabled={!tocando || !passaAgora}
             onClick={aoPassar}
             aria-label="Passar agora pra próxima"
@@ -113,7 +117,7 @@ export default function Som({
           </button>
         )}
         <button
-          className="som-opcao"
+          className="som-opcao som-extra"
           aria-pressed={som.loop}
           onClick={() => aoMudar({ loop: !som.loop, passa: false })}
           aria-label="Loop"
@@ -122,7 +126,7 @@ export default function Som({
           <Icone nome="repetir" />
         </button>
         <button
-          className={algumEfeito ? "som-opcao som-opcao-ligada" : "som-opcao"}
+          className={algumEfeito ? "som-opcao som-extra som-opcao-ligada" : "som-opcao som-extra"}
           aria-expanded={verEfeitos || algumEfeito}
           onClick={() => setVerEfeitos(!verEfeitos)}
           aria-label={`Efeitos de ${som.nome}`}
@@ -130,15 +134,18 @@ export default function Som({
         >
           <Icone nome="efeitos" />
         </button>
-        <button
-          className="som-opcao"
-          aria-expanded={ajustes}
-          onClick={() => setAjustes(!ajustes)}
-          aria-label={`Ajustes de ${som.nome}`}
-          title="Início, fim, passagem e ordem"
-        >
-          <Icone nome="ajustes" />
-        </button>
+        <Menu
+          rotulo={`Mais opções de ${som.nome}`}
+          className="som-opcao som-extra"
+          marcado={ajustes}
+          aoEscolher={aoEscolherMenu}
+          itens={[
+            { rotulo: "Ajustes de tempo", marcado: ajustes, aoClicar: () => setAjustes(!ajustes) },
+            { rotulo: "Subir", icone: "subir", aoClicar: () => aoMover(-1) },
+            { rotulo: "Descer", icone: "descer", aoClicar: () => aoMover(1) },
+            { rotulo: "Tirar da lista", icone: "lixeira", aoClicar: aoRemover },
+          ]}
+        />
       </div>
       <label className="som-volume">
         <input
@@ -177,7 +184,11 @@ export default function Som({
         </div>
       )}
       {ajustes && (
-        <div className="som-ajustes">
+        <div className="som-ajustes" role="group" aria-label={`Ajustes de ${som.nome}`}>
+          <div className="som-ajustes-titulo">
+            <span>Ajustes</span>
+            <BotaoIcone icone="fechar" rotulo="Fechar os ajustes" onClick={() => setAjustes(false)} />
+          </div>
           <CampoTempo rotulo="Início" valor={som.inicio} dica="0:00" agora={posicao} aoMudar={(inicio) => aoMudar({ inicio })} />
           <CampoTempo
             rotulo={som.passa ? "Passa em" : "Fim"}
@@ -265,17 +276,6 @@ export default function Som({
               <span className="apagado">segundos, no máximo</span>
             </label>
           )}
-          <div className="som-acoes">
-            <button className="botao botao-pequeno" onClick={() => aoMover(-1)}>
-              Subir
-            </button>
-            <button className="botao botao-pequeno" onClick={() => aoMover(1)}>
-              Descer
-            </button>
-            <button className="botao botao-pequeno" onClick={aoRemover}>
-              Tirar da lista
-            </button>
-          </div>
         </div>
       )}
     </li>

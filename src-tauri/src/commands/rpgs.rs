@@ -2,8 +2,16 @@
 
 use crate::error::{HubError, HubResult};
 use crate::{sort, tree};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 use std::path::Path;
+
+/// Limites do que vem do `rpg.json` (o front corta igual ao gravar, em `src/rpgInfo.js`).
+const MAX_TEXTO: usize = 200;
+const MAX_DESCRICAO: usize = 2000;
+const MAX_JOGADORES: usize = 30;
+/// `rpg.json` maior que isso é tratado como quebrado: a tela inicial lê um por RPG.
+const MAX_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Rpg {
@@ -19,18 +27,73 @@ pub struct Rpg {
     /// Nome de uma cor da paleta do front (`src/cores.js`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sistema: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mestre: Option<String>,
+    /// Quem joga, escrito pelo mestre (só pra mostrar no card da tela inicial).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub jogadores: Vec<Jogador>,
 }
 
-#[derive(Default, Deserialize)]
-struct RpgJson {
-    nome: Option<String>,
-    descricao: Option<String>,
-    capa: Option<String>,
-    cor: Option<String>,
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Jogador {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jogador: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub personagem: Option<String>,
 }
 
 fn limpo(s: Option<String>) -> Option<String> {
     s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Texto de um campo: só aceita string; tipo errado vira ausente sem derrubar o resto.
+fn texto(v: &Value, campo: &str, max: usize) -> Option<String> {
+    let s = limpo(v.get(campo)?.as_str().map(str::to_string))?;
+    Some(if s.chars().count() > max { s.chars().take(max).collect::<String>().trim_end().to_string() } else { s })
+}
+
+fn jogadores(v: &Value) -> Vec<Jogador> {
+    let Some(lista) = v.get("jogadores").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    lista
+        .iter()
+        .filter(|j| j.is_object())
+        .map(|j| Jogador {
+            jogador: texto(j, "jogador", MAX_TEXTO),
+            personagem: texto(j, "personagem", MAX_TEXTO),
+        })
+        .filter(|j| j.jogador.is_some() || j.personagem.is_some())
+        .take(MAX_JOGADORES)
+        .collect()
+}
+
+/// `rpg.json` lido com tolerância: ausente, grande demais ou quebrado vira objeto vazio.
+fn ler_info(arquivo: &Path) -> Value {
+    let pequeno = std::fs::metadata(arquivo).is_ok_and(|m| m.len() <= MAX_BYTES);
+    if !pequeno {
+        return Value::Null;
+    }
+    std::fs::read_to_string(arquivo)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok())
+        .filter(Value::is_object)
+        .unwrap_or(Value::Null)
+}
+
+fn montar(pasta: String, info: &Value) -> Rpg {
+    Rpg {
+        nome: texto(info, "nome", MAX_TEXTO).unwrap_or_else(|| pasta.clone()),
+        pasta,
+        descricao: texto(info, "descricao", MAX_DESCRICAO),
+        capa: texto(info, "capa", MAX_TEXTO * 4),
+        cor: texto(info, "cor", MAX_TEXTO),
+        sistema: texto(info, "sistema", MAX_TEXTO),
+        mestre: texto(info, "mestre", MAX_TEXTO),
+        jogadores: jogadores(info),
+    }
 }
 
 pub fn listar(raiz: &Path) -> HubResult<Vec<Rpg>> {
@@ -48,17 +111,8 @@ pub fn listar(raiz: &Path) -> HubResult<Vec<Rpg>> {
             continue;
         }
         // rpg.json ausente ou quebrado: o RPG aparece mesmo assim, com o nome da pasta
-        let info: RpgJson = std::fs::read_to_string(entrada.path().join(".hub").join("rpg.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
-            .unwrap_or_default();
-        rpgs.push(Rpg {
-            nome: limpo(info.nome).unwrap_or_else(|| pasta.clone()),
-            pasta,
-            descricao: limpo(info.descricao),
-            capa: limpo(info.capa),
-            cor: limpo(info.cor),
-        });
+        let info = ler_info(&entrada.path().join(".hub").join("rpg.json"));
+        rpgs.push(montar(pasta, &info));
     }
     rpgs.sort_by(|a, b| sort::compara_nomes(&a.nome, &b.nome));
     Ok(rpgs)
@@ -117,5 +171,83 @@ mod tests {
         );
         assert_eq!(rpgs[0].descricao, None);
         assert_eq!(rpgs[0].cor.as_deref(), Some("roxo"));
+    }
+
+    fn rpg_com(json: &str) -> Rpg {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("Pasta/.hub")).unwrap();
+        fs::write(dir.path().join("Pasta/.hub/rpg.json"), json).unwrap();
+        listar(dir.path()).unwrap().remove(0)
+    }
+
+    #[test]
+    fn campos_do_card() {
+        let r = rpg_com(
+            r#"{ "nome": "Aventura", "sistema": " D20 ", "mestre": "Eu",
+                "jogadores": [{ "jogador": "Ana" }, { "personagem": "Lyra" }, { "jogador": " ", "personagem": "" }] }"#,
+        );
+        assert_eq!(r.sistema.as_deref(), Some("D20"));
+        assert_eq!(r.mestre.as_deref(), Some("Eu"));
+        assert_eq!(
+            r.jogadores,
+            vec![
+                Jogador { jogador: Some("Ana".into()), personagem: None },
+                Jogador { jogador: None, personagem: Some("Lyra".into()) },
+            ]
+        );
+        let saida = serde_json::to_value(&r).unwrap();
+        assert_eq!(saida["jogadores"][0], serde_json::json!({ "jogador": "Ana" }));
+    }
+
+    #[test]
+    fn vazios_nao_aparecem() {
+        let r = rpg_com(r#"{ "sistema": "  ", "mestre": "", "jogadores": [] }"#);
+        let saida = serde_json::to_value(&r).unwrap();
+        for campo in ["sistema", "mestre", "jogadores", "descricao", "capa", "cor"] {
+            assert!(saida.get(campo).is_none(), "{campo} não devia sair");
+        }
+        assert_eq!(r.nome, "Pasta");
+    }
+
+    #[test]
+    fn tipo_errado_nao_derruba_o_resto() {
+        let r = rpg_com(
+            r#"{ "nome": "Aventura", "cor": "roxo", "capa": "c.png", "descricao": 5, "sistema": ["x"],
+                "jogadores": [3, { "jogador": 7, "personagem": "Lyra" }], "outro": { "a": 1 } }"#,
+        );
+        assert_eq!(r.nome, "Aventura");
+        assert_eq!(r.cor.as_deref(), Some("roxo"));
+        assert_eq!(r.capa.as_deref(), Some("c.png"));
+        assert_eq!(r.descricao, None);
+        assert_eq!(r.sistema, None);
+        assert_eq!(r.jogadores, vec![Jogador { jogador: None, personagem: Some("Lyra".into()) }]);
+        assert_eq!(rpg_com(r#"{ "jogadores": "Ana", "capa": 3 }"#).jogadores, vec![]);
+        assert_eq!(rpg_com(r#"{ "capa": 3 }"#).capa, None);
+    }
+
+    #[test]
+    fn arquivos_estranhos_viram_nome_da_pasta() {
+        let grande = format!(r#"{{ "nome": "Grande", "descricao": "{}" }}"#, "a".repeat(300 * 1024));
+        for json in ["", "[]", "\"x\"", "{ \"nome\": \"Trunc", "null", grande.as_str()] {
+            let r = rpg_com(json);
+            assert_eq!(r.nome, "Pasta", "json: {:.20}", json);
+            assert!(r.jogadores.is_empty());
+        }
+        assert_eq!(rpg_com("\u{feff}{ \"nome\": \"Com BOM\" }").nome, "Com BOM");
+    }
+
+    #[test]
+    fn limites() {
+        let nome = "é🐉".repeat(250);
+        let lista: Vec<_> = (0..40).map(|i| format!(r#"{{ "jogador": "J{i}" }}"#)).collect();
+        let r = rpg_com(&format!(
+            r#"{{ "nome": "{nome}", "descricao": "{}", "jogadores": [{}] }}"#,
+            "d".repeat(5000),
+            lista.join(",")
+        ));
+        assert_eq!(r.nome.chars().count(), MAX_TEXTO);
+        assert_eq!(r.descricao.unwrap().chars().count(), MAX_DESCRICAO);
+        assert_eq!(r.jogadores.len(), MAX_JOGADORES);
+        assert_eq!(r.jogadores[0].jogador.as_deref(), Some("J0"));
     }
 }

@@ -5,7 +5,8 @@ import { create } from "zustand";
 const CHAVE = "hub.dicasVistas";
 function vistas() {
   try {
-    return JSON.parse(localStorage.getItem(CHAVE)) ?? [];
+    const v = JSON.parse(localStorage.getItem(CHAVE));
+    return Array.isArray(v) ? v : [];
   } catch {
     return [];
   }
@@ -32,14 +33,21 @@ export default function Dicas({ tela, passos }) {
   useEffect(() => {
     if (vez === vezInicial.current && vistas().includes(tela)) return;
     let vivo = true;
+    let t2;
+    const naTela = () => passos.filter((p) => alvoDe(p)?.getClientRects().length);
     // depois da animação de entrada, com tudo no lugar
     const t = setTimeout(async () => {
       await Promise.allSettled(document.getAnimations().map((a) => a.finished));
-      if (vivo) setFila(passos.filter((p) => alvoDe(p)?.getClientRects().length));
+      if (!vivo) return;
+      const achados = naTela();
+      if (achados.length === passos.length) return setFila(achados);
+      // falta algum (ex.: as listas da mesa ainda chegando): olha de novo uma vez só
+      t2 = setTimeout(() => vivo && setFila(naTela()), 1000);
     }, 300);
     return () => {
       vivo = false;
       clearTimeout(t);
+      clearTimeout(t2);
     };
   }, [vez, tela]); // eslint-disable-line react-hooks/exhaustive-deps
 

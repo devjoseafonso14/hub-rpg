@@ -7,7 +7,7 @@ import { abrirSite, tema } from "../dock";
 import { afeta, useVersao } from "../mudancas";
 import { useDestaques } from "../busca/destaque";
 import { caminhosComRascunho, useRascunhos } from "../rascunhos";
-import { abrirMesa } from "../som/canal";
+import { abrirMesa, pararTudoNaLive } from "../som/canal";
 import { useAtivo, useNav } from "../store";
 import Sidebar from "../components/Sidebar";
 import BotaoConfig from "../components/Configuracoes";
@@ -15,6 +15,7 @@ import BotaoAjuda, { PainelGuia, abrirGuia } from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
 import Aba from "../components/Aba";
+import BotaoIcone from "../components/BotaoIcone";
 import Icone from "../components/Icone";
 import { Perguntar, PedirNome } from "../components/Dialogo";
 import NovoArquivo from "../components/NovoArquivo";
@@ -76,7 +77,7 @@ function Vazio() {
 
 const DICAS = [
   { alvo: "arquivos", texto: "Arraste um arquivo pro meio da tela. Soltando na borda de um painel, a tela divide." },
-  { alvo: "busca", texto: "Procura nos nomes e também dentro dos textos e PDFs." },
+  { alvo: "busca", texto: "Procura nos nomes e dentro dos textos. Comece com > pra achar ações." },
   { alvo: "salvar", texto: "Gostou do arranjo? Salve, e ele abre igualzinho na próxima sessão." },
 ];
 
@@ -115,6 +116,8 @@ export default function Workspace() {
   const [dialogo, setDialogo] = useState(null); // "salvar-como" | "sair" | "rascunhos" | "fechar"
   const [sairAoSalvar, setSairAoSalvar] = useState(false);
   const [novoEm, setNovoEm] = useState(null); // pasta do "Novo arquivo" aberto, ou null
+  const [sites, setSites] = useState(false); // false | "aberto" | "criando" (janelinha dos Sites)
+  const [config, setConfig] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -267,6 +270,38 @@ export default function Workspace() {
   const voltar = () =>
     listaRascunhos.length ? setDialogo("rascunhos") : sujo ? setDialogo("sair") : voltarLayouts();
 
+  const abrirAjuda = () => apiRef.current && abrirGuia(apiRef.current, "paineis");
+  const mesa = () => abrirMesa(rpg).catch((e) => setErro(String(e)));
+
+  // Ações da busca (Ctrl+K): só o que já tem botão nesta tela, nada que apague. Montada a cada
+  // render (são poucas), pra `salvar` e `voltar` nunca ficarem com o estado velho.
+  const acoes = [
+    { id: "mesa", nome: "Abrir a mesa de som", palavras: ["mesa", "som", "música", "áudio", "trilha"], icone: "mesa", fazer: mesa },
+    {
+      id: "parar",
+      nome: "Parar todo o som",
+      palavras: ["parar tudo", "silêncio", "som", "música", "calar"],
+      icone: "parar",
+      dica: "Para o som da tela da live",
+      fazer: pararTudoNaLive,
+    },
+    { id: "salvar", nome: "Salvar o layout", palavras: ["salvar", "gravar"], icone: "salvar", atalho: "Ctrl+S", desabilitada: salvando || !!dialogo, fazer: salvar },
+    { id: "salvar-como", nome: "Salvar como…", palavras: ["salvar", "cópia", "nome"], icone: "salvar", desabilitada: salvando, fazer: () => setDialogo("salvar-como") },
+    {
+      id: "arquivos",
+      nome: sidebarAberta ? "Esconder os arquivos" : "Mostrar os arquivos",
+      palavras: ["lateral", "sidebar", "pastas", "arquivos"],
+      icone: "lateral",
+      fazer: alternarSidebar,
+    },
+    { id: "novo", nome: "Novo arquivo", palavras: ["criar", "nota", "md", "texto"], icone: "mais", fazer: () => setNovoEm("") },
+    { id: "sites", nome: "Sites favoritos", palavras: ["site", "link", "favoritos", "abas"], icone: "globo", fazer: () => setSites("aberto") },
+    { id: "nova-pasta", nome: "Nova pasta de sites", palavras: ["pasta de sites", "sites", "favoritos"], icone: "pasta", fazer: () => setSites("criando") },
+    { id: "config", nome: "Configurações", palavras: ["ajustes", "tema", "escuro"], icone: "config", fazer: () => setConfig(true) },
+    { id: "ajuda", nome: "Ajuda", palavras: ["guia", "dicas", "como usar"], icone: "ajuda", atalho: "F1", fazer: abrirAjuda },
+    { id: "voltar", nome: "Voltar pros layouts", palavras: ["sair", "layouts", "voltar"], icone: "voltar", fazer: voltar },
+  ];
+
   return (
     <AbrirContexto.Provider value={abrir}>
       <div className="workspace">
@@ -275,15 +310,13 @@ export default function Workspace() {
             <Icone nome="voltar" />
             {rpg.nome}
           </button>
-          <button
-            className="botao botao-pequeno botao-icone"
+          <BotaoIcone
+            icone="lateral"
+            rotulo="Arquivos do RPG"
+            dica={sidebarAberta ? "Esconder os arquivos" : "Mostrar os arquivos"}
             onClick={alternarSidebar}
             aria-pressed={sidebarAberta}
-            aria-label="Arquivos do RPG"
-            title={sidebarAberta ? "Esconder os arquivos" : "Mostrar os arquivos"}
-          >
-            <Icone nome="lateral" />
-          </button>
+          />
           <h1 className="barra-titulo">
             {layout.nome}
             {!layout.arquivo && <span className="etiqueta">novo</span>}
@@ -293,13 +326,12 @@ export default function Workspace() {
           <div className="barra-acoes">
             <BotaoSites
               rpg={rpg.pasta}
-              className="botao botao-pequeno"
               aoAbrir={(site) => apiRef.current && abrirSite(apiRef.current, site)}
+              aberto={!!sites}
+              aoMudar={(a) => setSites(a && "aberto")}
+              criando={sites === "criando"}
             />
-            <button className="botao botao-pequeno" title="Mesa de som" onClick={() => abrirMesa(rpg).catch((e) => setErro(String(e)))}>
-              <Icone nome="mesa" />
-              Mesa de som
-            </button>
+            <BotaoIcone icone="mesa" rotulo="Mesa de som" onClick={mesa} />
             <button className="botao botao-pequeno" onClick={() => setDialogo("salvar-como")} disabled={salvando}>
               Salvar como…
             </button>
@@ -313,8 +345,8 @@ export default function Workspace() {
               <Icone nome="salvar" />
               {salvando ? "Salvando…" : "Salvar"}
             </button>
-            <BotaoConfig className="botao botao-pequeno" />
-            <BotaoAjuda className="botao botao-pequeno" aoAbrir={() => apiRef.current && abrirGuia(apiRef.current, "paineis")} />
+            <BotaoConfig aberto={config} aoMudar={setConfig} />
+            <BotaoAjuda aoAbrir={abrirAjuda} />
           </div>
         </header>
 
@@ -335,6 +367,7 @@ export default function Workspace() {
               erro={erroArvore}
               abrir={(item) => abrir(item)}
               novo={(pasta) => setNovoEm(pasta)}
+              acoes={acoes}
             />
           </aside>
           <main className="dock">

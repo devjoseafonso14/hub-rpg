@@ -1,6 +1,8 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { loadData, saveData } from "../api";
 import { Modal, Perguntar, PedirNome } from "../components/Dialogo";
+import BotaoIcone from "../components/BotaoIcone";
+import Vazio from "../components/Vazio";
 import Icone from "../components/Icone";
 import { corDe } from "../cores";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "../viewers/arquivos";
@@ -311,6 +313,9 @@ function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancel
 
   return (
     <Modal titulo={portrait ? `Portrait de ${portrait.personagem}` : "Novo portrait"} aoCancelar={aoCancelar}>
+      {!portrait && (
+        <p className="apagado">Cadastre um portrait por jogador: o nome do personagem e o link de ver a câmera do VDO.Ninja.</p>
+      )}
       <form
         className="portraits-form"
         onSubmit={(e) => {
@@ -404,10 +409,7 @@ export default function PainelPortraits() {
   return (
     <div className="painel-rolagem mesa-lista portraits">
       <header>
-        <button className="botao botao-pequeno" onClick={() => setDialogo({ tipo: "novo" })}>
-          <Icone nome="mais" />
-          Novo portrait
-        </button>
+        <BotaoIcone icone="mais" rotulo="Novo portrait" onClick={() => setDialogo({ tipo: "novo" })} />
         <label className="portraits-arranjo">
           Arranjo
           <select className="campo" value={arq.atual} onChange={(e) => mudar((a) => trocarArranjo(a, e.target.value))}>
@@ -418,9 +420,7 @@ export default function PainelPortraits() {
             ))}
           </select>
         </label>
-        <button className="botao botao-pequeno" onClick={() => setDialogo({ tipo: "arranjo" })} title="Guarda o jeito atual com um nome">
-          Salvar como…
-        </button>
+        <BotaoIcone icone="salvar" rotulo="Salvar o arranjo com um nome" dica="Salvar como…: guarda o jeito atual com um nome" onClick={() => setDialogo({ tipo: "arranjo" })} />
         {arq.arranjos.length > 1 && (
           <button className="som-opcao" onClick={() => setDialogo({ tipo: "apagarArranjo" })} aria-label="Apagar este arranjo" title="Apagar este arranjo">
             <Icone nome="lixeira" />
@@ -446,13 +446,21 @@ export default function PainelPortraits() {
       </p>
 
       {arq.portraits.length === 0 ? (
-        <p className="apagado">Cadastre um portrait por jogador: o nome do personagem e o link de ver a câmera do VDO.Ninja.</p>
+        <Vazio
+          texto="Nenhum portrait ainda."
+          botao={{
+            rotulo: "Novo portrait",
+            icone: "mais",
+            dica: "Um portrait por jogador: o nome do personagem e o link de ver a câmera do VDO.Ninja",
+            aoClicar: () => setDialogo({ tipo: "novo" }),
+          }}
+        />
       ) : (
         <ul className="portraits-lista">
           {arq.portraits.map((p) => {
             const ligado = Boolean(ligadas[p.id]);
             return (
-              <li key={p.id}>
+              <li key={p.id} className="linha-hover">
                 <button
                   className="som-opcao"
                   aria-pressed={ligado}
@@ -468,10 +476,10 @@ export default function PainelPortraits() {
                   {p.jogador && <span className="apagado"> · {p.jogador}</span>}
                 </span>
                 <span className="apagado">{p.link ? "câmera" : p.imagem ? "imagem" : ""}</span>
-                <button className="som-opcao" onClick={() => setDialogo({ tipo: "editar", portrait: p })} aria-label={`Editar ${p.personagem}`} title="Editar">
+                <button className="som-opcao acao-hover" onClick={() => setDialogo({ tipo: "editar", portrait: p })} aria-label={`Editar ${p.personagem}`} title="Editar">
                   <Icone nome="editar" />
                 </button>
-                <button className="som-opcao" onClick={() => setDialogo({ tipo: "apagar", portrait: p })} aria-label={`Apagar ${p.personagem}`} title="Apagar">
+                <button className="som-opcao acao-hover" onClick={() => setDialogo({ tipo: "apagar", portrait: p })} aria-label={`Apagar ${p.personagem}`} title="Apagar">
                   <Icone nome="lixeira" />
                 </button>
               </li>

@@ -16,11 +16,15 @@ const TEMAS = [
         </p>
         <ol>
           <li>Na tela inicial, escolha a pasta onde ficam os seus RPGs.</li>
-          <li>Clique num RPG e crie um <strong>layout</strong>: o arranjo de painéis que você quer ver na sessão.</li>
+          <li>
+            Clique num RPG pra ver os detalhes (o <Icone nome="editar" /> muda sistema, mestre e jogadores). Entre com
+            “Entrar no RPG”, dois cliques ou <kbd>Enter</kbd>.
+          </li>
+          <li>Lá dentro, crie um <strong>layout</strong>: o arranjo de painéis que você quer ver na sessão.</li>
           <li>Salve. Na próxima sessão, tudo abre do mesmo jeito com um clique.</li>
         </ol>
         <p>
-          Na tela do RPG, “Exportar” guarda seus layouts, listas de som e sites num arquivo. Use como backup, ou pra levar
+          No pé da tela do RPG, “Exportar” guarda seus layouts, listas de som e sites num arquivo. Use como backup, ou pra levar
           pra outro PC.
         </p>
         <p className="apagado">O HUB nunca apaga nem renomeia os arquivos dos seus RPGs.</p>
@@ -56,9 +60,9 @@ const TEMAS = [
       <>
         <p>Abre textos (<code>.md</code>), PDF, Word (<code>.docx</code>) e imagens. Se o arquivo mudar no PC, o painel atualiza sozinho.</p>
         <ul>
-          <li><strong>Criar:</strong> “Novo arquivo”, ou o <strong>+</strong> que aparece ao passar o mouse numa pasta.</li>
-          <li><strong>Editar:</strong> botão “Editar” no painel do texto. Só grava quando você salva.</li>
-          <li><strong>Procurar:</strong> <kbd>Ctrl</kbd> <kbd>K</kbd> busca nos nomes e dentro dos textos e PDFs.</li>
+          <li><strong>Criar:</strong> o <Icone nome="mais" /> ao lado da busca, ou o <strong>+</strong> que aparece ao passar o mouse numa pasta.</li>
+          <li><strong>Editar:</strong> o <Icone nome="editar" /> no painel do texto ou do Word. Só grava quando você salva.</li>
+          <li><strong>Procurar:</strong> <kbd>Ctrl</kbd> <kbd>K</kbd> busca nos nomes e dentro dos textos e PDFs, e também acha ações, como abrir a mesa ou parar o som. Começando com <kbd>&gt;</kbd>, só ações.</li>
           <li><strong>Procurar numa pasta:</strong> passe o mouse numa pasta e clique na lupa; o <strong>×</strong> (ou <kbd>Esc</kbd> com o campo vazio) volta pro RPG inteiro.</li>
         </ul>
         <p>No Word, dá pra mexer no texto, inclusive dentro das tabelas. As imagens ficam como estão.</p>
@@ -72,12 +76,12 @@ const TEMAS = [
     icone: "globo",
     corpo: (
       <>
-        <p>O botão “Sites” guarda os endereços que você usa na mesa, como Tabletop Audio e Roll20.</p>
+        <p>O <Icone nome="globo" /> guarda os endereços que você usa na mesa, como Tabletop Audio e Roll20.</p>
         <ul>
           <li>Com um layout ou a mesa de som aberta, o site abre num painel, do lado das suas fichas.</li>
           <li>O ícone <Icone nome="fora" /> abre numa janela separada.</li>
           <li>Link que abriria outra aba vira outra aba do painel.</li>
-          <li>Crie pastas e arraste os sites pra elas. O lápis troca o nome.</li>
+          <li>Crie pastas e arraste os sites pra elas. Com o mouse em cima de um site ou pasta aparecem o lápis (nome e pasta) e o × (tirar).</li>
           <li>Em <Icone nome="config" /> dá pra deixar todos os sites no modo escuro.</li>
         </ul>
         <p className="apagado">É a única parte do HUB que usa a internet.</p>
@@ -96,20 +100,22 @@ const TEMAS = [
         </div>
         <ol>
           <li>Coloque os áudios na pasta do RPG.</li>
-          <li>Crie uma lista pra cada momento, como “Cidade” ou “Combate”, e adicione os sons.</li>
-          <li>Clique pra tocar. Vários sons tocam juntos, cada um com seu volume.</li>
-          <li>Em “Imagens”, monte a fila de imagens e vídeos. Um clique troca o que aparece.</li>
+          <li>Crie uma lista pra cada momento, como “Cidade” ou “Combate”, e adicione os sons. O <Icone nome="ajustes" /> no topo da lista renomeia ou apaga.</li>
+          <li>Clique pra tocar. Vários sons tocam juntos, cada um com seu volume. Com o mouse em cima do som aparece o resto: passar agora, loop, efeitos e o <Icone nome="ajustes" />.</li>
+          <li>No <Icone nome="imagem" /> da barra, monte a fila de imagens e vídeos. Um clique troca o que aparece.</li>
+          <li>Em <Icone nome="pessoa" />, coloque as câmeras dos jogadores na tela da live.</li>
           <li>Na chamada, compartilhe a janela “HUB de RPG - Live” com o som ligado.</li>
         </ol>
+        <p>Com uma abertura escolhida nas imagens, “Começar a live” abre a tela da live e começa por ela.</p>
         <p>
-          Pra trocar de música misturando, aperte <Icone nome="proxima" /> na que está tocando: ela some dali mesmo e a
-          próxima da lista entra (as que já estão tocando são puladas). Em <Icone nome="ajustes" /> dá pra escolher onde
+          Pra trocar de música misturando, passe o mouse na que está tocando e aperte <Icone nome="proxima" />: ela some dali mesmo e a
+          próxima da lista entra (as que já estão tocando são puladas). No <Icone nome="ajustes" />, em “Ajustes de tempo”, dá pra escolher onde
           o som começa e termina, onde a próxima entra, quanto tempo dura a mistura e fazer a música passar sozinha no
           momento que você marcar. Nos efeitos curtos, o modo{" "}
           <strong>Natural</strong> faz cada repetição sair um pouco diferente.
         </p>
         <p>
-          Em <Icone nome="efeitos" /> cada som liga e desliga, na hora e sem parar, os efeitos{" "}
+          Em <Icone nome="efeitos" /> (com o mouse em cima do som) cada som liga e desliga, na hora e sem parar, os efeitos{" "}
           <strong>Abafado</strong> (debaixo d'água), <strong>Chiado</strong> (rádio velho), <strong>Eco</strong>{" "}
           (caverna) e <strong>Reverso</strong> (de trás pra frente, só em sons de até 30 segundos). Dá pra juntar mais de
           um, e eles ficam lembrados no som. Na passagem, a próxima música entra com os efeitos dela.
@@ -124,9 +130,10 @@ const TEMAS = [
     corpo: (
       <dl className="guia-atalhos">
         <dt><kbd>F1</kbd></dt><dd>Abrir este guia</dd>
-        <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Buscar nos arquivos</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Buscar arquivos e ações (<kbd>&gt;</kbd> só ações)</dd>
         <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Salvar o layout ou, editando, o arquivo</dd>
-        <dt><kbd>Esc</kbd></dt><dd>Fechar um aviso ou limpar a busca</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Fechar um aviso, um menu ⋯ ou limpar a busca</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Entrar no RPG marcado na tela inicial (ou dois cliques nele)</dd>
         <dt><kbd>F11</kbd></dt><dd>Tela cheia na live (ou dois cliques nela)</dd>
       </dl>
     ),

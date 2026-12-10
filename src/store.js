@@ -17,7 +17,7 @@ export const useAtivo = create(() => ({ caminho: null }));
 
 /**
  * Telas: "inicio" (lista de RPGs) → "layouts" (layouts de um RPG) → "workspace" (layout aberto).
- * rpg: { pasta, nome, descricao?, capa?, cor? }
+ * rpg: { pasta, nome, descricao?, capa?, cor?, sistema?, mestre?, jogadores? }
  * layout: { arquivo, nome } (salvo) ou { nome } sem arquivo (novo, ainda não salvo)
  */
 export const useNav = create((set) => ({

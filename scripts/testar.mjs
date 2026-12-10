@@ -1,6 +1,7 @@
 // `npm test`: roda os testes do Rust e os do front, sempre os dois (uma falha num não esconde o outro).
 // Sai com erro se qualquer um falhar.
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +11,10 @@ const rodadas = [
   [
     "Front",
     process.execPath,
-    ["--test", join(raiz, "src", "som", "tempo.test.js"), join(raiz, "src", "som", "fila.test.js"), join(raiz, "src", "som", "abertura.test.js"), join(raiz, "src", "som", "efeitos.test.js"), join(raiz, "src", "som", "portraits.test.js"), join(raiz, "src", "busca", "procura.test.js"), join(raiz, "src", "pastas.test.js")],
+    ["--test", join(raiz, "src", "som", "tempo.test.js"), join(raiz, "src", "som", "fila.test.js"), join(raiz, "src", "som", "abertura.test.js"), join(raiz, "src", "som", "efeitos.test.js"), join(raiz, "src", "som", "portraits.test.js"), join(raiz, "src", "busca", "procura.test.js"), join(raiz, "src", "busca", "acoes.test.js"), join(raiz, "src", "pastas.test.js"), join(raiz, "src", "rpgInfo.test.js"), join(raiz, "src", "introVoo.test.js")].concat(
+      // testes/ fica fora do git (.git/info/exclude): só roda onde a pasta existe
+      [join(raiz, "testes", "app", "config.test.js")].filter(existsSync),
+    ),
   ],
 ];
 

@@ -12,7 +12,10 @@ export function pickRoot() {
   return invoke("pick_root");
 }
 
-/** RPGs da pasta raiz: [{ pasta, nome, descricao?, capa? }]. `pasta` identifica o RPG. */
+/**
+ * RPGs da pasta raiz: [{ pasta, nome, descricao?, capa?, cor?, sistema?, mestre?, jogadores? }], com
+ * jogadores = [{ jogador?, personagem? }]. `pasta` identifica o RPG.
+ */
 export function listRpgs() {
   return invoke("list_rpgs");
 }
@@ -106,6 +109,11 @@ export function writeDocx(rpg, path, novo, original) {
 /** Avisa o Rust se tem coisa não salva (aí o X da janela pergunta antes de fechar). */
 export function setPending(valor) {
   return invoke("set_pending", { valor });
+}
+
+/** A primeira tela está desenhada: o Rust mostra a janela principal (abre escondida). */
+export function janelaPronta() {
+  return invoke("janela_pronta");
 }
 
 /** Fecha o app de vez (depois que o mestre confirmou). */

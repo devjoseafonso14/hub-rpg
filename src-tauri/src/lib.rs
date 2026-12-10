@@ -16,6 +16,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(watcher::Vigia::default())
         .manage(commands::janela::Pendente::default())
+        .manage(commands::janela::Mostrada::default())
         .manage(commands::baixar::Baixador::default())
         // fechar a janela com edição ou layout não salvo: o front pergunta antes
         // fechar a mesa no meio de um download cancela ele
@@ -34,6 +35,8 @@ pub fn run() {
         })
         .setup(|app| {
             watcher::vigiar(app.handle());
+            // a principal abre escondida; se o front não avisar, aparece em 4 s
+            commands::janela::reserva_de_mostrar(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -60,6 +63,7 @@ pub fn run() {
             commands::janela::close_app,
             commands::janela::open_window,
             commands::janela::toggle_fullscreen,
+            commands::janela::janela_pronta,
             commands::dados::load_data,
             commands::dados::save_data,
             commands::pacote::export_rpg,

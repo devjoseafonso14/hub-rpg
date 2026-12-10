@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import BarraBusca from "../busca/BarraBusca";
+import BotaoIcone from "../components/BotaoIcone";
 import { acharNoElemento, desmarcar, marcar, rolarAte, useDestaques } from "../busca/destaque";
 import { useBytes } from "./arquivos";
 import { ErroArquivo } from "./MarkdownViewer";
@@ -66,15 +67,11 @@ export default function PdfViewer({ rpg, caminho, painel }) {
       <div className="pdf-barra">
         <span className="apagado">{paginas ? `${paginas} página${paginas > 1 ? "s" : ""}` : ""}</span>
         <div className="pdf-zoom">
-          <button className="botao botao-pequeno" onClick={() => mudarZoom(1 / 1.2)} aria-label="Diminuir">
-            −
-          </button>
+          <BotaoIcone icone="menos" rotulo="Diminuir" onClick={() => mudarZoom(1 / 1.2)} />
           <button className="botao botao-pequeno" onClick={() => setZoom(1)} title="Caber na largura">
             {Math.round(zoom * 100)}%
           </button>
-          <button className="botao botao-pequeno" onClick={() => mudarZoom(1.2)} aria-label="Aumentar">
-            +
-          </button>
+          <BotaoIcone icone="mais" rotulo="Aumentar" onClick={() => mudarZoom(1.2)} />
         </div>
       </div>
       {termo && (

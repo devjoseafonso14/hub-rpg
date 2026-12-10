@@ -3,7 +3,9 @@
 //!   fim); os arquivos de áudio não são alterados;
 //! - `sites`: sites favoritos (`.hub/sites.json`);
 //! - `portraits`: portraits com câmera da live e os arranjos deles (`.hub/portraits.json`);
-//! - `rpg`: nome, descrição, capa e cor (`.hub/rpg.json`). O front só troca a cor.
+//! - `rpg`: nome, descrição, capa, cor e o card da tela inicial (`.hub/rpg.json`). O front troca a
+//!   cor e as informações do card (nome, descrição, sistema, mestre, jogadores), sempre juntando com o
+//!   que já está no arquivo.
 
 use crate::error::{HubError, HubResult};
 use crate::paths;

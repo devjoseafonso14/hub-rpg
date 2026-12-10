@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { setSitesDark, sitesEscuros } from "../api";
 import { Modal } from "./Dialogo";
-import Icone from "./Icone";
+import BotaoIcone from "./BotaoIcone";
 import { introLigada, ligarIntro } from "./Intro";
 
 const OPCOES = [
@@ -34,15 +34,18 @@ function Opcao({ nome, texto, ler, mudar }) {
   );
 }
 
-/** Botão e janela de configurações do app. Vale pra todos os RPGs e fica só neste PC. */
-export default function BotaoConfig({ className = "botao" }) {
-  const [aberto, setAberto] = useState(false);
-  const fechar = () => setAberto(false);
+/**
+ * Botão e janela de configurações do app. Vale pra todos os RPGs e fica só neste PC.
+ * `aberto`/`aoMudar` (opcionais) deixam quem usa abrir de fora (busca de ações).
+ */
+export default function BotaoConfig({ aberto: deFora, aoMudar } = {}) {
+  const [interno, setInterno] = useState(false);
+  const aberto = deFora ?? interno;
+  const mudar = aoMudar ?? setInterno;
+  const fechar = () => mudar(false);
   return (
     <>
-      <button className={`${className} botao-icone`} onClick={() => setAberto(true)} aria-label="Configurações" title="Configurações">
-        <Icone nome="config" />
-      </button>
+      <BotaoIcone icone="config" rotulo="Configurações" onClick={() => mudar(true)} />
       {aberto && (
         <Modal titulo="Configurações" aoCancelar={fechar}>
           {OPCOES.map((o) => (

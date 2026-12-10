@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { closeSitePanels } from "./api";
 import { pintar } from "./cores";
 import { useNav } from "./store";
-import Intro from "./components/Intro";
+import Intro, { avisarPronta } from "./components/Intro";
 import Home from "./pages/Home";
 import Layouts from "./pages/Layouts";
 import Workspace from "./pages/Workspace";
@@ -38,6 +38,10 @@ function Principal() {
   const tela = useNav((s) => s.tela);
   const rpg = useNav((s) => s.rpg);
   useEffect(() => pintar(rpg), [rpg]);
+  // a janela abre escondida: aparece quando a primeira tela já está desenhada
+  useEffect(() => {
+    avisarPronta();
+  }, []);
   if (tela === "layouts") return <Layouts />;
   if (tela === "workspace") return <Workspace />;
   return <Home />;

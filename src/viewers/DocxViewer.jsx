@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import BarraBusca from "../busca/BarraBusca";
+import BotaoIcone from "../components/BotaoIcone";
 import { useDestaqueNoElemento, useDestaques } from "../busca/destaque";
 import { useRascunho } from "../rascunhos";
 import { useBytes } from "./arquivos";
@@ -53,9 +54,7 @@ export default function DocxViewer(props) {
             </span>
           )}
         </span>
-        <button className="botao botao-pequeno" onClick={() => setEditando(true)} disabled={!bytes}>
-          Editar
-        </button>
+        <BotaoIcone icone="editar" rotulo="Editar" onClick={() => setEditando(true)} disabled={!bytes} />
       </div>
       <Leitor {...props} bytes={previa ?? bytes} />
     </div>

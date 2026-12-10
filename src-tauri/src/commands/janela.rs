@@ -129,9 +129,61 @@ pub async fn toggle_fullscreen(janela: tauri::WebviewWindow) {
     }
 }
 
+/// A principal abre escondida (`visible: false` no tauri.conf.json) e só aparece quando o front
+/// avisa que a primeira tela está desenhada (`janela_pronta`), ou pela reserva de 4 s se o front falhar.
+#[derive(Default)]
+pub struct Mostrada(AtomicBool);
+
+/// Janela configurada sem foco (`"focus": false`, como no app de teste): quem abriu o app cuida
+/// de mostrar, então o HUB nunca a mostra sozinho. E só mostra uma vez.
+pub fn deve_mostrar(foco_configurado: bool, ja_mostrou: bool) -> bool {
+    foco_configurado && !ja_mostrou
+}
+
+pub fn mostrar_principal(app: &tauri::AppHandle) {
+    let foco = app.config().app.windows.iter().find(|w| w.label == "main").map_or(true, |w| w.focus);
+    let mostrada = &app.state::<Mostrada>().0;
+    if !deve_mostrar(foco, mostrada.load(Ordering::SeqCst)) {
+        return;
+    }
+    // marca só quando vai mostrar de fato (uma chamada ignorada não gasta a vez)
+    if mostrada.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return;
+    }
+    if let Some(janela) = app.get_webview_window("main") {
+        let _ = janela.show();
+        let _ = janela.set_focus();
+    }
+}
+
+/// Reserva: se em 4 s o front não avisou, mostra mesmo assim. Roda uma vez e acaba.
+pub fn reserva_de_mostrar(app: &tauri::AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        mostrar_principal(&app);
+    });
+}
+
+/// O front da principal avisa que a primeira tela está desenhada. Outras janelas: nada.
+#[tauri::command]
+pub fn janela_pronta(janela: tauri::WebviewWindow) {
+    if janela.label() == "main" {
+        mostrar_principal(janela.app_handle());
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_mostra_com_foco_e_uma_vez() {
+        assert!(deve_mostrar(true, false));
+        assert!(!deve_mostrar(true, true));
+        assert!(!deve_mostrar(false, false));
+        assert!(!deve_mostrar(false, true));
+    }
     use std::collections::BTreeMap;
 
     /// CSP como mapa diretiva → fontes (o parser pode mudar a ordem e os espaços).

@@ -1,16 +1,26 @@
 :root {
   color-scheme: dark;
-  --fundo: #15141a;
-  --superficie: #1e1d25;
-  --superficie-hover: #27262f;
-  --borda: #34323d;
-  --texto: #ebe7df;
-  --apagado: #9a958b;
   --destaque: #d9a75a;
+  /* a cor do RPG (--destaque, posta pelo cores.js no <html>) tinge de leve o fundo e as barras */
+  --fundo: color-mix(in srgb, var(--destaque) 4%, #15141a);
+  --superficie: color-mix(in srgb, var(--destaque) 6%, #1e1d25);
+  --superficie-hover: color-mix(in srgb, var(--destaque) 8%, #27262f);
+  --borda: color-mix(in srgb, var(--destaque) 12%, #34323d);
+  --texto: #ebe7df;
+  --apagado: #a39e94; /* clareado pra ler bem sobre o fundo tingido, nas 9 cores */
   --destaque-texto: #1b1408;
   --erro: #e8806f;
   --raio: 10px;
   --fonte-titulo: Georgia, "Times New Roman", serif;
+  /* régua: espaços, dois tamanhos de letra por painel e um tamanho de ícone */
+  --e1: 4px;
+  --e2: 8px;
+  --e3: 12px;
+  --e4: 16px;
+  --e5: 24px;
+  --letra: 0.9rem;
+  --letra-pequena: 0.8rem;
+  --icone: 16px;
   font-family: system-ui, "Segoe UI", sans-serif;
   font-size: 16px;
   line-height: 1.5;
@@ -126,12 +136,13 @@ code {
 
 /* ---------- botões ---------- */
 
+/* botão leve: sem caixa, fundo só no hover. Cheios só o principal e o de perigo. */
 .botao {
   flex: none;
-  background: var(--superficie);
-  border: 1px solid var(--borda);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--raio);
-  padding: 8px 16px;
+  padding: var(--e2) var(--e4);
 }
 
 .botao:hover:not(:disabled) {
@@ -259,6 +270,163 @@ code {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* ---------- tela inicial: um quadrado por RPG e o card grande ---------- */
+
+.grade-rpgs {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--e4);
+}
+
+.cartao-rpg {
+  position: relative;
+  aspect-ratio: 1;
+  height: auto;
+}
+
+.cartao-rpg:hover {
+  transform: none;
+}
+
+.cartao-rpg .cartao-capa {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border: 0;
+}
+
+.cartao-rpg img.cartao-capa,
+.card-aberto img.cartao-capa {
+  object-fit: cover;
+}
+
+.cartao-rpg-nome {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--e5) var(--e3) var(--e3);
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.8));
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: center;
+  padding: var(--e5);
+  background: rgb(0 0 0 / 0.55);
+}
+
+.card-aberto {
+  width: min(520px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--superficie);
+  border: 1px solid var(--destaque);
+  border-radius: var(--raio);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 160ms ease-out;
+}
+
+.card-aberto > .cartao-capa {
+  height: 200px;
+}
+
+.card-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e4);
+  padding: var(--e5);
+  overflow-wrap: anywhere;
+}
+
+.card-topo {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+}
+
+.card-topo > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-nome {
+  margin: 0;
+  font-family: var(--fonte-titulo);
+  font-size: 1.5rem;
+}
+
+.card-desc {
+  margin: 0;
+  color: var(--apagado);
+  white-space: pre-line;
+}
+
+.card-dados {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--e1) var(--e4);
+  margin: 0;
+  font-size: var(--letra);
+}
+
+.card-dados dt {
+  color: var(--apagado);
+}
+
+.card-dados dd {
+  margin: 0;
+}
+
+.card-jogadores ul {
+  list-style: none;
+  margin: var(--e2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+  font-size: var(--letra);
+}
+
+.card-jogadores li {
+  display: flex;
+  gap: var(--e2);
+}
+
+.card-entrar {
+  justify-content: center;
+}
+
+.card-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+}
+
+.card-form textarea {
+  resize: vertical;
+}
+
+.card-jogadores-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+}
+
+.card-jogador-linha {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: var(--e2);
+  align-items: center;
 }
 
 .continuar {
@@ -408,8 +576,8 @@ code {
 
 .icone {
   flex: none;
-  width: 1.15em;
-  height: 1.15em;
+  width: var(--icone);
+  height: var(--icone);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
@@ -438,22 +606,40 @@ code {
   gap: 8px;
 }
 
+/* botão só com ícone (componente BotaoIcone): 32x32, o nome fica no title e no aria-label */
 .botao-icone {
-  min-width: 38px;
-  padding: 6px 8px;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   display: inline-grid;
   place-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--raio);
+  color: var(--apagado);
 }
 
-.botao-icone[aria-pressed="true"] {
+.botao-icone:hover:not(:disabled) {
+  color: var(--texto);
+  background: var(--superficie-hover);
+}
+
+.botao-icone[aria-pressed="true"],
+.botao-icone[aria-expanded="true"] {
   color: var(--destaque);
 }
 
 /* ---------- botões extras ---------- */
 
 .botao-pequeno {
-  padding: 5px 12px;
-  font-size: 0.875rem;
+  padding: var(--e1) var(--e2);
+  font-size: var(--letra-pequena);
+}
+
+/* nas janelinhas o botão secundário mantém uma borda fina, pra ainda parecer botão */
+.modal .botao:not(.botao-principal):not(.botao-perigo) {
+  border-color: var(--borda);
 }
 
 .botao-perigo {
@@ -538,9 +724,8 @@ code {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--borda);
+  gap: var(--e2);
+  padding: var(--e2) var(--e3);
   background: var(--superficie);
 }
 
@@ -564,7 +749,7 @@ code {
 .etiqueta {
   margin-left: 10px;
   font-family: system-ui, "Segoe UI", sans-serif;
-  font-size: 0.72rem;
+  font-size: var(--letra-pequena);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--destaque);
@@ -576,13 +761,14 @@ code {
 
 .barra-aviso {
   color: var(--apagado);
-  font-size: 0.875rem;
+  font-size: var(--letra);
   white-space: nowrap;
 }
 
 .barra-acoes {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: var(--e1);
 }
 
 .aviso-barra {
@@ -606,12 +792,7 @@ code {
   .barra .botao:has(> .icone):not(.botao-principal) {
     font-size: 0;
     gap: 0;
-    padding: 6px 8px;
-  }
-
-  .barra .botao > .icone {
-    width: 18px;
-    height: 18px;
+    padding: var(--e2);
   }
 }
 
@@ -638,9 +819,8 @@ code {
   flex: none;
   width: 270px;
   overflow: auto;
-  border-right: 1px solid var(--borda);
   background: var(--superficie);
-  padding: 8px 4px 24px;
+  padding: var(--e2) var(--e1) var(--e5);
 }
 
 .sidebar[hidden] {
@@ -649,7 +829,7 @@ code {
 
 .sidebar-aviso {
   margin: 8px;
-  font-size: 0.875rem;
+  font-size: var(--letra);
 }
 
 .arvore,
@@ -708,7 +888,7 @@ code {
   background: none;
   border: none;
   padding: 3px 6px;
-  font-size: 0.9rem;
+  font-size: var(--letra);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -758,7 +938,7 @@ code {
 
 .arvore-ext {
   margin-left: auto;
-  font-size: 0.68rem;
+  font-size: var(--letra-pequena);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--apagado);
@@ -782,7 +962,12 @@ code {
   --dv-paneview-header-border-color: var(--borda);
   --dv-drag-over-background-color: color-mix(in srgb, var(--destaque) 22%, transparent);
   --dv-drag-over-border-color: var(--destaque);
-  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-tabs-and-actions-container-font-size: var(--letra-pequena);
+}
+
+/* aba ativa: sublinhada na cor do RPG (sem bordas, é o que separa ela das outras) */
+.dv-tab.dv-active-tab {
+  box-shadow: inset 0 -2px 0 var(--destaque);
 }
 
 .aba {
@@ -808,6 +993,88 @@ code {
   padding: 24px;
   border: 1px dashed var(--borda);
   border-radius: var(--raio);
+}
+
+/* aviso de vazio da mesa: sem moldura, desenho pequeno */
+.dock-vazio-leve {
+  border: none;
+}
+
+.dock-vazio-leve .desenho {
+  width: 72px;
+  height: 46px;
+}
+
+/* aviso de vazio: uma linha e um botão (components/Vazio.jsx) */
+.vazio-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e2);
+  margin: var(--e3) 0;
+  font-size: var(--letra);
+  color: var(--apagado);
+}
+
+.mesa-lista .vazio-linha {
+  justify-content: flex-start;
+}
+
+/* ações de uma linha só no hover ou no foco (como o + e a lupa das pastas da lateral) */
+.linha-hover:not(:hover):not(:focus-within) .acao-hover {
+  opacity: 0;
+}
+
+/* menu "⋯" (components/Menu.jsx): popover nativo, posição calculada ao abrir */
+.menu-ancora {
+  display: inline-flex;
+  flex: none;
+}
+
+.menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 3000;
+  min-width: 180px;
+  padding: var(--e1);
+  display: none;
+  flex-direction: column;
+  background: var(--superficie);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+.menu:popover-open,
+.menu.menu-aberto {
+  display: flex;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  padding: var(--e2) var(--e3);
+  background: none;
+  border: none;
+  border-radius: calc(var(--raio) - 4px);
+  text-align: left;
+  font-size: var(--letra);
+  white-space: nowrap;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--superficie-hover);
+  outline: none;
+}
+
+.menu-vao {
+  flex: none;
+  width: var(--icone);
 }
 
 .dock-vazio-titulo {
@@ -859,10 +1126,9 @@ code {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--borda);
-  font-size: 0.85rem;
+  gap: var(--e2);
+  padding: var(--e1) var(--e3);
+  font-size: var(--letra-pequena);
 }
 
 .md-editando {
@@ -939,7 +1205,7 @@ code {
   border-radius: 6px;
   background: none;
   color: var(--texto);
-  font-size: 0.85rem;
+  font-size: var(--letra);
   white-space: nowrap;
 }
 
@@ -960,7 +1226,7 @@ code {
 .md-ferramentas-select {
   height: 30px;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--letra);
   color: var(--texto);
   background: var(--fundo);
   border: 1px solid var(--borda);
@@ -1071,7 +1337,7 @@ code {
 }
 
 .lista-escolha .apagado {
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
 }
 
 .lista-escolha li.apagado {
@@ -1093,7 +1359,7 @@ code {
 
 .config-opcao .apagado {
   display: block;
-  font-size: 0.85rem;
+  font-size: var(--letra);
 }
 
 .site-painel {
@@ -1219,7 +1485,7 @@ code {
   border: none;
   background: none;
   padding: 4px 10px;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
 }
 
@@ -1233,7 +1499,7 @@ code {
   padding: 10px 14px;
   border-bottom: 1px solid color-mix(in srgb, var(--erro) 45%, transparent);
   background: color-mix(in srgb, var(--erro) 12%, var(--superficie));
-  font-size: 0.875rem;
+  font-size: var(--letra);
 }
 
 .md-conflito p {
@@ -1250,7 +1516,7 @@ code {
   flex: none;
   margin: 0;
   padding: 8px 14px;
-  font-size: 0.875rem;
+  font-size: var(--letra);
 }
 
 .markdown {
@@ -1606,10 +1872,9 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--borda);
-  font-size: 0.85rem;
+  gap: var(--e2);
+  padding: var(--e1) var(--e3);
+  font-size: var(--letra-pequena);
 }
 
 .pdf-zoom {
@@ -1637,17 +1902,29 @@ code {
 /* ---------- novo arquivo ---------- */
 
 .sidebar-topo {
-  padding: 4px 6px 8px;
+  padding: var(--e1) var(--e2) var(--e2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--e2);
+}
+
+/* busca e "＋ Novo arquivo" na mesma linha */
+.sidebar-busca {
+  display: flex;
+  align-items: center;
+  gap: var(--e1);
+}
+
+.sidebar-busca .busca-campo {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ---------- busca ---------- */
 
 .busca-campo {
   padding: 6px 10px;
-  font-size: 0.9rem;
+  font-size: var(--letra);
 }
 
 .busca-resultados {
@@ -1656,7 +1933,7 @@ code {
 
 .busca-grupo {
   margin: 10px 6px 4px;
-  font-size: 0.72rem;
+  font-size: var(--letra-pequena);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--apagado);
@@ -1680,6 +1957,11 @@ code {
   padding: 5px 8px;
 }
 
+.busca-acao:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .busca-item:hover,
 .busca-trecho:hover,
 .busca-item:focus-visible,
@@ -1691,18 +1973,18 @@ code {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.9rem;
+  font-size: var(--letra);
 }
 
 .busca-total {
   margin-left: auto;
-  font-size: 0.75rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
 }
 
 .busca-caminho {
   display: block;
-  font-size: 0.75rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
   white-space: nowrap;
   overflow: hidden;
@@ -1711,7 +1993,7 @@ code {
 
 .busca-trecho {
   padding-left: 18px;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   line-height: 1.4;
   color: var(--apagado);
 }
@@ -1724,13 +2006,13 @@ code {
 
 .busca-pagina {
   margin-right: 6px;
-  font-size: 0.7rem;
+  font-size: var(--letra-pequena);
   color: var(--destaque);
 }
 
 .busca-status {
   margin: 8px 8px;
-  font-size: 0.85rem;
+  font-size: var(--letra);
 }
 
 .busca-doc + .busca-doc {
@@ -1765,7 +2047,7 @@ code {
   padding: 4px 12px;
   border-bottom: 1px solid var(--borda);
   background: color-mix(in srgb, var(--destaque) 10%, var(--superficie));
-  font-size: 0.85rem;
+  font-size: var(--letra);
 }
 
 .busca-barra-termo {
@@ -1782,7 +2064,7 @@ code {
   border: 1px solid var(--borda);
   border-radius: 6px;
   background: var(--superficie);
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
 }
 
 .busca-barra button:hover:not(:disabled) {
@@ -1822,7 +2104,7 @@ code {
   margin-right: 0;
   display: grid;
   place-items: center;
-  font-size: 0.85rem;
+  font-size: var(--letra);
 }
 
 /* etiqueta "em: Pasta ×" em cima do campo de busca */
@@ -1833,7 +2115,7 @@ code {
   padding: 2px 2px 2px 8px;
   border-radius: 4px;
   background: var(--superficie);
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
 }
 
@@ -1879,7 +2161,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 0.875rem;
+  font-size: var(--letra);
   color: var(--apagado);
 }
 
@@ -1888,7 +2170,7 @@ select.campo {
 }
 
 .dica {
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   margin: 0;
 }
 
@@ -1945,7 +2227,9 @@ select.campo {
   animation: aparecer 200ms ease-out both;
 }
 
-/* ---------- introdução ---------- */
+/* ---------- introdução ----------
+   Roda uma vez ao abrir o app e desmonta. O contorno do escudo usa stroke-dashoffset (repinta um
+   SVG pequeno por 700 ms, uma vez); o resto é só opacity e transform. */
 
 .intro {
   position: fixed;
@@ -1960,43 +2244,116 @@ select.campo {
   user-select: none;
 }
 
-.intro-saindo {
-  opacity: 0;
-  transition: opacity 250ms ease-out;
+.intro-escudo {
+  display: flex;
 }
 
 .intro .escudo {
   width: auto;
   height: 88px;
   color: var(--destaque);
-  animation: intro-escudo 400ms ease-out backwards;
+  overflow: visible;
 }
 
 .intro-nome {
+  display: inline-block;
   font-family: var(--fonte-titulo);
   font-size: 3.5rem;
   line-height: 1;
   white-space: pre;
 }
 
-.intro-sorteio {
-  position: relative;
-  color: transparent;
+/* estado de partida (esperando a janela aparecer): nada à vista além do fundo */
+.intro .escudo-contorno {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
 }
 
-.intro-sorteio::after {
-  content: attr(data-simbolo);
-  position: absolute;
-  inset: 0;
-  text-align: center;
-  color: var(--destaque);
-  opacity: 0.7;
+.intro .escudo-cheio {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-@keyframes intro-escudo {
+.intro-letra {
+  display: inline-block;
+  opacity: 0;
+}
+
+/* rodando: desenha o contorno, preenche, e as letras sobem uma a uma */
+.intro-rodando .escudo-contorno {
+  animation: intro-desenho 700ms ease-in-out forwards;
+}
+
+.intro-rodando .escudo-cheio {
+  animation: intro-cheio 400ms ease-out 450ms forwards;
+}
+
+.intro-rodando .intro-letra {
+  animation: intro-letra 400ms cubic-bezier(0.2, 0.7, 0.2, 1) calc(650ms + var(--i) * 45ms) forwards;
+}
+
+/* saindo: tudo no estado final; escudo e nome voam pro cabeçalho e o fundo se apaga */
+.intro-saindo .escudo-contorno {
+  stroke-dashoffset: 0;
+}
+
+.intro-saindo .escudo-cheio,
+.intro-saindo .intro-letra {
+  opacity: 1;
+}
+
+.intro-saindo {
+  opacity: 0;
+  transition: opacity 400ms ease-out 150ms;
+}
+
+.intro-saindo .intro-escudo,
+.intro-saindo .intro-nome {
+  transform: translate(var(--x, 0), var(--y, 0)) scale(var(--s, 1));
+  transition: transform 550ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.intro-sem-alvo .intro-escudo,
+.intro-sem-alvo .intro-nome {
+  transform: scale(1.04);
+}
+
+.intro-rapida {
+  transition-duration: 250ms;
+  transition-delay: 50ms;
+}
+
+.intro-rapida .intro-escudo,
+.intro-rapida .intro-nome {
+  transition-duration: 300ms;
+}
+
+@keyframes intro-desenho {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes intro-cheio {
   from {
     opacity: 0;
-    transform: scale(0.8);
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes intro-letra {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

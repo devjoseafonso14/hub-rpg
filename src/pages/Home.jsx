@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import { getRoot, listRpgs, pickRoot } from "../api";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { getRoot, listRpgs, loadData, pickRoot, saveData } from "../api";
+import { deslocamento, juntarPortraits, montarInfo } from "../rpgInfo";
+import BotaoIcone from "../components/BotaoIcone";
+import { Perguntar } from "../components/Dialogo";
 import { corDe } from "../cores";
 import { lerUltimo, useNav } from "../store";
 import Icone, { Escudo } from "../components/Icone";
@@ -12,7 +16,7 @@ import { useUrlArquivo } from "../viewers/arquivos";
 import { extensao } from "../viewers/caminhos";
 
 const DICAS = [
-  { alvo: "rpgs", texto: "Cada subpasta da sua pasta vira um RPG aqui. Clique pra abrir." },
+  { alvo: "rpgs", texto: "Cada subpasta vira um RPG. Um clique mostra os detalhes; dois cliques entram." },
   { alvo: "pasta", texto: "Seus RPGs estão em outro lugar? Troque a pasta por aqui." },
   { alvo: "ajuda", texto: "Ficou na dúvida? O guia está sempre neste botão, em todas as telas." },
 ];
@@ -24,6 +28,11 @@ export default function Home() {
   const [rpgs, setRpgs] = useState([]);
   const [erro, setErro] = useState(null);
   const [escolhendo, setEscolhendo] = useState(false);
+  // card aberto: { pasta, el (o quadrado), rect, em (hora do clique) }
+  const [card, setCard] = useState(null);
+  const pagina = useRef(null);
+  const entrando = useRef(false);
+  const ultimoEl = useRef(null); // quadrado que abriu o card, pra devolver o foco ao fechar
 
   const carregar = useCallback(async () => {
     setErro(null);
@@ -42,6 +51,31 @@ export default function Home() {
   useEffect(() => {
     carregar();
   }, [carregar, versao]);
+
+  function entrar(rpg) {
+    if (entrando.current) return;
+    entrando.current = true;
+    abrirRpg(rpg);
+  }
+
+  function abrirCard(rpg, el) {
+    ultimoEl.current = el;
+    setCard({ pasta: rpg.pasta, el, rect: el.getBoundingClientRect(), em: performance.now() });
+  }
+
+  const fecharCard = useCallback(() => setCard(null), []);
+
+  // com o card aberto, o resto da tela não recebe foco nem clique (prende o Tab no card).
+  // Ao fechar, o foco volta ao quadrado só depois de tirar o inert (foco em elemento inert não pega).
+  useEffect(() => {
+    if (pagina.current) pagina.current.inert = !!card;
+    if (!card && ultimoEl.current) {
+      if (ultimoEl.current.isConnected) ultimoEl.current.focus();
+      ultimoEl.current = null;
+    }
+  }, [card]);
+
+  const rpgAberto = card && rpgs.find((r) => r.pasta === card.pasta);
 
   async function trocarPasta() {
     setEscolhendo(true);
@@ -68,7 +102,7 @@ export default function Home() {
   );
 
   return (
-    <div className="pagina">
+    <div className="pagina" ref={pagina}>
       <header className="cabecalho">
         <Escudo />
         <div>
@@ -114,19 +148,260 @@ export default function Home() {
       {rpgs.length > 0 && <Dicas tela="inicio" passos={DICAS} />}
 
       {rpgs.length > 0 && (
-        <ul className="grade">
+        <ul className="grade grade-rpgs">
           {rpgs.map((rpg, i) => (
             <li key={rpg.pasta} data-dica={i === 0 ? "rpgs" : undefined} className="entra" style={{ "--ordem": Math.min(i, 12) }}>
-              <button className="cartao" style={{ "--destaque": corDe(rpg) }} onClick={() => abrirRpg(rpg)}>
+              <button
+                className="cartao cartao-rpg"
+                style={{ "--destaque": corDe(rpg) }}
+                aria-haspopup="dialog"
+                title={rpg.nome}
+                onClick={(e) => abrirCard(rpg, e.currentTarget)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault(); // Enter entra direto, sem abrir o card
+                  entrar(rpg);
+                }}
+              >
                 <Capa rpg={rpg} />
-                <span className="cartao-texto">
-                  <span className="cartao-nome">{rpg.nome}</span>
-                  {rpg.descricao && <span className="cartao-desc">{rpg.descricao}</span>}
-                </span>
+                <span className="cartao-rpg-nome">{rpg.nome}</span>
               </button>
             </li>
           ))}
         </ul>
+      )}
+
+      {rpgAberto &&
+        createPortal(
+          <CardAberto
+            key={card.pasta}
+            rpg={rpgAberto}
+            origem={card.rect}
+            abertoEm={card.em}
+            aoFechar={fecharCard}
+            aoEntrar={() => entrar(rpgAberto)}
+            aoSalvo={carregar}
+          />,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+const camposDe = (rpg) => ({
+  nome: rpg.nome ?? "",
+  descricao: rpg.descricao ?? "",
+  sistema: rpg.sistema ?? "",
+  mestre: rpg.mestre ?? "",
+  jogadores: (rpg.jogadores ?? []).map((j) => ({ jogador: j.jogador ?? "", personagem: j.personagem ?? "" })),
+});
+
+/**
+ * O card grande de um RPG: cresce a partir do quadrado (só transform e opacidade, só ao abrir),
+ * mostra o que estiver preenchido e "Entrar no RPG". "Editar" troca por um formulário que só grava
+ * no rpg.json ao clicar em Salvar, juntando com o que já está no arquivo.
+ */
+function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
+  const painel = useRef(null);
+  const botaoEntrar = useRef(null);
+  const [editando, setEditando] = useState(null); // null = vendo; senão, os campos do formulário
+  const [inicial, setInicial] = useState(null);
+  const [perguntando, setPerguntando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(null);
+  const [portraits, setPortraits] = useState(null);
+  const sujo = editando !== null && JSON.stringify(editando) !== JSON.stringify(inicial);
+
+  // "cresce" do quadrado: começa no lugar dele e a transição do CSS leva até o lugar final
+  useLayoutEffect(() => {
+    const el = painel.current;
+    const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const inicio = deslocamento(origem, el.getBoundingClientRect(), reduzir);
+    if (!inicio) return;
+    el.style.transition = "none";
+    el.style.transform = inicio;
+    el.style.opacity = "0.3";
+    void el.offsetWidth; // aplica o começo antes de soltar a transição
+    el.style.transition = "";
+    el.style.transform = "";
+    el.style.opacity = "";
+  }, [origem]);
+
+  useEffect(() => {
+    if (editando === null) botaoEntrar.current?.focus();
+  }, [editando]);
+
+  const pedirSaida = useCallback(() => {
+    if (sujo) setPerguntando(true);
+    else if (editando !== null) setEditando(null);
+    else aoFechar();
+  }, [sujo, editando, aoFechar]);
+
+  useEffect(() => {
+    const tecla = (e) => {
+      if (e.key !== "Escape" || perguntando) return; // a pergunta cuida do próprio Esc
+      e.preventDefault();
+      pedirSaida();
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [perguntando, pedirSaida]);
+
+  function editar() {
+    const c = camposDe(rpg);
+    setInicial(c);
+    setEditando(c);
+    setErro(null);
+    loadData(rpg.pasta, "portraits")
+      .then((a) => setPortraits(Array.isArray(a?.portraits) && a.portraits.length ? a.portraits : null))
+      .catch(() => setPortraits(null));
+  }
+
+  function clique(e) {
+    // segundo clique logo depois do que abriu = dois cliques no quadrado: entra
+    const emControle = e.target.closest("button, input, textarea, a, .modal-fundo");
+    if (editando === null && !emControle && performance.now() - abertoEm < 400) return aoEntrar();
+    if (e.target === e.currentTarget) pedirSaida();
+  }
+
+  async function salvar() {
+    setSalvando(true);
+    setErro(null);
+    try {
+      const atual = await loadData(rpg.pasta, "rpg");
+      await saveData(rpg.pasta, "rpg", montarInfo(atual, editando));
+      setEditando(null);
+      aoSalvo();
+    } catch (e) {
+      setErro(`Não deu pra salvar: ${e?.message ?? e}`);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const mudar = (campo) => (e) => setEditando((c) => ({ ...c, [campo]: e.target.value }));
+  const mudarJogador = (i, lado) => (e) =>
+    setEditando((c) => ({ ...c, jogadores: c.jogadores.map((j, k) => (k === i ? { ...j, [lado]: e.target.value } : j)) }));
+
+  return (
+    <div className="card-fundo" onClick={clique}>
+      <div
+        ref={painel}
+        className="card-aberto"
+        role="dialog"
+        aria-modal="true"
+        aria-label={rpg.nome}
+        style={{ "--destaque": corDe(rpg) }}
+      >
+        <Capa rpg={rpg} />
+        {editando === null ? (
+          <div className="card-corpo">
+            <div className="card-topo">
+              <h2 className="card-nome">{rpg.nome}</h2>
+              <BotaoIcone icone="editar" rotulo="Editar" dica="Editar as informações deste RPG" onClick={editar} />
+            </div>
+            {rpg.descricao && <p className="card-desc">{rpg.descricao}</p>}
+            {(rpg.sistema || rpg.mestre) && (
+              <dl className="card-dados">
+                {rpg.sistema && (
+                  <>
+                    <dt>Sistema</dt>
+                    <dd>{rpg.sistema}</dd>
+                  </>
+                )}
+                {rpg.mestre && (
+                  <>
+                    <dt>Mestre</dt>
+                    <dd>{rpg.mestre}</dd>
+                  </>
+                )}
+              </dl>
+            )}
+            {rpg.jogadores?.length > 0 && (
+              <div className="card-jogadores">
+                <h3 className="secao">Jogadores</h3>
+                <ul>
+                  {rpg.jogadores.map((j, i) => (
+                    <li key={i}>
+                      {j.jogador && <span>{j.jogador}</span>}
+                      {j.personagem && <span className="apagado">{j.personagem}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <button ref={botaoEntrar} className="botao botao-principal card-entrar" onClick={aoEntrar}>
+              Entrar no RPG
+            </button>
+          </div>
+        ) : (
+          <div className="card-corpo card-form">
+            <label>
+              <span className="secao">Nome</span>
+              <input className="campo" autoFocus value={editando.nome} onChange={mudar("nome")} maxLength={200} />
+            </label>
+            <label>
+              <span className="secao">Descrição</span>
+              <textarea className="campo" rows={3} value={editando.descricao} onChange={mudar("descricao")} maxLength={2000} />
+            </label>
+            <label>
+              <span className="secao">Sistema</span>
+              <input className="campo" value={editando.sistema} onChange={mudar("sistema")} maxLength={200} />
+            </label>
+            <label>
+              <span className="secao">Mestre</span>
+              <input className="campo" value={editando.mestre} onChange={mudar("mestre")} maxLength={200} />
+            </label>
+            <div className="card-jogadores-form">
+              <div className="card-topo">
+                <span className="secao">Jogadores</span>
+                {portraits && (
+                  <button
+                    type="button"
+                    className="botao"
+                    onClick={() => setEditando((c) => ({ ...c, jogadores: juntarPortraits(c.jogadores, portraits) }))}
+                  >
+                    Usar os dos portraits
+                  </button>
+                )}
+                <BotaoIcone
+                  icone="mais"
+                  rotulo="Adicionar jogador"
+                  disabled={editando.jogadores.length >= 30}
+                  onClick={() => setEditando((c) => ({ ...c, jogadores: [...c.jogadores, { jogador: "", personagem: "" }] }))}
+                />
+              </div>
+              {editando.jogadores.map((j, i) => (
+                <div key={i} className="card-jogador-linha">
+                  <input className="campo" placeholder="Jogador" aria-label="Jogador" value={j.jogador} onChange={mudarJogador(i, "jogador")} maxLength={200} />
+                  <input className="campo" placeholder="Personagem" aria-label="Personagem" value={j.personagem} onChange={mudarJogador(i, "personagem")} maxLength={200} />
+                  <BotaoIcone
+                    icone="fechar"
+                    rotulo="Tirar da lista"
+                    onClick={() => setEditando((c) => ({ ...c, jogadores: c.jogadores.filter((_, k) => k !== i) }))}
+                  />
+                </div>
+              ))}
+            </div>
+            {erro && <p className="aviso-erro">{erro}</p>}
+            <div className="modal-acoes">
+              <button type="button" className="botao" onClick={() => setEditando(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="botao botao-principal" onClick={salvar} disabled={salvando}>
+                {salvando ? "Salvando…" : "Salvar"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      {perguntando && (
+        <Perguntar
+          titulo="Descartar as mudanças?"
+          texto="O que você mudou neste card não foi salvo."
+          opcoes={[{ rotulo: "Descartar", perigo: true, acao: () => (setPerguntando(false), setEditando(null)) }]}
+          aoCancelar={() => setPerguntando(false)}
+        />
       )}
     </div>
   );
@@ -160,7 +435,7 @@ function Continuar({ rpgs }) {
 function Capa({ rpg }) {
   const ext = rpg.capa ? extensao(rpg.capa) : "";
   const { url } = useUrlArquivo(rpg.pasta, rpg.capa ?? null, ext);
-  if (url) return <img className="cartao-capa capa" src={url} alt="" />;
+  if (url) return <img className="cartao-capa capa" src={url} alt="" loading="lazy" decoding="async" />;
   return (
     <span className="cartao-capa" aria-hidden="true">
       {rpg.nome.trim().charAt(0).toUpperCase()}

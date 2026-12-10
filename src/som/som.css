@@ -88,7 +88,7 @@
 
 .live-aberta {
   color: var(--destaque);
-  border-color: var(--destaque);
+  font-weight: 600;
 }
 
 /* listas, na barra de cima: com muitas, rola de lado */
@@ -97,17 +97,18 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--e1);
   overflow-x: auto;
 }
 
+/* lista na barra: só o nome; aberta, sublinhada na cor do RPG */
 .mesa-aba {
   flex: none;
   background: none;
-  border: 1px solid var(--borda);
-  border-radius: 999px;
-  padding: 4px 14px;
-  font-size: 0.875rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: var(--e1) var(--e2);
+  font-size: var(--letra-pequena);
   color: var(--apagado);
 }
 
@@ -116,9 +117,8 @@
 }
 
 .mesa-aba[aria-pressed="true"] {
-  color: var(--destaque);
-  background: color-mix(in srgb, var(--destaque) 12%, transparent);
-  border-color: color-mix(in srgb, var(--destaque) 55%, transparent);
+  color: var(--texto);
+  border-bottom-color: var(--destaque);
 }
 
 /* o que está tocando, no rodapé: altura fixa, pra os painéis não pularem */
@@ -127,11 +127,10 @@
   height: 52px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: var(--e2);
+  padding: 0 var(--e3);
   overflow-x: auto;
   background: var(--superficie);
-  border-top: 1px solid var(--borda);
 }
 
 .tocando {
@@ -142,8 +141,8 @@
   background: color-mix(in srgb, var(--destaque) 16%, var(--superficie));
   border: 1px solid color-mix(in srgb, var(--destaque) 45%, transparent);
   border-radius: 999px;
-  padding: 3px 12px 3px 8px;
-  font-size: 0.875rem;
+  padding: var(--e1) var(--e3) var(--e1) var(--e2);
+  font-size: var(--letra-pequena);
 }
 
 .tocando .icone,
@@ -157,24 +156,45 @@
 }
 
 .mesa-lista {
-  padding: 10px;
+  padding: var(--e3);
+  font-size: var(--letra);
 }
 
+/* barra do painel: uma linha só. Ícones nunca encolhem; os botões de estado cortam com "…";
+   se nem assim couber, a barra rola de lado. */
 .mesa-lista header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--e1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mesa-lista header > * {
+  flex-shrink: 0;
+}
+
+.mesa-lista header > .barra-estado {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mesa-lista header > :not(.barra-estado) + .barra-estado {
+  margin-left: auto;
 }
 
 .mesa-lista ul {
   list-style: none;
-  margin: 10px 0;
+  margin: var(--e3) 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   align-items: start;
-  gap: 8px;
+  gap: var(--e2);
 }
 
 /* imagens da live */
@@ -184,7 +204,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   border: 1px solid var(--borda);
   border-radius: 8px;
   background: var(--fundo);
@@ -288,7 +308,7 @@
   gap: 4px;
   padding: 5px;
   text-align: left;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   background: none;
   border: 1px solid var(--borda);
   border-radius: 8px;
@@ -356,9 +376,9 @@ li:hover > .imagem-ajustar,
 .som {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--borda);
+  border: 1px solid transparent;
   border-radius: var(--raio);
-  padding: 8px 8px 10px;
+  padding: var(--e2);
   background: var(--superficie);
   min-width: 0;
 }
@@ -432,15 +452,21 @@ li:hover > .imagem-ajustar,
 }
 
 .som-posicao {
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   font-variant-numeric: tabular-nums;
 }
 
+/* mesma medida do .botao-icone: um tamanho de botão-ícone no app todo */
 .som-opcao {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-grid;
+  place-items: center;
   background: none;
   border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 5px 7px;
+  border-radius: var(--raio);
+  padding: 0;
   color: var(--apagado);
 }
 
@@ -455,7 +481,6 @@ li:hover > .imagem-ajustar,
 
 .som-opcao[aria-pressed="true"] {
   color: var(--destaque);
-  border-color: color-mix(in srgb, var(--destaque) 45%, transparent);
 }
 
 .som-opcao-ligada {
@@ -479,7 +504,7 @@ li:hover > .imagem-ajustar,
   align-items: center;
   gap: 8px;
   padding: 4px;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
 }
 
@@ -497,16 +522,24 @@ li:hover > .imagem-ajustar,
 
 .som-ajustes {
   display: grid;
-  gap: 8px;
+  gap: var(--e2);
   justify-items: start;
-  padding: 8px 4px 4px;
-  border-top: 1px solid var(--borda);
+  padding: var(--e2) var(--e1) var(--e1);
 }
 
-.som-acoes {
+.som-ajustes-titulo {
+  justify-self: stretch;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--letra-pequena);
+  color: var(--apagado);
+}
+
+/* no cartão do som, só tocar, nome e volume à vista. O resto aparece no hover ou no foco;
+   o que está ligado (loop, efeito, ajustes abertos) e o som tocando ficam sempre à vista. */
+.som:not(:hover):not(:focus-within):not(.som-tocando) .som-extra:not([aria-pressed="true"]):not([aria-expanded="true"]):not(.som-opcao-ligada) {
+  opacity: 0;
 }
 
 .som-passa {
@@ -515,7 +548,7 @@ li:hover > .imagem-ajustar,
   gap: 4px;
   margin: 0;
   padding: 0 4px 4px;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
 }
 
@@ -524,7 +557,7 @@ li:hover > .imagem-ajustar,
   grid-template-columns: 4.5em 5.5em auto;
   align-items: center;
   gap: 8px;
-  font-size: 0.875rem;
+  font-size: var(--letra);
 }
 
 .som-tempo .campo {
@@ -535,13 +568,13 @@ li:hover > .imagem-ajustar,
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.875rem;
+  font-size: var(--letra);
   accent-color: var(--destaque);
 }
 
 .som-aviso {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   color: var(--erro);
 }
 
@@ -649,7 +682,7 @@ li:hover > .imagem-ajustar,
   border-radius: 4px;
   background: rgb(255 255 255 / 0.08);
   color: #fff;
-  font-size: 0.75rem;
+  font-size: var(--letra-pequena);
   cursor: move;
   user-select: none;
   overflow: hidden;

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { alvoDoEnter } from "../busca/acoes";
 import { indicePara } from "../busca/indice";
 import { iniciarArrasto } from "../dnd";
 import ResultadosBusca from "./Busca";
 import { prepararPrevia, previaPronta } from "../previa";
 import { useAtivo, useNav } from "../store";
+import BotaoIcone from "./BotaoIcone";
 import Icone, { IconeItem, iconePara } from "./Icone";
 import { temViewer } from "../viewers/registry";
 
@@ -13,7 +15,7 @@ import { temViewer } from "../viewers/registry";
  * clicar abre na área ativa. Pasta com página: a seta abre/fecha, clicar no nome abre a página.
  * Item sem viewer aparece apagado e não abre.
  */
-export default function Sidebar({ arvore, erro, abrir, novo }) {
+export default function Sidebar({ arvore, erro, abrir, novo, acoes = [] }) {
   const rpg = useNav((s) => s.rpg.pasta);
   const [termo, setTermo] = useState("");
   // busca numa pasta: caminho da pasta escolhida na lupa (null = RPG inteiro); não fica salvo
@@ -75,28 +77,42 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
           </button>
         </div>
       )}
-      <input
-        id="busca-campo"
-        data-dica="busca"
-        className="campo busca-campo"
-        type="search"
-        value={termo}
-        placeholder={pastaEscopo ? `Buscar em ${pastaEscopo.nome}` : "Buscar (Ctrl+K)"}
-        aria-label={pastaEscopo ? `Buscar em ${pastaEscopo.nome}` : "Buscar nos arquivos do RPG"}
-        onFocus={() => indicePara(rpg).preparar()}
-        onChange={(e) => setTermo(e.target.value)}
-        onKeyDown={(e) => {
-          // Esc limpa o texto; com o campo já vazio, tira a pasta da busca
-          if (e.key === "Escape") termo ? setTermo("") : semPasta();
-          if (e.key === "Enter") document.querySelector(".busca-resultados .busca-item")?.click();
-        }}
-      />
-      {!buscando && (
-        <button className="botao botao-pequeno" onClick={() => novo("")} title="Criar um arquivo .md novo">
-          <Icone nome="mais" />
-          Novo arquivo
-        </button>
-      )}
+      <div className="sidebar-busca">
+        <input
+          id="busca-campo"
+          data-dica="busca"
+          className="campo busca-campo"
+          type="search"
+          value={termo}
+          placeholder={pastaEscopo ? `Buscar em ${pastaEscopo.nome}` : "Buscar arquivos e ações (Ctrl+K)"}
+          aria-label={pastaEscopo ? `Buscar em ${pastaEscopo.nome}` : "Buscar nos arquivos do RPG"}
+          onFocus={() => indicePara(rpg).preparar()}
+          onChange={(e) => setTermo(e.target.value)}
+          onKeyDown={(e) => {
+            // Esc limpa o texto; com o campo já vazio, tira a pasta da busca
+            if (e.key === "Escape") termo ? setTermo("") : semPasta();
+            // Enter nunca faz ação direto (só com ">"): abre o 1º arquivo; só achou ações? leva até a 1ª
+            if (e.key === "Enter") {
+              e.preventDefault(); // senão o mesmo Enter vira clique na ação recém-focada
+              const lista = document.querySelector(".busca-resultados");
+              const arquivo = lista?.querySelector(".busca-item:not(.busca-acao)");
+              const acao = lista?.querySelector(".busca-acao:not(:disabled)");
+              const alvo = alvoDoEnter(termo, !!arquivo);
+              if (alvo === "arquivo") arquivo.click();
+              else if (alvo === "acao") acao?.click();
+              else acao?.focus();
+            }
+            if (e.key === "ArrowDown") {
+              const primeiro = document.querySelector(".busca-resultados :is(.busca-item:not(:disabled), .busca-trecho)");
+              if (primeiro) {
+                e.preventDefault();
+                primeiro.focus();
+              }
+            }
+          }}
+        />
+        {!buscando && <BotaoIcone icone="mais" rotulo="Novo arquivo" dica="Novo arquivo: cria um .md novo" onClick={() => novo("")} />}
+      </div>
     </div>
   );
 
@@ -112,6 +128,8 @@ export default function Sidebar({ arvore, erro, abrir, novo }) {
           pasta={pastaEscopo ? escopo : null}
           nomePasta={pastaEscopo?.nome}
           semPasta={semPasta}
+          acoes={pastaEscopo ? [] : acoes}
+          aoFazer={() => setTermo("")}
         />
       )}
       {/* escondida (não desmontada) durante a busca: as pastas abertas continuam abertas */}

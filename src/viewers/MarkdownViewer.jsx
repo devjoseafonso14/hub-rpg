@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readFile, readRaw, writeFile } from "../api";
 import BarraBusca from "../busca/BarraBusca";
+import BotaoIcone from "../components/BotaoIcone";
 import { useDestaqueNoElemento, useDestaques } from "../busca/destaque";
 import { useVersaoArquivo } from "../mudancas";
 import { lerRascunho, semCabecalho, useRascunho, useRascunhos } from "../rascunhos";
@@ -97,9 +98,7 @@ export default function MarkdownViewer({ rpg, caminho, abrir, painel }) {
                 </span>
               )}
             </span>
-            <button className="botao botao-pequeno" onClick={() => setEditando(true)}>
-              Editar
-            </button>
+            <BotaoIcone icone="editar" rotulo="Editar" onClick={() => setEditando(true)} />
           </div>
           {termo && (
             <BarraBusca
