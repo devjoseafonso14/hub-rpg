@@ -10,6 +10,7 @@ pub mod estado;
 pub mod janela;
 pub mod file;
 pub mod layouts;
+pub mod moldes;
 pub mod pacote;
 pub mod root;
 pub mod rpgs;

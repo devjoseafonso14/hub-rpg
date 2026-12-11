@@ -1,0 +1,283 @@
+//! Moldes de ficha (ficha modular, fase B), em `<rpg>/.hub/moldes/*.json`.
+//!
+//! Formato: `{ "versao": 1, "nome": "...", "folhas": [{ "arquivo": "<imagem do RPG>", "pagina": 1,
+//! "caixas": [{ "campo": "<caminho>", "x", "y", "l", "a" }] }] }`, com x, y, l, a em % da folha.
+//! `pagina` fica pra fase C (PDF). O HUB só grava aqui no "Salvar" do editor de molde e nunca apaga.
+//! O identificador de um molde é o nome do arquivo.
+
+use crate::error::{HubError, HubResult};
+use crate::{nomes, paths, sort};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
+
+const VERSAO: u64 = 1;
+pub const MAX_FOLHAS: usize = 8;
+pub const MAX_CAIXAS: usize = 300;
+const MAX_NOME: usize = 60;
+const MAX_CAMPO: usize = 200;
+const MAX_ARQUIVO: usize = 500;
+const MAX_PAGINA: u64 = 9999;
+/// Lado mínimo de uma caixa, em % da folha.
+const MIN_LADO: f64 = 1.0;
+/// Fundos aceitos como folha: imagem ou PDF (fase C: a `pagina` diz qual página).
+const EXTENSOES: [&str; 5] = ["png", "jpg", "jpeg", "webp", "pdf"];
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct MoldeResumo {
+    pub arquivo: String,
+    pub nome: String,
+}
+
+fn invalido(motivo: &str) -> HubError {
+    HubError::Leitura(format!("molde ({motivo})"))
+}
+
+/// Confere o fundo de uma folha: caminho relativo do RPG, fora da `.hub`, com extensão aceita.
+/// O número de páginas do PDF não é conferido aqui (o PDF pode mudar depois): o front avisa.
+fn validar_imagem(arquivo: &str) -> HubResult<()> {
+    let ruim = || invalido(&format!("imagem \"{arquivo}\" não serve"));
+    if arquivo.len() > MAX_ARQUIVO || !paths::relativo_valido(arquivo) {
+        return Err(ruim());
+    }
+    let primeira = arquivo.split(['/', '\\']).next().unwrap_or("");
+    if primeira.eq_ignore_ascii_case(".hub") {
+        return Err(ruim());
+    }
+    match arquivo.rsplit_once('.') {
+        Some((_, e)) if EXTENSOES.iter().any(|x| e.eq_ignore_ascii_case(x)) => Ok(()),
+        _ => Err(ruim()),
+    }
+}
+
+fn numero(v: Option<&Value>) -> Option<f64> {
+    v.and_then(Value::as_f64).filter(|n| n.is_finite())
+}
+
+/// Confere o molde inteiro e devolve só o que o formato conhece (o resto fica de fora).
+pub fn validar(v: &Value) -> HubResult<Value> {
+    let obj = v.as_object().ok_or_else(|| invalido("não é um objeto"))?;
+    match obj.get("versao").and_then(Value::as_u64) {
+        Some(VERSAO) => {}
+        Some(n) if n > VERSAO => return Err(invalido("feito por uma versão mais nova do HUB")),
+        _ => return Err(invalido("versão inválida")),
+    }
+    let nome = obj.get("nome").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if nome.is_empty() || nome.chars().count() > MAX_NOME {
+        return Err(invalido("nome vazio ou longo demais"));
+    }
+    let folhas = obj.get("folhas").and_then(Value::as_array).ok_or_else(|| invalido("sem folhas"))?;
+    if folhas.is_empty() || folhas.len() > MAX_FOLHAS {
+        return Err(invalido("precisa de 1 a 8 folhas"));
+    }
+    let mut limpas = Vec::with_capacity(folhas.len());
+    for f in folhas {
+        let arquivo = f.get("arquivo").and_then(Value::as_str).ok_or_else(|| invalido("folha sem imagem"))?;
+        validar_imagem(arquivo)?;
+        let pagina = f
+            .get("pagina")
+            .and_then(Value::as_u64)
+            .filter(|p| (1..=MAX_PAGINA).contains(p))
+            .ok_or_else(|| invalido("página inválida"))?;
+        let caixas = f.get("caixas").and_then(Value::as_array).ok_or_else(|| invalido("folha sem caixas"))?;
+        if caixas.len() > MAX_CAIXAS {
+            return Err(invalido("caixas demais"));
+        }
+        let mut cx = Vec::with_capacity(caixas.len());
+        for c in caixas {
+            let campo = c.get("campo").and_then(Value::as_str).unwrap_or("");
+            if campo.trim().is_empty() || campo.chars().count() > MAX_CAMPO {
+                return Err(invalido("caixa sem campo"));
+            }
+            let (Some(x), Some(y), Some(l), Some(a)) =
+                (numero(c.get("x")), numero(c.get("y")), numero(c.get("l")), numero(c.get("a")))
+            else {
+                return Err(invalido("caixa com número inválido"));
+            };
+            // folga de arredondamento: o front arredonda em 2 casas
+            let cabe = |p: f64, t: f64| p >= 0.0 && t >= MIN_LADO && p + t <= 100.0 + 1e-6;
+            if !cabe(x, l) || !cabe(y, a) {
+                return Err(invalido("caixa fora da folha ou pequena demais"));
+            }
+            // os números vão como vieram (30 continua 30, não 30.0)
+            cx.push(json!({ "campo": campo, "x": c["x"], "y": c["y"], "l": c["l"], "a": c["a"] }));
+        }
+        limpas.push(json!({ "arquivo": arquivo, "pagina": pagina, "caixas": cx }));
+    }
+    let mut out = Map::new();
+    out.insert("versao".into(), json!(VERSAO));
+    out.insert("nome".into(), json!(nome));
+    out.insert("folhas".into(), Value::Array(limpas));
+    Ok(Value::Object(out))
+}
+
+fn validar_arquivo(arquivo: &str) -> HubResult<()> {
+    nomes::validar_simples(arquivo, "json")
+}
+
+/// `<rpg>/.hub/moldes`, conferindo que não é um atalho pra fora do RPG (como `layouts.rs`).
+fn pasta_moldes(raiz: &Path, rpg: &str, criar: bool) -> HubResult<Option<PathBuf>> {
+    let pasta = paths::pasta_rpg(raiz, rpg)?;
+    let dir = pasta.join(".hub").join("moldes");
+    if criar {
+        std::fs::create_dir_all(&dir).map_err(|_| HubError::Escrita(".hub/moldes".into()))?;
+    } else if !dir.is_dir() {
+        return Ok(None);
+    }
+    let real = dir.canonicalize().map_err(|_| HubError::Leitura(".hub/moldes".into()))?;
+    if !real.starts_with(&pasta) {
+        return Err(HubError::ForaDaRaiz(".hub/moldes".into()));
+    }
+    Ok(Some(real))
+}
+
+fn arquivo_existente(dir: &Path, arquivo: &str) -> HubResult<PathBuf> {
+    validar_arquivo(arquivo)?;
+    let caminho = dir.join(arquivo);
+    match std::fs::symlink_metadata(&caminho) {
+        Ok(m) if m.is_file() => Ok(caminho),
+        _ => Err(HubError::NaoEncontrado(arquivo.to_string())),
+    }
+}
+
+/// Os moldes do RPG. Arquivo estragado não trava a lista: fica de fora.
+pub fn listar(raiz: &Path, rpg: &str) -> HubResult<Vec<MoldeResumo>> {
+    let Some(dir) = pasta_moldes(raiz, rpg, false)? else {
+        return Ok(Vec::new());
+    };
+    let leitura = std::fs::read_dir(&dir).map_err(|_| HubError::Leitura(".hub/moldes".into()))?;
+    let mut moldes = Vec::new();
+    for entrada in leitura.flatten() {
+        let Ok(arquivo) = entrada.file_name().into_string() else {
+            continue;
+        };
+        if !entrada.file_type().is_ok_and(|t| t.is_file() && !t.is_symlink()) || validar_arquivo(&arquivo).is_err() {
+            continue;
+        }
+        let Ok(v) = carregar_de(&dir, &arquivo) else {
+            continue;
+        };
+        let nome = v["nome"].as_str().unwrap_or_default().to_string();
+        moldes.push(MoldeResumo { arquivo, nome });
+    }
+    moldes.sort_by(|a, b| sort::compara_nomes(&a.nome, &b.nome));
+    Ok(moldes)
+}
+
+fn carregar_de(dir: &Path, arquivo: &str) -> HubResult<Value> {
+    let caminho = arquivo_existente(dir, arquivo)?;
+    let texto = std::fs::read_to_string(&caminho).map_err(|_| HubError::Leitura(arquivo.to_string()))?;
+    let v: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}'))
+        .map_err(|_| HubError::Leitura(format!("{arquivo} (JSON inválido)")))?;
+    validar(&v)
+}
+
+/// Um molde salvo, já conferido. Estragado dá erro (o front não grava por cima).
+pub fn carregar(raiz: &Path, rpg: &str, arquivo: &str) -> HubResult<Value> {
+    let dir = pasta_moldes(raiz, rpg, false)?.ok_or_else(|| HubError::NaoEncontrado(arquivo.to_string()))?;
+    carregar_de(&dir, arquivo)
+}
+
+/// Salva um molde. Com `arquivo`, sobrescreve esse (o "Salvar" do molde aberto); sem, cria um
+/// arquivo novo a partir do nome (repetido ganha ` (1)`...).
+pub fn salvar(raiz: &Path, rpg: &str, molde: &Value, arquivo: Option<&str>) -> HubResult<MoldeResumo> {
+    let limpo = validar(molde)?;
+    let nome = limpo["nome"].as_str().unwrap_or_default().to_string();
+    let dir = pasta_moldes(raiz, rpg, true)?.expect("criada acima");
+    let arquivo = match arquivo {
+        Some(a) => {
+            validar_arquivo(a)?;
+            a.to_string()
+        }
+        None => {
+            let base = nomes::nome_de_arquivo(&nome, "Molde");
+            let livre = nomes::livre(&base, |n| std::fs::symlink_metadata(dir.join(format!("{n}.json"))).is_ok());
+            format!("{livre}.json")
+        }
+    };
+    let destino = dir.join(&arquivo);
+    if std::fs::symlink_metadata(&destino).is_ok_and(|m| !m.is_file()) {
+        return Err(HubError::Escrita(arquivo)); // não sobrescreve pasta nem atalho
+    }
+    super::dados::gravar_json(&dir, &arquivo, &limpo)?;
+    Ok(MoldeResumo { arquivo, nome })
+}
+
+#[tauri::command]
+pub fn list_moldes(app: tauri::AppHandle, rpg: String) -> HubResult<Vec<MoldeResumo>> {
+    listar(&super::raiz(&app)?, &rpg)
+}
+
+#[tauri::command]
+pub fn load_molde(app: tauri::AppHandle, rpg: String, arquivo: String) -> HubResult<Value> {
+    carregar(&super::raiz(&app)?, &rpg, &arquivo)
+}
+
+#[tauri::command]
+pub fn save_molde(app: tauri::AppHandle, rpg: String, molde: Value, arquivo: Option<String>) -> HubResult<MoldeResumo> {
+    salvar(&super::raiz(&app)?, &rpg, &molde, arquivo.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn fixture() -> Value {
+        serde_json::from_str(include_str!("../../../src/ficha/fixtures/moldes.json")).unwrap()
+    }
+
+    /// Raiz temporária com um RPG vazio.
+    fn raiz_temp(nome: &str) -> PathBuf {
+        let raiz = std::env::temp_dir().join(format!("hub-moldes-{nome}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(raiz.join("R")).unwrap();
+        raiz
+    }
+
+    #[test]
+    fn fixture_bons_e_ruins_iguais_ao_front() {
+        let f = fixture();
+        for bom in f["bons"].as_array().unwrap() {
+            let limpo = validar(bom).unwrap();
+            assert_eq!(&limpo, bom, "ida e volta muda o molde");
+        }
+        for par in f["ruins"].as_array().unwrap() {
+            assert!(validar(&par[1]).is_err(), "devia recusar: {}", par[0]);
+        }
+    }
+
+    #[test]
+    fn salva_lista_carrega_e_ignora_estragado() {
+        let raiz = raiz_temp("ida");
+        let bom = fixture()["bons"][0].clone();
+        assert!(listar(&raiz, "R").unwrap().is_empty());
+        let r = salvar(&raiz, "R", &bom, None).unwrap();
+        assert_eq!(r, MoldeResumo { arquivo: "Fortaleza.json".into(), nome: "Fortaleza".into() });
+        // de novo sem arquivo: nome livre
+        assert_eq!(salvar(&raiz, "R", &bom, None).unwrap().arquivo, "Fortaleza (1).json");
+        // com arquivo: sobrescreve
+        assert_eq!(salvar(&raiz, "R", &bom, Some("Fortaleza.json")).unwrap().arquivo, "Fortaleza.json");
+        assert_eq!(carregar(&raiz, "R", "Fortaleza.json").unwrap(), bom);
+        fs::write(raiz.join("R/.hub/moldes/quebrado.json"), "{ nada").unwrap();
+        fs::write(raiz.join("R/.hub/moldes/ruim.json"), r#"{"versao":1,"nome":"x","folhas":[]}"#).unwrap();
+        assert_eq!(listar(&raiz, "R").unwrap().len(), 2);
+        assert!(carregar(&raiz, "R", "quebrado.json").is_err());
+        assert!(carregar(&raiz, "R", "ruim.json").is_err());
+        // nome de arquivo vindo do front: um nome só
+        assert!(carregar(&raiz, "R", "../x.json").is_err());
+        assert!(salvar(&raiz, "R", &bom, Some("../fora.json")).is_err());
+        // molde ruim não cria nada
+        assert!(salvar(&raiz, "R", &fixture()["ruins"][0][1], None).is_err());
+        assert_eq!(fs::read_dir(raiz.join("R/.hub/moldes")).unwrap().count(), 4);
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn campos_extras_ficam_de_fora() {
+        let mut m = fixture()["bons"][0].clone();
+        m["extra"] = json!(1);
+        m["folhas"][0]["caixas"][0]["cor"] = json!("red");
+        assert_eq!(validar(&m).unwrap(), fixture()["bons"][0]);
+    }
+}

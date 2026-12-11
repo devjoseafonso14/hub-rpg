@@ -7,7 +7,7 @@ import { comoNumero, LIMITES } from "./numeros.js";
 export const MAX_FICHAS = 50;
 
 // campo escolhido: texto = o nome; null = "(nenhum)" de propósito; undefined = não escolhido (o painel sugere)
-const campo = (v) => (v === null ? null : typeof v === "string" && v.trim() && Array.from(v).length <= LIMITES.nome ? v : undefined);
+const campo = (v) => (v === null ? null : typeof v === "string" && v.trim() && Array.from(v).length <= LIMITES.caminho ? v : undefined);
 const ehFicha = (c) =>
   typeof c === "string" &&
   c.length <= 1000 &&

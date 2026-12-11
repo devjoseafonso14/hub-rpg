@@ -1,0 +1,1 @@
+{ "versao": 2, "campos": { "pv": { "atual": 7, "base": 9 }, "atributos.força": { "bonus": 2 }, "armas.faca.carga": { "atual": 3, "base": 4, "bonus": 1 }, "P.V.": { "atual": 4, "base": 10 } }, "condicoes": ["Caído"], "notas": "" }

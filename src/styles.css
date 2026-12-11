@@ -1216,6 +1216,237 @@ code {
   color: var(--destaque);
 }
 
+/* Ficha modular (fase A): cartões por grupo; com muitos campos a área rola e a faixa não cobre o texto */
+.ficha-cartoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--e2);
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.ficha-cartao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+  min-width: 16em;
+  padding: var(--e2);
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+}
+
+.ficha-cartao-titulo,
+.ficha-sub-titulo {
+  margin: 0;
+  font-size: var(--letra-pequena);
+  font-weight: 600;
+  text-align: left;
+}
+
+.ficha-sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+  padding-left: var(--e2);
+  border-left: 1px solid var(--borda);
+}
+
+button.ficha-rolar-grupo {
+  padding: 0;
+  color: var(--destaque);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+button.ficha-rolar-grupo:hover {
+  text-decoration: underline;
+}
+
+.ficha-conta {
+  min-width: 3em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ficha-texto-aviso {
+  color: var(--erro);
+}
+
+.ficha-lista {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: var(--letra-pequena);
+}
+
+.ficha-bonus {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--letra-pequena);
+}
+
+.ficha-bonus-ativo {
+  color: var(--destaque);
+}
+
+.ficha-rolagem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1);
+  font-size: var(--letra-pequena);
+}
+
+.ficha-rolagens {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.ficha-rolagem-linha {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ficha modular (fase A2): modo Editar */
+.ficha-modo {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.ficha-modo .botao[aria-pressed="true"] {
+  color: var(--destaque);
+  border-color: var(--destaque);
+}
+
+.ficha-nome-editar {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.ficha-nome-editar .campo.campo-pequeno {
+  width: 9em;
+}
+
+.campo.ficha-valor-editar {
+  width: 10em;
+  padding: 2px 6px;
+}
+
+.campo.ficha-itens {
+  width: 14em;
+  font-size: var(--letra-pequena);
+  resize: vertical;
+}
+
+.ficha-adicionar,
+.ficha-montar-dado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1);
+}
+
+/* Ficha modular (fase B): molde em imagem. Caixas em % da folha; a letra segue a altura da caixa. */
+.molde {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+}
+
+.molde-folha {
+  position: relative;
+  width: 100%;
+  max-width: 900px;
+  content-visibility: auto;
+  user-select: none;
+}
+
+.molde-folha > img,
+.molde-folha > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.molde-caixa {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #111;
+  font: inherit;
+}
+
+.molde-texto {
+  font-size: 70cqh;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.molde-dado {
+  cursor: pointer;
+}
+
+.molde-dado:hover,
+.molde-dado:focus-visible {
+  outline: 2px solid var(--destaque);
+}
+
+.molde-acoes {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--fundo) 70%, transparent);
+}
+
+.molde-caixa:hover .molde-acoes,
+.molde-caixa:focus-within .molde-acoes {
+  display: flex;
+}
+
+.molde-caixa-editar {
+  border: 1px dashed var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 12%, transparent);
+  cursor: move;
+  touch-action: none;
+}
+
+.molde-escolhida {
+  border-style: solid;
+  border-width: 2px;
+}
+
+.molde-fantasma {
+  pointer-events: none;
+}
+
+.molde-canto {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--destaque);
+  cursor: nwse-resize;
+}
+
+.molde-editor .molde-folha {
+  cursor: crosshair;
+  touch-action: none;
+}
+
 .ficha-condicoes {
   display: flex;
   flex-wrap: wrap;

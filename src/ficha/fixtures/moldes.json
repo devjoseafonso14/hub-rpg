@@ -1,0 +1,367 @@
+{
+  "bons": [
+    {
+      "versao": 1,
+      "nome": "Fortaleza",
+      "folhas": [
+        {
+          "arquivo": "Fichas/branca.png",
+          "pagina": 1,
+          "caixas": [
+            {
+              "campo": "atributos.força",
+              "x": 12.5,
+              "y": 30,
+              "l": 8,
+              "a": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "versao": 1,
+      "nome": "Duas folhas",
+      "folhas": [
+        {
+          "arquivo": "a.JPG",
+          "pagina": 1,
+          "caixas": []
+        },
+        {
+          "arquivo": "b/c.webp",
+          "pagina": 2,
+          "caixas": [
+            {
+              "campo": "pv",
+              "x": 0,
+              "y": 0,
+              "l": 100,
+              "a": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "versao": 1,
+      "nome": "Em PDF",
+      "folhas": [
+        {
+          "arquivo": "Fichas/ficha.PDF",
+          "pagina": 3,
+          "caixas": [
+            {
+              "campo": "pv",
+              "x": 10,
+              "y": 10,
+              "l": 5,
+              "a": 2
+            }
+          ]
+        },
+        {
+          "arquivo": "Fichas/ficha.PDF",
+          "pagina": 9999,
+          "caixas": []
+        }
+      ]
+    }
+  ],
+  "ruins": [
+    [
+      "sem folha",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": []
+      }
+    ],
+    [
+      "versão nova",
+      {
+        "versao": 2,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "nome vazio",
+      {
+        "versao": 1,
+        "nome": " ",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "extensão",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.gif",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "dentro da .hub",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": ".HUB/a.png",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "sobe pasta",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "../a.png",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "absoluto",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "C:/a.png",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "página zero",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 0,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "página quebrada",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1.5,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "caixa pequena",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 0.5,
+                "a": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "caixa zero",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 0,
+                "a": 0
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "caixa fora",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 95,
+                "y": 1,
+                "l": 10,
+                "a": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "caixa negativa",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": -1,
+                "y": 1,
+                "l": 10,
+                "a": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "número em texto",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": "1",
+                "y": 1,
+                "l": 10,
+                "a": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "campo vazio",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "",
+                "x": 1,
+                "y": 1,
+                "l": 10,
+                "a": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "pdf página zero",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.pdf",
+            "pagina": 0,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "pdf página demais",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "a.pdf",
+            "pagina": 10000,
+            "caixas": []
+          }
+        ]
+      }
+    ],
+    [
+      "pdf na .hub",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": ".hub/a.pdf",
+            "pagina": 1,
+            "caixas": []
+          }
+        ]
+      }
+    ]
+  ]
+}

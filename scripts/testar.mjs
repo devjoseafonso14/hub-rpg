@@ -11,7 +11,7 @@ const rodadas = [
   [
     "Front",
     process.execPath,
-    ["--test", join(raiz, "src", "som", "tempo.test.js"), join(raiz, "src", "som", "fila.test.js"), join(raiz, "src", "som", "abertura.test.js"), join(raiz, "src", "som", "efeitos.test.js"), join(raiz, "src", "som", "portraits.test.js"), join(raiz, "src", "busca", "procura.test.js"), join(raiz, "src", "busca", "acoes.test.js"), join(raiz, "src", "pastas.test.js"), join(raiz, "src", "rpgInfo.test.js"), join(raiz, "src", "introVoo.test.js"), join(raiz, "src", "ficha", "numeros.test.js"), join(raiz, "src", "ficha", "estado.test.js"), join(raiz, "src", "ficha", "combate.test.js")].concat(
+    ["--test", join(raiz, "src", "som", "tempo.test.js"), join(raiz, "src", "som", "fila.test.js"), join(raiz, "src", "som", "abertura.test.js"), join(raiz, "src", "som", "efeitos.test.js"), join(raiz, "src", "som", "portraits.test.js"), join(raiz, "src", "busca", "procura.test.js"), join(raiz, "src", "busca", "acoes.test.js"), join(raiz, "src", "pastas.test.js"), join(raiz, "src", "rpgInfo.test.js"), join(raiz, "src", "introVoo.test.js"), join(raiz, "src", "ficha", "numeros.test.js"), join(raiz, "src", "ficha", "estado.test.js"), join(raiz, "src", "ficha", "combate.test.js"), join(raiz, "src", "ficha", "campos.test.js"), join(raiz, "src", "ficha", "dados.test.js"), join(raiz, "src", "ficha", "gravarNaFicha.test.js"), join(raiz, "src", "ficha", "editarCabecalho.test.js"), join(raiz, "src", "ficha", "moldes.test.js")].concat(
       // testes/ fica fora do git (.git/info/exclude): só roda onde a pasta existe
       [join(raiz, "testes", "app", "config.test.js")].filter(existsSync),
     ),

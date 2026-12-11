@@ -2,9 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  criarGravador, definir, doDisco, limparCondicao, manter, mexer, mudarNotas, porCondicao, praDisco, tirarCondicao,
-  usarDaFicha, valorDe, vazio,
+  bonusDe, criarGravador, definir, definirBonus, doDisco, gravado, limparCondicao, manter, mexer, mudarNotas, porCondicao,
+  praDisco, tirarCondicao, usarDaFicha, valorDe, vazio,
 } from "./estado.js";
+import { readFileSync } from "node:fs";
 import { LIMITES } from "./numeros.js";
 
 test("mexer guarda a base na 1ª vez e o atual depois", () => {
@@ -14,8 +15,8 @@ test("mexer guarda a base na 1ª vez e o atual depois", () => {
   e = mexer(e, "pv", 30, -1);
   e = definir(e, "pv", 30, 10.1);
   e = mexer(e, "pv", 30, 0.2);
-  assert.deepEqual(praDisco(e), { versao: 1, numeros: { pv: { atual: 10.3, base: 30 } }, condicoes: [], notas: "" });
-  assert.equal(definir(e, "pv", 30, 5e9).numeros.pv.atual, LIMITES.valor);
+  assert.deepEqual(praDisco(e), { versao: 2, campos: { pv: { atual: 10.3, base: 30 } }, condicoes: [], notas: "" });
+  assert.equal(definir(e, "pv", 30, 5e9).campos.pv.atual, LIMITES.valor);
 });
 
 test("a ficha mudou: aviso, usar o da ficha, manter", () => {
@@ -24,16 +25,16 @@ test("a ficha mudou: aviso, usar o da ficha, manter", () => {
   assert.equal(v.mudou, true);
   assert.equal(v.base, 30);
   assert.equal(v.atual, 23);
-  assert.deepEqual(praDisco(usarDaFicha(e, "pv", 40)).numeros.pv, { atual: 40, base: 40 });
-  assert.deepEqual(praDisco(manter(e, "pv", 40)).numeros.pv, { atual: 23, base: 40 });
+  assert.deepEqual(praDisco(usarDaFicha(e, "pv", 40)).campos.pv, { atual: 40, base: 40 });
+  assert.deepEqual(praDisco(manter(e, "pv", 40)).campos.pv, { atual: 23, base: 40 });
   assert.equal(valorDe(e, "pv", 30).mudou, false); // a ficha voltou ao valor da base: aviso some
-  assert.equal(manter(vazio(), "pv", 40).numeros.pv, undefined);
+  assert.equal(manter(vazio(), "pv", 40).campos.pv, undefined);
 });
 
 test("número que saiu do cabeçalho fica guardado", () => {
   const e = mexer(vazio(), "pm", 12, -2);
   // o painel só mostra o que está no cabeçalho; o estado continua com pm
-  assert.deepEqual(praDisco(mexer(e, "pv", 30, -1)).numeros, { pm: { atual: 10, base: 12 }, pv: { atual: 29, base: 30 } });
+  assert.deepEqual(praDisco(mexer(e, "pv", 30, -1)).campos, { pm: { atual: 10, base: 12 }, pv: { atual: 29, base: 30 } });
 });
 
 test("__proto__ é só um nome", () => {
@@ -44,9 +45,9 @@ test("__proto__ é só um nome", () => {
   assert.equal(valorDe(doDisco(disco), "__proto__", 3).atual, 4);
 });
 
-test("limite de números no estado", () => {
+test("limite de campos no estado", () => {
   let e = vazio();
-  for (let i = 0; i < LIMITES.numeros; i++) e = mexer(e, `n${i}`, 0, 1);
+  for (let i = 0; i < LIMITES.campos; i++) e = mexer(e, `n${i}`, 0, 1);
   assert.equal(mexer(e, "outro", 0, 1), e);
   assert.notEqual(mexer(e, "n0", 0, 1), e);
 });
@@ -66,7 +67,52 @@ test("condições e anotações", () => {
 });
 
 test("doDisco: null vira vazio", () => {
-  assert.deepEqual(praDisco(doDisco(null)), { versao: 1, numeros: {}, condicoes: [], notas: "" });
+  assert.deepEqual(praDisco(doDisco(null)), { versao: 2, campos: {}, condicoes: [], notas: "" });
+});
+
+test("versão 1 (fixture real) vira versão 2 com os mesmos valores", () => {
+  const v1 = JSON.parse(readFileSync(new URL("./fixtures/estado-v1.json", import.meta.url), "utf8"));
+  const e = doDisco(v1);
+  for (const [nome, n] of Object.entries(v1.numeros)) {
+    assert.deepEqual(valorDe(e, nome, n.base ?? 99), { atual: n.atual, original: n.base ?? 99, base: n.base, mudou: false }, nome);
+  }
+  const disco = JSON.parse(JSON.stringify(praDisco(e)));
+  assert.equal(disco.versao, 2);
+  assert.equal(disco.numeros, undefined);
+  assert.deepEqual(Object.keys(disco.campos), Object.keys(v1.numeros));
+  assert.deepEqual(disco.condicoes, v1.condicoes);
+  assert.equal(disco.notas, v1.notas);
+  // volta idêntico (inclusive "__proto__" e "P.V.")
+  assert.deepEqual(JSON.parse(JSON.stringify(praDisco(doDisco(disco)))), disco);
+  const v2 = JSON.parse(readFileSync(new URL("./fixtures/estado-v2.json", import.meta.url), "utf8"));
+  assert.deepEqual(JSON.parse(JSON.stringify(praDisco(doDisco(v2)))), v2);
+});
+
+test("versão 1 com número acima do limite: migra já limitado (o Rust recusa > 1e9)", () => {
+  const e = doDisco({ versao: 1, numeros: { pv: { atual: 5e9, base: -3e9 }, pm: { atual: 1.23456789 } }, condicoes: [], notas: "" });
+  assert.deepEqual(praDisco(e).campos, { pv: { atual: LIMITES.valor, base: -LIMITES.valor }, pm: { atual: 1.234568 } });
+});
+
+test("bônus na hora: soma, zera e some", () => {
+  let e = definirBonus(vazio(), "atributos.força", 2);
+  assert.equal(bonusDe(e, "atributos.força"), 2);
+  assert.deepEqual(praDisco(e).campos, { "atributos.força": { bonus: 2 } });
+  assert.deepEqual(valorDe(e, "atributos.força", 6), { atual: 6, original: 6, base: undefined, mudou: false });
+  e = mexer(e, "atributos.força", 6, 1);
+  assert.deepEqual(praDisco(e).campos["atributos.força"], { bonus: 2, atual: 7, base: 6 });
+  e = definirBonus(e, "atributos.força", 0);
+  assert.deepEqual(praDisco(e).campos["atributos.força"], { atual: 7, base: 6 });
+  assert.equal(definirBonus(vazio(), "x", 0).campos.x, undefined);
+  assert.deepEqual(praDisco(definirBonus(definirBonus(vazio(), "x", 3), "x", 0)).campos, {});
+  assert.equal(bonusDe(vazio(), "constructor"), 0);
+});
+
+test("gravado: sai atual e base, o bônus fica", () => {
+  let e = definirBonus(mexer(vazio(), "pv", 9, -2), "pv", 1);
+  e = gravado(e, "pv");
+  assert.deepEqual(praDisco(e).campos, { pv: { bonus: 1 } });
+  assert.deepEqual(praDisco(gravado(mexer(vazio(), "pm", 4, 1), "pm")).campos, {});
+  assert.equal(gravado(vazio(), "nada").campos.nada, undefined);
 });
 
 function relogioFalso() {

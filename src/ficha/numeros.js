@@ -2,7 +2,7 @@
 // Nomes livres (pv, pm, sanidade...): nada aqui sabe de um RPG. Funções puras (node --test).
 
 /** Mesmos limites do Rust (`src-tauri/src/commands/estado.rs`), mais o do valor. */
-export const LIMITES = { numeros: 50, nome: 60, condicoes: 30, condicao: 60, notas: 4000, valor: 1e9 };
+export const LIMITES = { numeros: 50, nome: 60, condicoes: 30, condicao: 60, notas: 4000, valor: 1e9, campos: 200, caminho: 200 };
 
 /** Campos do cabeçalho que o próprio HUB usa (a sidebar): nunca viram número controlável. */
 const DO_HUB = new Set(["ordem"]);

@@ -76,6 +76,21 @@ export function deleteLayout(rpg, arquivo) {
   return invoke("delete_layout", { rpg, arquivo });
 }
 
+/** Moldes de ficha do RPG (`.hub/moldes`): [{ arquivo, nome }]. Os estragados ficam de fora. */
+export function listMoldes(rpg) {
+  return invoke("list_moldes", { rpg });
+}
+
+/** Um molde: { versao, nome, folhas: [{ arquivo, pagina, caixas: [{ campo, x, y, l, a }] }] }. */
+export function loadMolde(rpg, arquivo) {
+  return invoke("load_molde", { rpg, arquivo });
+}
+
+/** Salva um molde (só no "Salvar" do editor). Sem `arquivo`, cria um novo. Devolve { arquivo, nome }. */
+export function saveMolde(rpg, molde, arquivo = null) {
+  return invoke("save_molde", { rpg, molde, arquivo });
+}
+
 /** Texto inteiro de um .md (com cabeçalho, quebras de linha "\n"), pro editor: { texto }. */
 export function readRaw(rpg, path) {
   return invoke("read_raw", { rpg, path });

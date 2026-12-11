@@ -1,0 +1,22 @@
+nome
+lv
+defesa: total
+it's
+atributos
+atributos.força
+atributos.agilidade
+atributos.mente
+atributos.mente.foco
+pv
+historia
+resumo
+citacao
+armas
+armas.faca
+armas.faca.dano
+armas.faca.rolar
+habilidades
+lista sem recuo
+em linha
+vazio
+fim

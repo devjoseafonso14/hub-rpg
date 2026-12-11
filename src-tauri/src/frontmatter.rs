@@ -60,6 +60,94 @@ pub fn ordem_das_chaves(texto: &str) -> Vec<String> {
     Vec::new() // cabeçalho sem fim: não é cabeçalho
 }
 
+/// Chave e valor de uma linha `chave: valor` (chave entre aspas vale). `None` = não é uma linha de
+/// chave (item de lista, YAML em linha, âncora...).
+fn chave_e_valor(conteudo: &str) -> Option<(String, &str)> {
+    let primeiro = conteudo.chars().next()?;
+    let (chave, resto) = match primeiro {
+        '"' | '\'' => {
+            let mut chave = String::new();
+            let mut fim = None;
+            let mut it = conteudo.char_indices().skip(1).peekable();
+            while let Some((i, c)) = it.next() {
+                if primeiro == '"' && c == '\\' {
+                    if let Some((_, prox)) = it.next() {
+                        chave.push(prox);
+                    }
+                } else if c == primeiro {
+                    if primeiro == '\'' && it.peek().is_some_and(|(_, p)| *p == '\'') {
+                        it.next();
+                        chave.push('\'');
+                    } else {
+                        fim = Some(i + 1);
+                        break;
+                    }
+                } else {
+                    chave.push(c);
+                }
+            }
+            let resto = conteudo[fim?..].trim_start_matches(' ');
+            (chave, resto.strip_prefix(':')?)
+        }
+        '-' | '[' | '{' | '|' | '>' | '?' | '&' | '*' | '!' | '%' | '@' | '`' | '#' => return None,
+        _ => {
+            let pos = conteudo
+                .char_indices()
+                .find(|&(i, c)| c == ':' && conteudo[i + 1..].chars().next().is_none_or(|p| p == ' ' || p == '\t'))?
+                .0;
+            (conteudo[..pos].trim_end().to_string(), &conteudo[pos + 1..])
+        }
+    };
+    if !resto.is_empty() && !resto.starts_with([' ', '\t']) {
+        return None;
+    }
+    if chave.trim().is_empty() {
+        return None;
+    }
+    Some((chave, resto.trim()))
+}
+
+/// Caminhos de todas as chaves do cabeçalho na ordem em que estão escritas, com os grupos (`a.b`)
+/// seguindo o recuo. Leitura simples, linha a linha (a mesma de `src/ficha/cabecalhoTexto.js`):
+/// o que vem mais fundo que um valor que não é grupo (texto em várias linhas, bloco `|`/`>`, item
+/// de lista) é continuação e não conta. Recuo com tab, YAML em linha `{ }` e o resto que ela não
+/// entende só ficam de fora (o front cai na ordem alfabética). Sem cabeçalho = lista vazia.
+pub fn caminhos_das_chaves(texto: &str) -> Vec<String> {
+    let texto = texto.strip_prefix('\u{feff}').unwrap_or(texto).replace("\r\n", "\n");
+    let Some(resto) = texto.strip_prefix("---\n") else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    let mut pilha: Vec<(usize, String, bool)> = Vec::new(); // (recuo, chave, é grupo)
+    for linha in resto.lines() {
+        if linha.trim_end() == "---" || linha.trim_end() == "..." {
+            return out;
+        }
+        let conteudo = linha.trim_start_matches(' ');
+        if conteudo.trim().is_empty() || conteudo.starts_with('#') {
+            continue;
+        }
+        let recuo = linha.len() - conteudo.len();
+        while pilha.last().is_some_and(|p| p.0 >= recuo) {
+            pilha.pop();
+        }
+        if pilha.last().is_some_and(|p| !p.2) || conteudo.starts_with('\t') {
+            continue; // continuação de um valor, ou recuo com tab
+        }
+        let Some((chave, valor)) = chave_e_valor(conteudo) else {
+            pilha.push((recuo, String::new(), false)); // item de lista etc.: o que vier mais fundo é dele
+            continue;
+        };
+        let grupo = valor.is_empty() || valor.starts_with('#');
+        let caminho = pilha.iter().map(|p| p.1.as_str()).chain([chave.as_str()]).collect::<Vec<_>>().join(".");
+        if !out.contains(&caminho) {
+            out.push(caminho);
+        }
+        pilha.push((recuo, chave, grupo));
+    }
+    Vec::new() // cabeçalho sem fim: não é cabeçalho
+}
+
 /// Os campos do cabeçalho que mudam a sidebar.
 #[derive(Debug, Default, PartialEq)]
 pub struct Exibicao {
@@ -101,6 +189,29 @@ impl Exibicao {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caminhos_seguem_o_recuo() {
+        let t = include_str!("../../src/ficha/fixtures/cabecalho.md");
+        let esperado: Vec<String> = include_str!("../../src/ficha/fixtures/cabecalho.caminhos.txt").lines().map(String::from).collect();
+        assert_eq!(caminhos_das_chaves(t), esperado);
+        assert_eq!(caminhos_das_chaves(&t.replace('\n', "\r\n")), esperado);
+        assert_eq!(caminhos_das_chaves(&format!("\u{feff}{t}")), esperado);
+        assert!(caminhos_das_chaves("# sem cabeçalho\npv: 3\n").is_empty());
+        assert!(caminhos_das_chaves("---\npv: 3\nsem fim\n").is_empty());
+    }
+
+    #[test]
+    fn le_o_cabecalho_das_fixtures_do_front_igual_ao_json() {
+        // a mesma fixture que o front usa: o YAML lê o que o teste do front espera
+        let lido = Value::Object(ler(include_str!("../../src/ficha/fixtures/cabecalho.md")).cabecalho);
+        let esperado: Value = serde_json::from_str(include_str!("../../src/ficha/fixtures/cabecalho.json")).unwrap();
+        assert_eq!(lido, esperado);
+        // prova cruzada do modo edição: o texto que o front gera é lido como o front quis
+        let gerado = Value::Object(ler(include_str!("../../src/ficha/fixtures/cabecalho-gerado.md")).cabecalho);
+        let quis: Value = serde_json::from_str(include_str!("../../src/ficha/fixtures/cabecalho-gerado.json")).unwrap();
+        assert_eq!(gerado, quis);
+    }
 
     #[test]
     fn ordem_das_chaves_como_escrito() {

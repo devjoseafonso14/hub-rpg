@@ -19,6 +19,7 @@ export const avisoValido = (m) =>
   typeof m.dados === "object" &&
   !Array.isArray(m.dados) &&
   (m.dados.numeros === undefined || (typeof m.dados.numeros === "object" && !Array.isArray(m.dados.numeros))) &&
+  (m.dados.campos === undefined || (!!m.dados.campos && typeof m.dados.campos === "object" && !Array.isArray(m.dados.campos))) &&
   (m.dados.condicoes === undefined || Array.isArray(m.dados.condicoes));
 
 /** Chama `fn({ rpg, ficha, dados })` a cada aviso válido. Devolve a função que para de escutar. */

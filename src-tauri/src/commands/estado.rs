@@ -14,10 +14,15 @@ use crate::paths;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-pub const VERSAO: u64 = 1;
+/// Versão que o HUB grava. A 1 (etapa 10: `numeros` por nome) ainda é lida; a 2 (ficha modular:
+/// `campos` por caminho, com `bonus`) é a única gravada.
+pub const VERSAO: u64 = 2;
 const MAX_BYTES: usize = 64 * 1024;
 const MAX_NUMEROS: usize = 50;
 const MAX_NOME: usize = 60;
+const MAX_CAMPOS: usize = 200;
+const MAX_CAMINHO: usize = 200;
+const MAX_VALOR: f64 = 1e9;
 const MAX_CONDICOES: usize = 30;
 const MAX_CONDICAO: usize = 60;
 const MAX_NOTAS: usize = 4000;
@@ -98,26 +103,43 @@ fn texto_ok(v: &Value, max: usize) -> bool {
 /// Confere o formato e os limites. Vale pro que chega do front e pro que é lido do disco.
 pub fn validar(v: &Value) -> HubResult<()> {
     let obj = v.as_object().ok_or_else(|| invalido("não é um objeto"))?;
-    match obj.get("versao").and_then(Value::as_u64) {
-        Some(VERSAO) => {}
+    let versao = match obj.get("versao").and_then(Value::as_u64) {
+        Some(n @ (1 | VERSAO)) => n,
         Some(n) if n > VERSAO => return Err(invalido("feito por uma versão mais nova do HUB")),
         _ => return Err(invalido("versão inválida")),
-    }
-    if obj.keys().any(|k| !matches!(k.as_str(), "versao" | "numeros" | "condicoes" | "notas")) {
+    };
+    // v1 guarda os números em `numeros`; v2 em `campos` (nunca os dois)
+    let lista = if versao == 1 { "numeros" } else { "campos" };
+    if obj.keys().any(|k| !matches!(k.as_str(), "versao" | "condicoes" | "notas") && k != lista) {
         return Err(invalido("campo desconhecido"));
     }
-    let numeros = obj.get("numeros").and_then(Value::as_object).ok_or_else(|| invalido("números"))?;
-    if numeros.len() > MAX_NUMEROS {
-        return Err(invalido("números demais"));
-    }
-    for (nome, n) in numeros {
-        let nome_ok = !nome.trim().is_empty() && nome.chars().count() <= MAX_NOME;
-        let n = n.as_object().filter(|n| n.keys().all(|k| k == "atual" || k == "base"));
-        let ok = n.is_some_and(|n| {
-            n.get("atual").is_some_and(Value::is_number) && n.get("base").is_none_or(Value::is_number)
-        });
-        if !nome_ok || !ok {
-            return Err(invalido("número"));
+    let entradas = obj.get(lista).and_then(Value::as_object).ok_or_else(|| invalido("números"))?;
+    if versao == 1 {
+        if entradas.len() > MAX_NUMEROS {
+            return Err(invalido("números demais"));
+        }
+        for (nome, n) in entradas {
+            let nome_ok = !nome.trim().is_empty() && nome.chars().count() <= MAX_NOME;
+            let n = n.as_object().filter(|n| n.keys().all(|k| k == "atual" || k == "base"));
+            let ok = n.is_some_and(|n| {
+                n.get("atual").is_some_and(Value::is_number) && n.get("base").is_none_or(Value::is_number)
+            });
+            if !nome_ok || !ok {
+                return Err(invalido("número"));
+            }
+        }
+    } else {
+        if entradas.len() > MAX_CAMPOS {
+            return Err(invalido("campos demais"));
+        }
+        let numero_ok = |v: &Value| v.as_f64().is_some_and(|n| n.is_finite() && n.abs() <= MAX_VALOR);
+        for (caminho, c) in entradas {
+            // o caminho é texto inteiro: nunca dividido por "." (uma chave "P.V." da v1 continua valendo)
+            let caminho_ok = !caminho.trim().is_empty() && caminho.chars().count() <= MAX_CAMINHO;
+            let c = c.as_object().filter(|c| !c.is_empty() && c.keys().all(|k| matches!(k.as_str(), "atual" | "base" | "bonus")));
+            if !caminho_ok || !c.is_some_and(|c| c.values().all(numero_ok)) {
+                return Err(invalido("campo"));
+            }
         }
     }
     let condicoes = obj.get("condicoes").and_then(Value::as_array).ok_or_else(|| invalido("condições"))?;
@@ -164,6 +186,9 @@ pub fn ler(raiz: &Path, rpg: &str, ficha: &str) -> HubResult<Option<Value>> {
 pub fn gravar(raiz: &Path, rpg: &str, ficha: &str, dados: &Value) -> HubResult<()> {
     partes_da_ficha(ficha)?;
     validar(dados)?;
+    if dados.get("versao").and_then(Value::as_u64) != Some(VERSAO) {
+        return Err(invalido("só grava a versão nova"));
+    }
     let base = paths::pasta_rpg(raiz, rpg)?;
     if !paths::resolver(&base, ficha)?.is_file() {
         return Err(HubError::NaoEncontrado(ficha.to_string()));
@@ -272,7 +297,7 @@ mod tests {
     use std::fs;
 
     fn vazio() -> Value {
-        json!({ "versao": 1, "numeros": {}, "condicoes": [], "notas": "" })
+        json!({ "versao": 2, "campos": {}, "condicoes": [], "notas": "" })
     }
 
     fn rpg_com(fichas: &[&str]) -> tempfile::TempDir {
@@ -290,7 +315,7 @@ mod tests {
     fn grava_e_le_espelhando_o_caminho() {
         let d = rpg_com(&["personagens/lyra.md", "Ficha açaí #1 100%.MD"]);
         assert_eq!(ler(d.path(), "R", "personagens/lyra.md").unwrap(), None);
-        let e = json!({ "versao": 1, "numeros": { "pv": { "atual": 23, "base": 30 } }, "condicoes": ["Caído"], "notas": "oi" });
+        let e = json!({ "versao": 2, "campos": { "pv": { "atual": 23, "base": 30 }, "arma.carga": { "bonus": 1 } }, "condicoes": ["Caído"], "notas": "oi" });
         gravar(d.path(), "R", "personagens/lyra.md", &e).unwrap();
         assert!(d.path().join("R/.hub/estado/personagens/lyra.md.json").is_file());
         assert_eq!(ler(d.path(), "R", "personagens/lyra.md").unwrap(), Some(e));
@@ -322,8 +347,9 @@ mod tests {
     #[test]
     fn formato_e_limites() {
         let d = rpg_com(&["a.md"]);
-        let ok = |v: Value| gravar(d.path(), "R", "a.md", &v);
-        assert!(ok(vazio()).is_ok());
+        assert!(gravar(d.path(), "R", "a.md", &vazio()).is_ok());
+        // regras da versão 1 (ainda lida do disco)
+        let ok = |v: Value| validar(&v);
         let ruins = [
             json!([]),
             json!({ "versao": 2, "numeros": {}, "condicoes": [], "notas": "" }),
@@ -352,16 +378,61 @@ mod tests {
     }
 
     #[test]
+    fn versao_1_e_lida_e_versao_2_e_a_unica_gravada() {
+        // as mesmas fixtures do front (src/ficha/fixtures)
+        let v1: Value = serde_json::from_str(include_str!("../../../src/ficha/fixtures/estado-v1.json")).unwrap();
+        let v2: Value = serde_json::from_str(include_str!("../../../src/ficha/fixtures/estado-v2.json")).unwrap();
+        assert!(validar(&v1).is_ok());
+        assert!(validar(&v2).is_ok());
+        let d = rpg_com(&["a.md"]);
+        fs::create_dir_all(d.path().join("R/.hub/estado")).unwrap();
+        fs::write(d.path().join("R/.hub/estado/a.md.json"), serde_json::to_string(&v1).unwrap()).unwrap();
+        assert_eq!(ler(d.path(), "R", "a.md").unwrap(), Some(v1.clone()));
+        assert!(gravar(d.path(), "R", "a.md", &v1).is_err());
+        gravar(d.path(), "R", "a.md", &v2).unwrap();
+        assert_eq!(ler(d.path(), "R", "a.md").unwrap(), Some(v2));
+    }
+
+    #[test]
+    fn formato_e_limites_da_versao_2() {
+        let ok = |v: Value| validar(&v);
+        let campos = |c: Value| json!({ "versao": 2, "campos": c, "condicoes": [], "notas": "" });
+        let ruins = [
+            json!({ "versao": 2, "campos": {}, "numeros": {}, "condicoes": [], "notas": "" }),
+            json!({ "versao": 1, "campos": {}, "condicoes": [], "notas": "" }),
+            json!({ "versao": 3, "campos": {}, "condicoes": [], "notas": "" }),
+            campos(json!({ "pv": {} })),
+            campos(json!({ "pv": { "bonus": "2" } })),
+            campos(json!({ "pv": { "atual": 1, "outro": 1 } })),
+            campos(json!({ "pv": { "atual": 2e9 } })),
+            campos(json!({ " ": { "atual": 1 } })),
+            campos(json!({ "c".repeat(201): { "atual": 1 } })),
+        ];
+        for v in ruins {
+            assert!(ok(v.clone()).is_err(), "{v:.80}");
+        }
+        let mut muitos = serde_json::Map::new();
+        for i in 0..201 {
+            muitos.insert(format!("n{i}"), json!({ "bonus": i }));
+        }
+        assert!(ok(campos(Value::Object(muitos.clone()))).is_err());
+        muitos.remove("n0");
+        assert!(ok(campos(Value::Object(muitos))).is_ok());
+        // caminho com "." sem parte (chave "P.V." da v1), 200 caracteres e só bônus passam
+        assert!(ok(campos(json!({ "P.V.": { "atual": 3, "base": 10 }, "a..b": { "bonus": -2 }, "c".repeat(200): { "atual": 1e9 } }))).is_ok());
+    }
+
+    #[test]
     fn estado_estragado_ou_de_versao_nova_da_erro() {
         let d = rpg_com(&["a.md"]);
         fs::create_dir_all(d.path().join("R/.hub/estado")).unwrap();
         let arq = d.path().join("R/.hub/estado/a.md.json");
         fs::write(&arq, "{ opa").unwrap();
         assert!(matches!(ler(d.path(), "R", "a.md"), Err(HubError::Leitura(_))));
-        fs::write(&arq, r#"{ "versao": 2, "numeros": {}, "condicoes": [], "notas": "" }"#).unwrap();
+        fs::write(&arq, r#"{ "versao": 3, "campos": {}, "condicoes": [], "notas": "" }"#).unwrap();
         let erro = ler(d.path(), "R", "a.md").unwrap_err().to_string();
         assert!(erro.contains("mais nova"), "{erro}");
-        fs::write(&arq, "\u{feff}{ \"versao\": 1, \"numeros\": {}, \"condicoes\": [], \"notas\": \"\" }").unwrap();
+        fs::write(&arq, "\u{feff}{ \"versao\": 2, \"campos\": {}, \"condicoes\": [], \"notas\": \"\" }").unwrap();
         assert_eq!(ler(d.path(), "R", "a.md").unwrap(), Some(vazio()));
     }
 
@@ -403,7 +474,7 @@ mod tests {
         fs::create_dir_all(r.join("personagens")).unwrap();
         fs::write(r.join("personagens/lyra.md"), "---\npv: 3\n---\n").unwrap();
         fs::write(r.join("brutus.md"), "---\npv: 3\n---\n").unwrap();
-        let dados = json!({ "versao": 1, "numeros": {}, "condicoes": [], "notas": "" });
+        let dados = vazio();
         gravar(d.path(), "R", "personagens/lyra.md", &dados).unwrap();
         gravar(d.path(), "R", "brutus.md", &dados).unwrap();
         fs::remove_file(r.join("brutus.md")).unwrap();

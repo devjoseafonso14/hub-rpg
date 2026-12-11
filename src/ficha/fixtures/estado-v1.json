@@ -1,0 +1,1 @@
+{ "versao": 1, "numeros": { "pv": { "atual": 23, "base": 30 }, "P.V.": { "atual": 4, "base": 10 }, "pm": { "atual": 5 }, "__proto__": { "atual": 1, "base": 2 } }, "condicoes": ["Caído", "Cego"], "notas": "anotação da etapa 10" }

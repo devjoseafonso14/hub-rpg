@@ -1,26 +1,194 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { readRaw, writeFile } from "../api";
 import BotaoIcone from "../components/BotaoIcone";
 import { Perguntar } from "../components/Dialogo";
-import { comoNumero, numerosDoCabecalho } from "./numeros.js";
-import { definir, manter, mexer, mudarNotas, porCondicao, tirarCondicao, usarDaFicha, valorDe } from "./estado.js";
+import CartoesFicha from "./CartoesFicha.jsx";
+import { calcular, formatar, lerCampos } from "./campos.js";
+import { linhaDaRolagem, noHistorico, rolar } from "./dados.js";
+import EditorFicha from "./EditorFicha.jsx";
+import { criarRascunho, definirMolde, moldeDe, resumo, salvarRascunho } from "./editarCabecalho.js";
+import FichaNoMolde from "./FichaNoMolde.jsx";
+import ModoMolde, { useMolde, useRascunhoMolde } from "./ModoMolde.jsx";
+import { caixasOrfas } from "./moldes.js";
+import { gravado, moverCampos, mudarNotas, porCondicao, tirarCondicao } from "./estado.js";
+import { mensagemDoResultado, mudancasParaGravar, textoDaConfirmacao, trocarValores } from "./gravarNaFicha.js";
 import { carregarEstado, chaveDe, descarregarEstados, mudarEstado, resetarEstado, useEstados } from "./useEstados.js";
 
-export const formatar = (n) => String(n).replace(".", ",");
+export { formatar };
+export { CampoNumero } from "./CampoNumero.jsx";
+
+// rascunhos do modo Editar, por ficha: só na memória (trocar de arquivo e voltar não perde o que foi feito)
+const rascunhos = new Map();
+// fichas com molde que o mestre pôs pra ver em cartões (só na memória)
+const emCartoes = new Set();
+
+/** Texto do resumo do Salvar, numa linha. */
+function textoDoResumo(res) {
+  const partes = [];
+  if (res.adicionados.length) partes.push(`Adicionar: ${res.adicionados.join(", ")}.`);
+  if (res.renomeados.length) partes.push(`Renomear: ${res.renomeados.join(", ")}.`);
+  if (res.mudados.length) partes.push(`Mudar: ${res.mudados.join(", ")}.`);
+  if (res.tirados.length) partes.push(`Tirar: ${res.tirados.join(", ")}.`);
+  if (res.quebrados.length) partes.push(`Estas contas vão parar de funcionar: ${res.quebrados.join(", ")}.`);
+  if (res.perdas.length) partes.push(`Atenção: ${res.perdas.join("; ")}.`);
+  partes.push("A versão anterior fica guardada.");
+  return partes.join(" ");
+}
 
 /**
- * Faixa "Controlar" em cima de uma ficha .md (etapa 10): os números do cabeçalho com −/+,
- * condições e anotações. O que muda vai pro estado da ficha (`.hub/estado/`); o .md não muda.
+ * Faixa "Em jogo" em cima de uma ficha .md (etapa 10 + ficha modular, fase A): os campos do
+ * cabeçalho em cartões (−/+, bônus, dados que rolam), condições e anotações. O que muda vai pro
+ * estado da ficha (`.hub/estado/`); o .md só muda no "Gravar na ficha", com confirmação.
  */
-export default function PainelFicha({ rpg, ficha, cabecalho, ordem, aoFechar }) {
-  const { lista, cortados } = useMemo(() => numerosDoCabecalho(cabecalho, ordem), [cabecalho, ordem]);
+export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, aoFechar, modoInicial = "usar", aoSujo }) {
+  const campos = useMemo(() => lerCampos(cabecalho, caminhos, ordem), [cabecalho, caminhos, ordem]);
   const f = useEstados((s) => s.fichas[chaveDe(rpg, ficha)]);
+  const dados = f?.dados;
+  const calc = useMemo(() => calcular(campos, dados), [campos, dados]);
   const [resetando, setResetando] = useState(false);
   const [condicao, setCondicao] = useState("");
+  const [historico, setHistorico] = useState([]); // rolagens: só na memória, some ao trocar de ficha
+  const [verHistorico, setVerHistorico] = useState(false);
+  const [gravar, setGravar] = useState(null); // null | [mudanças] (pedindo confirmação)
+  const [gravando, setGravando] = useState(false);
+  const [mensagem, setMensagem] = useState(null);
+  const esperando = useRef([]); // caminhos gravados no .md, esperando a ficha recarregar
+  const chave = chaveDe(rpg, ficha);
+  const [modo, setModo] = useState(modoInicial); // "usar" | "editar" | "molde"
+  const nomeMolde = typeof cabecalho?.molde === "string" ? cabecalho.molde.trim() : "";
+  const m = useMolde(rpg, nomeMolde);
+  const rm = useRascunhoMolde(rpg, ficha, m);
+  const [cartoes, setCartoes] = useState(() => emCartoes.has(chave));
+  const [falhaImagem, setFalhaImagem] = useState(null);
+  useEffect(() => {
+    setCartoes(emCartoes.has(chave));
+    setFalhaImagem(null);
+  }, [chave, m.molde]);
+  const verMolde = modo === "usar" && !!nomeMolde && !!m.molde && !cartoes && !falhaImagem;
+  const avisoMolde = !nomeMolde
+    ? null
+    : (m.erro && `O molde "${nomeMolde}" não pôde ser lido (${m.erro}).`) ||
+      m.aviso ||
+      falhaImagem ||
+      (m.molde && caixasOrfas(m.molde, campos) > 0 && `${caixasOrfas(m.molde, campos)} caixa(s) do molde apontam pra campos que esta ficha não tem.`) ||
+      null;
+  const [rascunho, setRascunho] = useState(() => rascunhos.get(chave) ?? null);
+  const [erroEditar, setErroEditar] = useState(null);
+  const [pedirSalvar, setPedirSalvar] = useState(false);
+  const [descartar, setDescartar] = useState(null); // null | "cancelar" | "fechar"
+  const res = useMemo(() => (rascunho ? resumo(rascunho) : null), [rascunho]);
+  const sujo = !!res && !res.vazio;
+  const setR = (novo) => {
+    rascunhos.set(chave, novo);
+    setRascunho(novo);
+  };
+
+  useEffect(() => {
+    setRascunho(rascunhos.get(chave) ?? null);
+    setErroEditar(null);
+  }, [chave]);
+
+  // a tela de texto do mesmo arquivo fica desligada enquanto há rascunho (os dois nunca disputam)
+  useEffect(() => {
+    aoSujo?.(sujo);
+  }, [sujo, aoSujo]);
+  useEffect(() => () => aoSujo?.(false), [aoSujo]);
+
+  // entrar no Editar lê o arquivo uma vez (sem rascunho guardado)
+  useEffect(() => {
+    if (modo !== "editar" || rascunhos.has(chave)) return;
+    let vivo = true;
+    readRaw(rpg, ficha).then(
+      ({ texto }) => {
+        if (!vivo) return;
+        const r = criarRascunho(texto, cabecalho, caminhos, ordem);
+        rascunhos.set(chave, r);
+        setRascunho(r);
+      },
+      (e) => vivo && setErroEditar(`Não deu pra abrir a ficha: ${e?.message ?? e}`),
+    );
+    return () => {
+      vivo = false;
+    };
+    // só ao entrar no Editar (ou trocar de ficha): o cabeçalho novo não refaz o rascunho
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modo, chave]);
+
+  /** Põe `molde: nome` no rascunho do Editar (o .md só muda no Salvar de lá). */
+  async function escolherMolde(nome) {
+    try {
+      let r = rascunhos.get(chave);
+      if (!r) r = criarRascunho((await readRaw(rpg, ficha)).texto, cabecalho, caminhos, ordem);
+      const novo = definirMolde(r, nome);
+      if (moldeDe(novo) !== nome) throw new Error('o "molde:" desta ficha está escrito de um jeito que o HUB não reescreve; troque no editor de texto');
+      setR(novo);
+      setModo("editar");
+      setMensagem({ texto: `"molde: ${nome}" foi posto no Editar. Clique em Salvar pra gravar na ficha.`, erro: false });
+    } catch (e) {
+      setMensagem({ texto: `Não deu pra pôr o molde: ${e?.message ?? e}`, erro: true });
+    }
+  }
+
+  function largarRascunho() {
+    rascunhos.delete(chave);
+    setRascunho(null);
+    setModo("usar");
+  }
+
+  async function salvarEdicao() {
+    setPedirSalvar(false);
+    setGravando(true);
+    try {
+      await descarregarEstados(rpg, ficha);
+      const mapa = await salvarRascunho({ writeFile }, rpg, ficha, rascunho);
+      // o .md já foi; agora o que estava mexido em jogo segue os nomes novos
+      const levou = !mapa.size || f.situacao === "ok";
+      if (mapa.size && levou) mudarEstado(rpg, ficha, (d) => moverCampos(d, mapa));
+      largarRascunho();
+      setMensagem({ texto: levou ? "Ficha salva." : "Ficha salva. O que estava em jogo nos campos renomeados não foi levado (o estado guardado não pôde ser lido).", erro: !levou });
+    } catch (e) {
+      const t = String(e?.message ?? e);
+      setMensagem({
+        texto: t.includes("conflito") ? "O arquivo da ficha mudou fora do HUB: nada foi gravado. O rascunho continua aqui." : `Não salvou: ${t}`,
+        erro: true,
+      });
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  // sem mudança, o rascunho não fica guardado: o .md pode mudar (Gravar na ficha, editor de texto) e o
+  // próximo Editar tem que ler o arquivo de novo
+  function voltarPraUsar() {
+    if (!sujo) {
+      rascunhos.delete(chave);
+      setRascunho(null);
+    }
+    setModo("usar");
+  }
+
+  const fechar = () => (sujo || rm.sujo ? setDescartar("fechar") : (largarRascunho(), rm.trocar(null), aoFechar()));
 
   useEffect(() => {
     carregarEstado(rpg, ficha);
+    setHistorico([]);
+    setVerHistorico(false);
+    setMensagem(null);
+    esperando.current = [];
     return () => void descarregarEstados(rpg, ficha);
   }, [rpg, ficha]);
+
+  // a ficha recarregou depois do "Gravar": quem agora já diz o valor em jogo perde atual/base
+  useEffect(() => {
+    if (!esperando.current.length) return;
+    const prontos = esperando.current.filter(({ caminho, valor }) => {
+      const n = campos.porCaminho.get(caminho);
+      return n && (n.tipo === "numero" ? n.valor : n.atual) === valor;
+    });
+    if (!prontos.length) return;
+    esperando.current = esperando.current.filter((x) => !prontos.includes(x));
+    mudarEstado(rpg, ficha, (d) => prontos.reduce((e, { caminho }) => gravado(e, caminho), d));
+  }, [campos, rpg, ficha]);
 
   if (!f) return null;
   const mudar = (fn) => mudarEstado(rpg, ficha, fn);
@@ -36,6 +204,39 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, aoFechar }) 
             ? "salvo"
             : null;
 
+  function aoRolar(titulo, caminho) {
+    const r = calc.get(caminho);
+    if (r?.tipo !== "dados") return;
+    setHistorico((h) => noHistorico(h, linhaDaRolagem(titulo, rolar(r.partes))));
+  }
+
+  async function confirmarGravar() {
+    const mudancas = gravar;
+    setGravar(null);
+    setGravando(true);
+    try {
+      await descarregarEstados(rpg, ficha);
+      const { texto } = await readRaw(rpg, ficha);
+      const r = trocarValores(texto, mudancas);
+      if (r.gravados.length) {
+        await writeFile(rpg, ficha, r.texto, texto);
+        const valores = new Map(mudancas.map((m) => [m.caminho, m.depois]));
+        esperando.current = r.gravados.map((caminho) => ({ caminho, valor: valores.get(caminho) }));
+      }
+      setMensagem({ texto: mensagemDoResultado(campos, r), erro: r.fora.length > 0 });
+    } catch (e) {
+      const t = String(e?.message ?? e);
+      setMensagem({
+        texto: t.includes("conflito") ? "O arquivo da ficha mudou fora do HUB: nada foi gravado. Confira e tente de novo." : `Não gravou: ${t}`,
+        erro: true,
+      });
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  const mudancas = f.situacao === "ok" ? mudancasParaGravar(campos, f.dados) : [];
+
   function addCondicao(e) {
     e.preventDefault();
     mudar((d) => porCondicao(d, condicao));
@@ -50,15 +251,70 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, aoFechar }) 
           <span
             className={f.gravacao === "erro" || travado ? "ficha-situacao ficha-situacao-erro" : "ficha-situacao"}
             role="status"
-            title={f.gravacao === "erro" ? f.erroGravar : "O arquivo da ficha não muda; o que muda em jogo fica guardado à parte"}
+            title={f.gravacao === "erro" ? f.erroGravar : "O que muda em jogo fica guardado à parte; o arquivo da ficha só muda no Gravar na ficha"}
           >
             {situacao}
           </span>
         )}
+        <span className="ficha-modo" role="group" aria-label="Modo">
+          <button className="botao botao-pequeno" aria-pressed={modo === "usar"} onClick={voltarPraUsar}>
+            Usar
+          </button>
+          <button
+            className="botao botao-pequeno"
+            aria-pressed={modo === "editar"}
+            title="Montar a ficha: o arquivo só muda no Salvar"
+            onClick={() => (setMensagem(null), setModo("editar"))}
+          >
+            Editar{sujo ? " •" : ""}
+          </button>
+          <button
+            className="botao botao-pequeno"
+            aria-pressed={modo === "molde"}
+            title="A ficha desenhada em cima de uma imagem do RPG"
+            onClick={() => (setMensagem(null), setModo("molde"))}
+          >
+            Molde{rm.sujo ? " •" : ""}
+          </button>
+        </span>
+        {modo === "molde" ? null : modo === "editar" ? (
+          <>
+            <button className="botao botao-pequeno botao-principal" disabled={!sujo || !!res?.erro || gravando} onClick={() => setPedirSalvar(true)}>
+              Salvar
+            </button>
+            <button className="botao botao-pequeno" disabled={!rascunho || gravando} onClick={() => (sujo ? setDescartar("cancelar") : largarRascunho())}>
+              Cancelar
+            </button>
+          </>
+        ) : (
+          <>
+        <button
+          className="botao botao-pequeno"
+          title="Leva os valores em jogo (sem os bônus) pro arquivo da ficha"
+          onClick={() => (setMensagem(null), setGravar(mudancas))}
+          disabled={travado || gravando || mudancas.length === 0}
+        >
+          Gravar na ficha
+        </button>
         <button className="botao botao-pequeno" onClick={() => setResetando(true)} disabled={f.situacao === "carregando"}>
           Resetar
         </button>
-        <BotaoIcone icone="fechar" rotulo="Fechar a faixa" onClick={aoFechar} />
+        {nomeMolde && m.molde && !falhaImagem && (
+          <button
+            className="botao botao-pequeno"
+            aria-pressed={cartoes}
+            onClick={() => {
+              if (cartoes) emCartoes.delete(chave);
+              else emCartoes.add(chave);
+              setCartoes(!cartoes);
+            }}
+          >
+            {cartoes ? "Ver no molde" : "Cartões"}
+          </button>
+        )}
+          </>
+        )}
+        <BotaoIcone icone="fechar" rotulo="Fechar a faixa" onClick={fechar} />
       </div>
 
       {f.situacao === "so-leitura" && (
@@ -66,42 +322,77 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, aoFechar }) 
           O que estava guardado desta ficha não pôde ser lido ({f.erro}). Nada vai ser gravado até você usar "Resetar".
         </p>
       )}
-      {cortados && <p className="apagado">A ficha tem números demais: aparecem só os 50 primeiros.</p>}
+      {campos.cortados && <p className="apagado">A ficha tem campos demais: aparecem só os 200 primeiros.</p>}
+      {campos.avisos.map((a) => (
+        <p key={a} className="apagado">
+          {a}
+        </p>
+      ))}
+      {mensagem && (
+        <p className={mensagem.erro ? "aviso-erro" : "apagado"} role="status">
+          {mensagem.texto}
+        </p>
+      )}
+      {modo === "molde" && (
+        <ModoMolde
+          rpg={rpg}
+          nome={nomeMolde}
+          campos={campos}
+          m={m}
+          rm={rm}
+          aoEscolher={escolherMolde}
+          aoMensagem={setMensagem}
+          aoSair={() => setModo("usar")}
+        />
+      )}
+      {modo === "usar" && avisoMolde && <p className="apagado">{avisoMolde}</p>}
+      {modo === "editar" && (
+        <>
+          {erroEditar && <p className="aviso-erro">{erroEditar}</p>}
+          {res?.erro && <p className="aviso-erro">{res.erro}</p>}
+          {!rascunho && !erroEditar && <p className="apagado">carregando…</p>}
+          {rascunho && <EditorFicha rpg={rpg} ficha={ficha} r={rascunho} setR={setR} />}
+        </>
+      )}
+      {modo === "usar" && historico.length > 0 && (
+        <div className="ficha-rolagem" role="status" aria-label="Rolagens">
+          <Rolagem linha={historico[0]} />
+          {historico.length > 1 && (
+            <BotaoIcone
+              icone={verHistorico ? "subir" : "descer"}
+              rotulo={verHistorico ? "Esconder as rolagens anteriores" : "Ver as rolagens anteriores"}
+              onClick={() => setVerHistorico(!verHistorico)}
+            />
+          )}
+          {verHistorico && (
+            <ol className="ficha-rolagens">
+              {historico.slice(1).map((l, i) => (
+                <li key={i}>
+                  <Rolagem linha={l} />
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
 
-      <div className="ficha-numeros">
-        {lista.map(({ nome, valor }) => {
-          const v = valorDe(f.dados, nome, valor);
-          return (
-            <div key={nome} className="ficha-numero">
-              <span className="ficha-nome" title={nome}>
-                {nome}
-              </span>
-              <BotaoIcone icone="menos" rotulo={`Menos 1 em ${nome}`} disabled={travado} onClick={() => mudar((d) => mexer(d, nome, valor, -1))} />
-              <CampoNumero
-                valor={v.atual}
-                nome={nome}
-                desabilitado={travado}
-                aoMudar={(n) => mudar((d) => definir(d, nome, valor, n))}
-              />
-              <BotaoIcone icone="mais" rotulo={`Mais 1 em ${nome}`} disabled={travado} onClick={() => mudar((d) => mexer(d, nome, valor, 1))} />
-              <span className="apagado ficha-original" title="O valor escrito na ficha">
-                / {formatar(valor)}
-              </span>
-              {v.mudou && (
-                <span className="ficha-mudou">
-                  a ficha mudou: era {formatar(v.base)}, agora {formatar(valor)}
-                  <button className="botao botao-pequeno" disabled={travado} onClick={() => mudar((d) => usarDaFicha(d, nome, valor))}>
-                    Usar o da ficha
-                  </button>
-                  <button className="botao botao-pequeno" disabled={travado} onClick={() => mudar((d) => manter(d, nome, valor))}>
-                    Manter
-                  </button>
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {modo === "usar" && (
+        <>
+      {sujo && <p className="apagado">Há mudanças no Editar ainda não salvas.</p>}
+      {verMolde ? (
+        <FichaNoMolde
+          rpg={rpg}
+          molde={m.molde}
+          campos={campos}
+          calc={calc}
+          travado={travado}
+          mudar={mudar}
+          aoRolar={aoRolar}
+          aoErro={(e) => setFalhaImagem(`A imagem do molde não abriu (${e}): a ficha aparece em cartões.`)}
+        />
+      ) : (
+        <CartoesFicha campos={campos} calc={calc} dados={f.dados} travado={travado} mudar={mudar} aoRolar={aoRolar} />
+      )}
 
       <div className="ficha-condicoes">
         {f.dados.condicoes.map((c, i) => (
@@ -133,50 +424,66 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, aoFechar }) 
         value={f.dados.notas}
         onChange={(e) => mudar((d) => mudarNotas(d, e.target.value))}
       />
+        </>
+      )}
 
       {resetando && (
         <Perguntar
           titulo="Resetar a ficha?"
-          texto="Os números voltam aos da ficha e as condições e anotações são apagadas. O arquivo da ficha não muda."
+          texto="Os números voltam aos da ficha, os bônus somem e as condições e anotações são apagadas. O arquivo da ficha não muda."
           opcoes={[{ rotulo: "Resetar", perigo: true, acao: () => (setResetando(false), resetarEstado(rpg, ficha)) }]}
           aoCancelar={() => setResetando(false)}
+        />
+      )}
+      {gravar && (
+        <Perguntar
+          titulo="Gravar na ficha?"
+          texto={`Estes valores vão pro arquivo da ficha (os bônus não vão; a versão anterior fica guardada): ${textoDaConfirmacao(campos, gravar)}`}
+          opcoes={[{ rotulo: "Gravar", principal: true, acao: confirmarGravar }]}
+          aoCancelar={() => setGravar(null)}
+        />
+      )}
+      {pedirSalvar && res && (
+        <Perguntar
+          titulo="Salvar a ficha?"
+          texto={textoDoResumo(res)}
+          opcoes={[
+            res.quebrados.length
+              ? { rotulo: "Salvar mesmo assim", perigo: true, acao: salvarEdicao }
+              : { rotulo: "Salvar", principal: true, acao: salvarEdicao },
+          ]}
+          aoCancelar={() => setPedirSalvar(false)}
+        />
+      )}
+      {descartar && (
+        <Perguntar
+          titulo={descartar === "fechar" ? "Fechar sem salvar?" : "Descartar as mudanças do Editar?"}
+          texto="O que você montou no Editar ou no molde e ainda não salvou vai sumir. Nenhum arquivo muda."
+          opcoes={[
+            {
+              rotulo: "Descartar",
+              perigo: true,
+              acao: () => {
+                const fecharTambem = descartar === "fechar";
+                setDescartar(null);
+                largarRascunho();
+                if (fecharTambem) rm.trocar(null);
+                if (fecharTambem) aoFechar();
+              },
+            },
+          ]}
+          aoCancelar={() => setDescartar(null)}
         />
       )}
     </section>
   );
 }
 
-/** Número digitável: vale ao sair do campo ou no Enter; texto que não é número volta ao anterior. */
-export function CampoNumero({ valor, nome, desabilitado, aoMudar }) {
-  const [texto, setTexto] = useState(null); // null = mostrando o valor
-  const confirmar = () => {
-    if (texto !== null) {
-      const n = comoNumero(texto.replace(",", "."));
-      if (n !== null && n !== valor) aoMudar(n);
-    }
-    setTexto(null);
-  };
+function Rolagem({ linha }) {
   return (
-    <input
-      className="campo ficha-valor"
-      inputMode="decimal"
-      aria-label={nome}
-      disabled={desabilitado}
-      value={texto ?? formatar(valor)}
-      onChange={(e) => setTexto(e.target.value)}
-      onBlur={(e) => {
-        if (e.currentTarget.dataset.cancelar) {
-          delete e.currentTarget.dataset.cancelar;
-          setTexto(null);
-        } else confirmar();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") {
-          e.currentTarget.dataset.cancelar = "1";
-          e.currentTarget.blur();
-        }
-      }}
-    />
+    <span className="ficha-rolagem-linha">
+      <span>{linha.titulo}</span> <span className="apagado">{linha.expressao}</span> <span className="apagado">{linha.detalhe}</span>{" "}
+      <strong>= {linha.total}</strong>
+    </span>
   );
 }

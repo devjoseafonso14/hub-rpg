@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import PainelFicha from "../ficha/PainelFicha";
-import { numerosDoCabecalho } from "../ficha/numeros.js";
+import { lerCampos, temCamposDeJogo } from "../ficha/campos.js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readFile, readRaw, writeFile } from "../api";
@@ -32,6 +32,8 @@ export default function MarkdownViewer({ rpg, caminho, abrir, painel, faixa, aoF
   const rascunho = useRascunho(rpg, caminho);
   // reabrir um arquivo que tem rascunho já volta editando
   const [editando, setEditando] = useState(() => !!rascunho);
+  // a faixa da ficha tem rascunho no Editar: o editor de texto fica desligado (os dois nunca disputam)
+  const [fichaSuja, setFichaSuja] = useState(false);
 
   // destaque pedido pela busca (some ao editar e volta ao "Ver")
   const destaque = useDestaques((s) => s.porPainel[painel]);
@@ -48,15 +50,15 @@ export default function MarkdownViewer({ rpg, caminho, abrir, painel, faixa, aoF
   useEffect(() => {
     let vivo = true;
     readFile(rpg, caminho)
-      .then((a) => vivo && setEstado({ conteudo: a.conteudo, cabecalho: a.cabecalho, ordem: a.ordem }))
+      .then((a) => vivo && setEstado({ conteudo: a.conteudo, cabecalho: a.cabecalho, ordem: a.ordem, caminhos: a.caminhos }))
       .catch((e) => vivo && setEstado({ erro: String(e) }));
     return () => {
       vivo = false;
     };
   }, [rpg, caminho, versao]);
 
-  // números do cabeçalho do disco (não do rascunho): a faixa "Controlar" só aparece se houver
-  const temNumeros = useMemo(() => numerosDoCabecalho(estado.cabecalho).lista.length > 0, [estado.cabecalho]);
+  // campos do cabeçalho do disco (não do rascunho): a faixa "Em jogo" só aparece se houver número, conta ou dado
+  const temNumeros = useMemo(() => temCamposDeJogo(lerCampos(estado.cabecalho)), [estado.cabecalho]);
 
   if (estado.erro && !rascunho) return <ErroArquivo erro={estado.erro} caminho={caminho} />;
   if (estado.carregando) return <p className="viewer-aviso">Carregando…</p>;
@@ -107,15 +109,30 @@ export default function MarkdownViewer({ rpg, caminho, abrir, painel, faixa, aoF
               <BotaoIcone
                 icone="escudo"
                 rotulo={faixa ? "Esconder o controle" : "Controlar"}
-                dica="Mexer nos números da ficha em jogo (o arquivo não muda)"
+                dica="Mexer na ficha em jogo (o arquivo só muda no Gravar na ficha)"
                 aria-pressed={!!faixa}
                 onClick={() => aoFaixa(!faixa)}
               />
             )}
-            <BotaoIcone icone="editar" rotulo="Editar" onClick={() => setEditando(true)} />
+            <BotaoIcone
+              icone="editar"
+              rotulo="Editar"
+              dica={fichaSuja ? "Salve ou cancele o Editar da ficha antes de editar o texto" : undefined}
+              disabled={fichaSuja}
+              onClick={() => setEditando(true)}
+            />
           </div>
-          {temNumeros && faixa && (
-            <PainelFicha rpg={rpg} ficha={caminho} cabecalho={estado.cabecalho} ordem={estado.ordem} aoFechar={() => aoFaixa?.(false)} />
+          {(temNumeros || faixa === "editar" || faixa === "molde") && faixa && (
+            <PainelFicha
+              rpg={rpg}
+              ficha={caminho}
+              cabecalho={estado.cabecalho}
+              ordem={estado.ordem}
+              caminhos={estado.caminhos}
+              modoInicial={faixa === "editar" || faixa === "molde" ? faixa : "usar"}
+              aoSujo={setFichaSuja}
+              aoFechar={() => aoFaixa?.(false)}
+            />
           )}
           {termo && (
             <BarraBusca

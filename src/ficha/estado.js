@@ -1,25 +1,31 @@
-// Estado em jogo de uma ficha (etapa 10): o que muda na sessão, guardado em
-// `.hub/estado/<ficha>.json` (o .md nunca muda). Formato:
-//   { versao: 1, numeros: { pv: { atual: 23, base: 30 } }, condicoes: ["Caído"], notas: "" }
-// `base` = o valor da ficha quando o número foi mexido pela 1ª vez; se a ficha agora diz outro,
-// a faixa avisa "a ficha mudou". Funções puras (node --test); a store fica em `useEstados.js`.
+// Estado em jogo de uma ficha (etapa 10, ficha modular): o que muda na sessão, guardado em
+// `.hub/estado/<ficha>.json` (o .md só muda no "Gravar na ficha"). Formato (versão 2):
+//   { versao: 2, campos: { "pv": { atual: 7, base: 9 }, "atributos.força": { bonus: 2 } },
+//     condicoes: ["Caído"], notas: "" }
+// A chave é o caminho do campo (`campos.js`). `atual` = o valor em jogo, `base` = o da ficha quando
+// foi mexido pela 1ª vez (se a ficha agora diz outro, a faixa avisa "a ficha mudou"), `bonus` = o
+// bônus na hora (soma no número, na conta ou no máximo). Os três são opcionais, mas não todos.
+// A versão 1 (`numeros` por nome) é lida e vira a 2: o nome antigo já é o caminho.
+// Funções puras (node --test); a store fica em `useEstados.js`.
 import { LIMITES } from "./numeros.js";
 
-export const VERSAO = 1;
+export const VERSAO = 2;
 
 // sem protótipo: um campo chamado "__proto__" é só mais um nome
 const mapa = (entradas = []) => Object.assign(Object.create(null), Object.fromEntries(entradas));
 
 export function vazio() {
-  return { versao: VERSAO, numeros: mapa(), condicoes: [], notas: "" };
+  return { versao: VERSAO, campos: mapa(), condicoes: [], notas: "" };
 }
 
 /** Do JSON lido (já conferido pelo Rust) pro formato da store. null (sem arquivo) = vazio. */
 export function doDisco(dados) {
   if (!dados) return vazio();
+  const lidos = dados.campos ?? dados.numeros ?? {};
   return {
     versao: VERSAO,
-    numeros: mapa(Object.entries(dados.numeros ?? {})),
+    // números passam pelo mesmo limite da gravação (a v1 não tinha teto: 2e9 viraria erro no Rust)
+    campos: mapa(Object.entries(lidos).map(([k, v]) => [k, limparEntrada(v)])),
     condicoes: [...(dados.condicoes ?? [])],
     notas: dados.notas ?? "",
   };
@@ -27,7 +33,7 @@ export function doDisco(dados) {
 
 /** Pro disco: objeto simples com a mesma ordem de chaves (o que o Rust espera). */
 export function praDisco(e) {
-  return { versao: VERSAO, numeros: { ...e.numeros }, condicoes: e.condicoes, notas: e.notas };
+  return { versao: VERSAO, campos: { ...e.campos }, condicoes: e.condicoes, notas: e.notas };
 }
 
 const arredondar = (n) => {
@@ -36,44 +42,95 @@ const arredondar = (n) => {
   return limitado === 0 ? 0 : limitado;
 };
 
-const tem = (e, nome) => Object.hasOwn(e.numeros, nome);
+function limparEntrada(v) {
+  const out = {};
+  for (const k of ["atual", "base", "bonus"]) if (typeof v?.[k] === "number" && Number.isFinite(v[k])) out[k] = arredondar(v[k]);
+  return out;
+}
 
-/** Valor na tela: { atual, original, mudou } (mudou = a ficha tem outro valor desde a 1ª mexida). */
+const tem = (e, nome) => Object.hasOwn(e.campos, nome);
+const cheio = (e) => Object.keys(e.campos).length >= LIMITES.campos;
+
+/** Valor na tela: { atual, original, base, mudou } (mudou = a ficha tem outro valor desde a 1ª mexida). */
 export function valorDe(e, nome, original) {
-  const n = tem(e, nome) ? e.numeros[nome] : null;
+  const n = tem(e, nome) ? e.campos[nome] : null;
+  const mexido = !!n && n.atual !== undefined;
   return {
-    atual: n ? n.atual : original,
+    atual: mexido ? n.atual : original,
     original,
     base: n?.base,
-    mudou: !!n && n.base !== undefined && n.base !== original,
+    mudou: mexido && n.base !== undefined && n.base !== original,
   };
 }
 
-function comNumero(e, nome, numero) {
-  return { ...e, numeros: mapa([...Object.entries(e.numeros), [nome, numero]]) };
+/** Bônus na hora do campo (0 = nenhum). */
+export const bonusDe = (e, nome) => (tem(e, nome) && typeof e.campos[nome].bonus === "number" ? e.campos[nome].bonus : 0);
+
+/** Troca (ou põe no fim) a entrada do campo; entrada vazia sai. */
+function comCampo(e, nome, campo) {
+  const sai = Object.keys(campo).length === 0;
+  const entradas = Object.entries(e.campos)
+    .filter(([k]) => k !== nome || !sai)
+    .map(([k, v]) => (k === nome ? [k, campo] : [k, v]));
+  if (!tem(e, nome) && !sai) entradas.push([nome, campo]);
+  return { ...e, campos: mapa(entradas) };
 }
 
 /** Põe o valor atual (guarda a base na 1ª vez). */
 export function definir(e, nome, original, valor) {
-  const antes = tem(e, nome) ? e.numeros[nome] : null;
-  const base = antes?.base ?? original;
-  if (!antes && Object.keys(e.numeros).length >= LIMITES.numeros) return e;
-  return comNumero(e, nome, { atual: arredondar(valor), base });
+  const antes = tem(e, nome) ? e.campos[nome] : null;
+  if (!antes && cheio(e)) return e;
+  return comCampo(e, nome, { ...antes, atual: arredondar(valor), base: antes?.base ?? original });
 }
 
 export function mexer(e, nome, original, delta) {
   return definir(e, nome, original, valorDe(e, nome, original).atual + delta);
 }
 
+/** Bônus na hora: 0 tira o bônus (e a entrada some se não sobrar nada). */
+export function definirBonus(e, nome, valor) {
+  const antes = tem(e, nome) ? e.campos[nome] : null;
+  const b = arredondar(Number(valor) || 0);
+  if (!antes && (b === 0 || cheio(e))) return e;
+  const campo = { ...antes };
+  if (b === 0) delete campo.bonus;
+  else campo.bonus = b;
+  return comCampo(e, nome, campo);
+}
+
 /** A ficha mudou: "Usar o da ficha" (atual = base = o novo valor). */
 export function usarDaFicha(e, nome, original) {
-  return comNumero(e, nome, { atual: original, base: original });
+  const antes = tem(e, nome) ? e.campos[nome] : null;
+  return comCampo(e, nome, { ...antes, atual: original, base: original });
 }
 
 /** A ficha mudou: "Manter" o atual e aceitar o novo valor da ficha como base. */
 export function manter(e, nome, original) {
+  if (!tem(e, nome) || e.campos[nome].atual === undefined) return e;
+  return comCampo(e, nome, { ...e.campos[nome], base: original });
+}
+
+/** Depois do "Gravar na ficha": a ficha já diz o valor em jogo, então sai `atual`/`base` (o bônus fica). */
+export function gravado(e, nome) {
   if (!tem(e, nome)) return e;
-  return comNumero(e, nome, { ...e.numeros[nome], base: original });
+  const resto = { ...e.campos[nome] };
+  delete resto.atual;
+  delete resto.base;
+  return comCampo(e, nome, resto);
+}
+
+/**
+ * Depois do Salvar do modo edição: leva o estado em jogo pros caminhos novos (`trocas` = antigo →
+ * novo). Quem chega por cima de uma entrada que já existia fica no lugar dela (nada repetido).
+ */
+export function moverCampos(e, trocas) {
+  if (!trocas?.size) return e;
+  const novos = new Map();
+  for (const [k, v] of Object.entries(e.campos)) {
+    const destino = trocas.get(k) ?? k;
+    if (trocas.has(k) || !novos.has(destino)) novos.set(destino, { ...v });
+  }
+  return { ...e, campos: mapa([...novos]) };
 }
 
 /** Condição limpa (sem espaços nas pontas, até o limite) ou null. */

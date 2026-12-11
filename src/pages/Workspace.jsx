@@ -53,7 +53,7 @@ function PainelArquivo({ params, api }) {
           caminho={params.caminho}
           painel={api.id}
           abrir={(item) => abrir(item, api.group)}
-          faixa={!!params.faixa}
+          faixa={params.faixa === "editar" || params.faixa === "molde" ? params.faixa : !!params.faixa}
           aoFaixa={(aberta) => api.updateParameters({ ...params, faixa: aberta || undefined })}
         />
       </Suspense>
@@ -350,6 +350,32 @@ export default function Workspace() {
     { id: "novo", nome: "Novo arquivo", palavras: ["criar", "nota", "md", "texto"], icone: "mais", fazer: () => setNovoEm("") },
     { id: "sites", nome: "Sites favoritos", palavras: ["site", "link", "favoritos", "abas"], icone: "globo", fazer: () => setSites("aberto") },
     { id: "nova-pasta", nome: "Nova pasta de sites", palavras: ["pasta de sites", "sites", "favoritos"], icone: "pasta", fazer: () => setSites("criando") },
+    {
+      id: "montar-ficha",
+      nome: "Montar ficha neste arquivo",
+      palavras: ["ficha", "editar", "campos", "montar", "cabeçalho"],
+      icone: "escudo",
+      dica: "Abre a faixa da ficha no Editar, no arquivo .md da frente",
+      fazer: () => {
+        const p = apiRef.current?.activePanel;
+        const c = p?.params?.caminho;
+        if (typeof c !== "string" || !/\.md$/i.test(c)) return setAviso("Deixe um arquivo .md na frente primeiro");
+        p.api.updateParameters({ ...p.params, faixa: "editar" });
+      },
+    },
+    {
+      id: "montar-molde",
+      nome: "Montar molde nesta ficha",
+      palavras: ["molde", "ficha", "imagem", "caixas"],
+      icone: "escudo",
+      dica: "Abre a faixa da ficha no modo Molde, no arquivo .md da frente",
+      fazer: () => {
+        const p = apiRef.current?.activePanel;
+        const c = p?.params?.caminho;
+        if (typeof c !== "string" || !/\.md$/i.test(c)) return setAviso("Deixe uma ficha .md na frente primeiro");
+        p.api.updateParameters({ ...p.params, faixa: "molde" });
+      },
+    },
     {
       id: "limpar-estado",
       nome: "Limpar o estado de fichas apagadas",

@@ -7,7 +7,7 @@ import Icone from "../components/Icone";
 import { corDe } from "../cores";
 import { escutarEstado } from "../ficha/canalEstado.js";
 import { doDisco } from "../ficha/estado.js";
-import { numerosDoCabecalho } from "../ficha/numeros.js";
+import { lerCampos, numerosDaFicha } from "../ficha/campos.js";
 import { afeta, escutarMudancas } from "../mudancas";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "../viewers/arquivos";
 import { extensao, nomeBase } from "../viewers/caminhos";
@@ -131,17 +131,18 @@ export function usePortraits(rpg) {
   const lerFicha = useCallback(
     (caminho, comEstado) => {
       const pasta = rpg.pasta;
-      const reg = fichas.current.get(caminho) ?? { lista: null, estado: null, doAviso: false };
+      const reg = fichas.current.get(caminho) ?? { campos: null, estado: null, doAviso: false };
       const pedido = ++pedidos.current;
       reg.pedido = pedido;
       fichas.current.set(caminho, reg);
       Promise.all([
-        readFile(pasta, caminho).then((a) => numerosDoCabecalho(a.cabecalho, a.ordem).lista, () => []),
+        // a árvore é lida uma vez por leitura do .md; a cada aviso de estado só as contas rodam de novo
+        readFile(pasta, caminho).then((a) => lerCampos(a.cabecalho, a.caminhos, a.ordem), () => lerCampos({})),
         comEstado ? loadEstado(pasta, caminho).then(doDisco, () => null) : null,
-      ]).then(([lista, estado]) => {
+      ]).then(([campos, estado]) => {
         const r = fichas.current.get(caminho);
         if (r !== reg || r.pedido !== pedido) return; // saiu do arranjo, trocou de RPG ou veio leitura mais nova
-        r.lista = lista;
+        r.campos = campos;
         if (comEstado && !r.doAviso) r.estado = estado; // aviso chegou antes: ele é mais novo que o disco
         reenviar();
       });
@@ -169,7 +170,7 @@ export function usePortraits(rpg) {
       if (!r) return;
       r.estado = doDisco(m.dados);
       r.doAviso = true;
-      if (r.lista) reenviar();
+      if (r.campos) reenviar();
     });
     const pararDisco = escutarMudancas((aviso) => {
       for (const c of fichas.current.keys()) if (afeta(aviso, rpg.pasta, (x) => x === c)) lerFicha(c, false);
@@ -260,7 +261,7 @@ function Moldura({ m, privacidade }) {
           <span className="portrait-numeros">
             {m.ficha.numeros.map((n) => (
               <span key={n.nome}>
-                {n.nome} {formatar(n.atual)}/{formatar(n.original)}
+                {n.nome.replaceAll(".", " › ")} {formatar(n.atual)}/{formatar(n.max ?? n.original)}
               </span>
             ))}
           </span>
@@ -398,7 +399,7 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
     readFile(pasta, campos.ficha).then(
       (a) => {
         if (!vivo) return;
-        const lista = numerosDoCabecalho(a.cabecalho, a.ordem).lista;
+        const lista = numerosDaFicha(lerCampos(a.cabecalho, a.caminhos, a.ordem));
         setNumerosDaFicha({ lista });
         // ficha recém-escolhida (numeros = null): já vem o primeiro número marcado
         setCampos((c) => (c.numeros === null ? { ...c, numeros: lista.length ? [lista[0].nome] : [] } : c));
@@ -552,7 +553,7 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
                       disabled={!marcado && (campos.numeros ?? []).length >= MAX_NUMEROS}
                       onChange={(e) => marcar(n.nome, e.target.checked)}
                     />{" "}
-                    {n.nome}
+                    {n.nome.replaceAll(".", " › ")}
                   </label>
                 );
               })}

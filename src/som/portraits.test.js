@@ -232,7 +232,7 @@ test("portrait guarda ficha e números válidos; o resto sai", () => {
 });
 
 test("números escolhidos: sem vazio, repetido ou longo, no máximo 3", () => {
-  assert.deepEqual(limparNumeros(["pv", "", "  ", "pv", 3, "x".repeat(61), "pm", "san", "ouro"]), ["pv", "pm", "san"]);
+  assert.deepEqual(limparNumeros(["pv", "", "  ", "pv", 3, "x".repeat(201), "pm", "san", "ouro"]), ["pv", "pm", "san"]);
   assert.deepEqual(limparNumeros("pv"), []);
   assert.deepEqual(limparNumeros(null), []);
 });
@@ -311,4 +311,31 @@ test("aviso do estado entre janelas: só a forma certa passa", () => {
   for (const ruim of [null, {}, { rpg: 1, ficha: "a", dados: {} }, { rpg: "R", ficha: "a", dados: [] }, { rpg: "R", ficha: "a", dados: { condicoes: "abc" } }, { rpg: "R", ficha: "a", dados: { numeros: [] } }]) {
     assert.equal(avisoValido(ruim), false, JSON.stringify(ruim));
   }
+});
+
+test("ficha modular: portrait antigo com pv continua igual; atual/máximo e grupo na moldura", async () => {
+  const { lerCampos, numerosDaFicha } = await import("../ficha/campos.js");
+  const { definirBonus, mexer, vazio: estadoVazio2 } = await import("../ficha/estado.js");
+  // ficha antiga (pv: 30) e estado da etapa 10: igual a antes
+  const antiga = numerosDaFicha(lerCampos({ pv: 30, pm: 10 }));
+  const v1 = doDisco({ versao: 1, numeros: { pv: { atual: 23, base: 30 } }, condicoes: [], notas: "" });
+  assert.deepEqual(resumoDaFicha(antiga, v1, ["pv"]).numeros, [{ nome: "pv", atual: 30, original: 30 }]);
+  assert.deepEqual(resumoDaFicha(numerosDaFicha(lerCampos({ pv: 30 }), v1), v1, ["pv"]).numeros, [{ nome: "pv", atual: 23, original: 30 }]);
+  // pv vira 9/16: mostra o atual (nunca NaN) e o máximo
+  const campos = lerCampos({ pv: "9/16", arma: { carga: "6/6", dano: "1d6" } });
+  let e = mexer(estadoVazio2(), "pv", 9, -2);
+  e = mexer(e, "arma.carga", 6, -1);
+  e = definirBonus(e, "pv", 4);
+  const r = resumoDaFicha(numerosDaFicha(campos, e), e, ["pv", "arma.carga"]);
+  assert.deepEqual(r.numeros, [
+    { nome: "pv", atual: 7, original: 9, max: 20 },
+    { nome: "arma.carga", atual: 5, original: 6, max: 6 },
+  ]);
+  assert.ok(r.numeros.every((n) => Number.isFinite(n.atual) && Number.isFinite(n.max)));
+  // pela mesa: Map com { campos, estado }
+  const arq = ligar(normalizar({ portraits: [{ id: "a", personagem: "Lia", ficha: "Lia.md", numeros: ["pv"] }] }), "a", true);
+  const live = moldurasParaLive(arq, "R", "#fff", new Map([["Lia.md", { campos, estado: e }]]));
+  assert.deepEqual(live.molduras[0].ficha.numeros, [{ nome: "pv", atual: 7, original: 9, max: 20 }]);
+  assert.equal(avisoValido({ rpg: "R", ficha: "a.md", dados: { versao: 2, campos: {}, condicoes: [] } }), true);
+  assert.equal(avisoValido({ rpg: "R", ficha: "a.md", dados: { campos: [] } }), false);
 });

@@ -6,8 +6,10 @@
 // O link é o de VER do VDO.Ninja (`?view=`), guardado só com `view` e `password`. O endereço do iframe
 // é montado aqui (`srcDaCamera`), sempre com `noaudio` (a voz vem do Discord). Espelho no Rust:
 // `ler_url_camera` em `pacote.rs`, com a mesma tabela de casos (`casos-link-camera.json`).
-// ficha = um .md do RPG; numeros = até 3 nomes do cabeçalho dela, mostrados na moldura com as condições
-// do estado (`.hub/estado/`). O resumo vai só na mensagem pra live, nunca pro arquivo.
+// ficha = um .md do RPG; numeros = até 3 caminhos de campos numéricos dela (`pv`, `arma.carga`),
+// mostrados na moldura com as condições do estado (`.hub/estado/`). O resumo vai só na mensagem pra
+// live, nunca pro arquivo.
+import { numerosDaFicha } from "../ficha/campos.js";
 import { valorDe, vazio as estadoVazio } from "../ficha/estado.js";
 import { LIMITES } from "../ficha/numeros.js";
 
@@ -161,11 +163,11 @@ function limparPortrait(p) {
 /** Caminho de uma ficha: caminho bom terminado em `.md`. */
 export const ehFicha = (c) => caminhoOk(c) && /\.md$/i.test(c);
 
-/** Nomes de números escolhidos: textos não vazios, sem repetir, até 60 caracteres, no máximo 3. */
+/** Caminhos de números escolhidos: textos não vazios, sem repetir, até 200 caracteres, no máximo 3. */
 export function limparNumeros(v) {
   const saida = [];
   for (const n of Array.isArray(v) ? v : []) {
-    if (typeof n !== "string" || !n.trim() || Array.from(n).length > LIMITES.nome || saida.includes(n)) continue;
+    if (typeof n !== "string" || !n.trim() || Array.from(n).length > LIMITES.caminho || saida.includes(n)) continue;
     saida.push(n);
     if (saida.length === MAX_NUMEROS) break;
   }
@@ -175,18 +177,21 @@ export function limparNumeros(v) {
 const cortar = (t, max) => Array.from(t).slice(0, max).join("");
 
 /**
- * O que a moldura mostra da ficha: `lista` = números do cabeçalho ([{ nome, valor }]), `estado` = o da
- * ficha (`doDisco`, ou null = sem estado), `escolhidos` = nomes do portrait. Número que sumiu da ficha sai.
- * → { numeros: [{ nome, atual, original }], condicoes: [até 3], mais }
+ * O que a moldura mostra da ficha: `lista` = números da ficha ([{ nome, valor, atual?, max? }], de
+ * `numerosDaFicha`; sem `atual`, sai do estado), `estado` = o da ficha (`doDisco`, ou null = sem estado),
+ * `escolhidos` = caminhos do portrait. Número que sumiu da ficha sai.
+ * → { numeros: [{ nome, atual, original, max? }], condicoes: [até 3], mais }
  */
 export function resumoDaFicha(lista, estado, escolhidos) {
-  const e = estado && estado.numeros ? estado : estadoVazio();
+  const e = estado && estado.campos ? estado : estadoVazio();
   const numeros = [];
   for (const nome of limparNumeros(escolhidos)) {
     const n = (Array.isArray(lista) ? lista : []).find((x) => x.nome === nome);
     if (!n) continue;
-    const { atual } = valorDe(e, nome, n.valor);
-    numeros.push({ nome, atual: typeof atual === "number" && Number.isFinite(atual) ? atual : n.valor, original: n.valor });
+    const atual = n.atual !== undefined ? n.atual : valorDe(e, nome, n.valor).atual;
+    const item = { nome, atual: typeof atual === "number" && Number.isFinite(atual) ? atual : n.valor, original: n.valor };
+    if (typeof n.max === "number" && Number.isFinite(n.max)) item.max = n.max;
+    numeros.push(item);
   }
   const todas = (Array.isArray(e.condicoes) ? e.condicoes : []).filter((c) => typeof c === "string" && c.trim());
   return {
@@ -312,7 +317,7 @@ export function apagarArranjo(arq, nome) {
 
 /**
  * O que a live mostra: só as molduras ligadas no arranjo atual, com o link conferido de novo.
- * `fichas` (opcional) = Map caminho → { lista, estado } lido pela mesa: vira o resumo `m.ficha`.
+ * `fichas` (opcional) = Map caminho → { campos, estado } (ou { lista, estado }) lido pela mesa: vira o resumo `m.ficha`.
  */
 export function moldurasParaLive(arq, rpg, cor, fichas) {
   const ligadas = arranjoAtual(arq).molduras;
@@ -325,7 +330,8 @@ export function moldurasParaLive(arq, rpg, cor, fichas) {
       if (link) m.link = link;
       if (caminhoOk(p.imagem)) m.imagem = p.imagem;
       const f = p.ficha ? fichas?.get(p.ficha) : null;
-      if (f?.lista) m.ficha = resumoDaFicha(f.lista, f.estado, p.numeros);
+      if (f?.campos) m.ficha = resumoDaFicha(numerosDaFicha(f.campos, f.estado?.campos ? f.estado : null), f.estado, p.numeros);
+      else if (f?.lista) m.ficha = resumoDaFicha(f.lista, f.estado, p.numeros);
       return m;
     });
   return { cor, privacidade: arq.privacidade !== false, molduras };

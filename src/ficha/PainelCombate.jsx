@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { readFile } from "../api";
 import BotaoIcone from "../components/BotaoIcone";
 import { TIPO_ITEM } from "../dnd";
@@ -7,13 +7,14 @@ import { ehJogador } from "../rpgInfo";
 import { useNav } from "../store";
 import { nomeBase } from "../viewers/caminhos";
 import { adicionar, limparParams, mdDaArvore, mudarIniciativa, novoCombate, ordenar, proximo, sugerir, tirar } from "./combate.js";
-import { valorDe, mexer } from "./estado.js";
-import { comoNumero, numerosDoCabecalho } from "./numeros.js";
+import { calcular, lerCampos, numerosDaFicha, rotuloDoCaminho } from "./campos.js";
+import { mexer } from "./estado.js";
 import { CampoNumero, formatar } from "./PainelFicha";
 import { carregarEstado, chaveDe, descarregarEstados, mudarEstado, useEstados } from "./useEstados.js";
 
-/** Árvore da sidebar, pro "+" do combate (o Workspace fornece). */
-export const ArvoreContexto = createContext(null);
+import { ArvoreContexto } from "./arvoreContexto.js";
+
+export { ArvoreContexto };
 
 const temItem = (e) => e.dataTransfer?.types?.includes(TIPO_ITEM);
 
@@ -39,7 +40,10 @@ export default function Combate({ params, api }) {
     Promise.all(
       lista.map((c) =>
         readFile(rpg, c).then(
-          (a) => [c, { numeros: numerosDoCabecalho(a.cabecalho).lista, titulo: typeof a.cabecalho?.titulo === "string" ? a.cabecalho.titulo : null }],
+          (a) => {
+            const campos = lerCampos(a.cabecalho, a.caminhos, a.ordem);
+            return [c, { campos, numeros: numerosDaFicha(campos), titulo: typeof a.cabecalho?.titulo === "string" ? a.cabecalho.titulo : null }];
+          },
           () => [c, { erro: true }],
         ),
       ),
@@ -70,9 +74,11 @@ export default function Combate({ params, api }) {
     if (atual.current.campoOrdem !== null) {
       try {
         const a = await readFile(rpg, caminho);
-        const nomesDela = numerosDoCabecalho(a.cabecalho).lista.map((n) => n.nome);
-        const campo = atual.current.campoOrdem ?? campoOrdem ?? sugerir(nomesDela, "iniciativa");
-        if (campo) iniciativa = comoNumero(a.cabecalho?.[campo]) ?? 0;
+        // a iniciativa já vem com as contas e o bônus em jogo (se a ficha já foi aberta)
+        const estado = useEstados.getState().fichas[chaveDe(rpg, caminho)]?.dados ?? null;
+        const numeros = numerosDaFicha(lerCampos(a.cabecalho, a.caminhos, a.ordem), estado);
+        const campo = atual.current.campoOrdem ?? campoOrdem ?? sugerir(numeros.map((n) => n.nome), "iniciativa");
+        if (campo) iniciativa = numeros.find((n) => n.nome === campo)?.atual ?? 0;
       } catch {
         // ficha ilegível entra com 0 e aparece como "não encontrado"
       }
@@ -119,7 +125,9 @@ export default function Combate({ params, api }) {
           <select className="campo campo-pequeno" value={campoOrdem ?? ""} onChange={(e) => salvar({ ...p, campoOrdem: e.target.value || null })}>
             <option value="">(nenhum)</option>
             {nomes.map((n) => (
-              <option key={n}>{n}</option>
+              <option key={n} value={n}>
+                {n.replaceAll(".", " › ")}
+              </option>
             ))}
           </select>
         </label>
@@ -128,7 +136,9 @@ export default function Combate({ params, api }) {
           <select className="campo campo-pequeno" value={campoVida ?? ""} onChange={(e) => salvar({ ...p, campoVida: e.target.value || null })}>
             <option value="">(nenhum)</option>
             {nomes.map((n) => (
-              <option key={n}>{n}</option>
+              <option key={n} value={n}>
+                {n.replaceAll(".", " › ")}
+              </option>
             ))}
           </select>
         </label>
@@ -181,9 +191,12 @@ function Linha({ rpg, ficha, nome, cabecalho, campoVida, daVez, aoIniciativa, ao
     return () => void descarregarEstados(rpg, caminho);
   }, [rpg, caminho, sumiu]);
 
-  const original = campoVida ? cabecalho?.numeros?.find((n) => n.nome === campoVida)?.valor : undefined;
+  const no = campoVida ? cabecalho?.campos?.porCaminho.get(campoVida) : undefined;
   const pronto = f?.situacao === "ok";
-  const vida = original !== undefined && f ? valorDe(f.dados, campoVida, original) : null;
+  const dados = f?.dados;
+  const vida = useMemo(() => (no && dados ? calcular(cabecalho.campos, dados).get(campoVida) : null), [no, dados, cabecalho, campoVida]);
+  const original = no?.tipo === "numero" ? no.valor : no?.tipo === "recurso" ? no.atual : undefined;
+  const rotulo = no ? rotuloDoCaminho(cabecalho.campos, campoVida) : campoVida;
 
   return (
     <li className={daVez ? "combate-linha combate-vez" : "combate-linha"} aria-current={daVez ? "true" : undefined}>
@@ -194,15 +207,18 @@ function Linha({ rpg, ficha, nome, cabecalho, campoVida, daVez, aoIniciativa, ao
       {sumiu ? (
         <span className="apagado">arquivo não encontrado</span>
       ) : (
-        vida && (
+        vida &&
+        (original === undefined ? (
+          vida.valor !== undefined && <span className="combate-vida ficha-original">{formatar(vida.valor)}</span>
+        ) : (
           <span className="combate-vida">
-            <BotaoIcone icone="menos" rotulo={`Menos 1 em ${campoVida}`} disabled={!pronto} onClick={() => mudarEstado(rpg, caminho, (d) => mexer(d, campoVida, original, -1))} />
+            <BotaoIcone icone="menos" rotulo={`Menos 1 em ${rotulo}`} disabled={!pronto} onClick={() => mudarEstado(rpg, caminho, (d) => mexer(d, campoVida, original, -1))} />
             <span className="ficha-original">
-              {formatar(vida.atual)} <span className="apagado">/ {formatar(original)}</span>
+              {formatar(vida.atual)} <span className="apagado">/ {formatar(vida.tipo === "recurso" ? vida.max : original)}</span>
             </span>
-            <BotaoIcone icone="mais" rotulo={`Mais 1 em ${campoVida}`} disabled={!pronto} onClick={() => mudarEstado(rpg, caminho, (d) => mexer(d, campoVida, original, 1))} />
+            <BotaoIcone icone="mais" rotulo={`Mais 1 em ${rotulo}`} disabled={!pronto} onClick={() => mudarEstado(rpg, caminho, (d) => mexer(d, campoVida, original, 1))} />
           </span>
-        )
+        ))
       )}
       {f?.dados.condicoes.map((c, i) => (
         <span key={`${c}-${i}`} className="ficha-condicao">

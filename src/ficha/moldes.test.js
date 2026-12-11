@@ -1,0 +1,92 @@
+// Testes dos moldes (src/ficha/moldes.js), node --test.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { lerCampos } from "./campos.js";
+import { criarRascunho, definirMolde, moldeDe, planejar, resumo } from "./editarCabecalho.js";
+import { acharMolde, rascunhoDepoisDeSalvar, caixaDoArrasto, caixasOrfas, ehPdf, emPorcento, fundoServe, moldeNovo, pdfGrandeDemais, textoDoErroPdf, moverCaixa, redimensionar, validarMolde } from "./moldes.js";
+
+const fixture = JSON.parse(readFileSync(new URL("./fixtures/moldes.json", import.meta.url), "utf8"));
+
+test("mesma regra do Rust: a fixture boa passa e cada ruim é recusada", () => {
+  for (const m of fixture.bons) assert.equal(validarMolde(m), null, m.nome);
+  for (const [motivo, m] of fixture.ruins) assert.ok(validarMolde(m), motivo);
+  assert.ok(validarMolde({ ...fixture.bons[0], folhas: [{ arquivo: "a.png", pagina: 1, caixas: [{ campo: "pv", x: NaN, y: 1, l: 5, a: 5 }] }] }));
+  assert.equal(validarMolde(moldeNovo(" Novo ", "Fichas/a.png")), null);
+  assert.equal(fundoServe("a\\..\\b.png"), false);
+});
+
+test("arrasto vira caixa em %, arredondada, sem sair da folha; menor que 1% não vale", () => {
+  assert.deepEqual(caixaDoArrasto({ x: 30.123, y: 40 }, { x: 10, y: 20.555 }), { x: 10, y: 20.56, l: 20.12, a: 19.44 });
+  assert.equal(caixaDoArrasto({ x: 10, y: 10 }, { x: 10.5, y: 30 }), null);
+  assert.deepEqual(caixaDoArrasto({ x: -5, y: 90 }, { x: 120, y: 130 }), { x: 0, y: 90, l: 100, a: 10 });
+  assert.deepEqual(emPorcento(150, 50, { left: 100, top: 0, width: 200, height: 100 }), { x: 25, y: 50 });
+  assert.deepEqual(emPorcento(0, 500, { left: 100, top: 0, width: 200, height: 100 }), { x: 0, y: 100 });
+});
+
+test("mover e redimensionar não saem da folha nem ficam menores que 1%", () => {
+  const c = { campo: "pv", x: 90, y: 5, l: 8, a: 4 };
+  assert.deepEqual(moverCaixa(c, 10, -10), { ...c, x: 92, y: 0 });
+  assert.deepEqual(redimensionar(c, 200, 5), { ...c, l: 10, a: 1 });
+  for (const x of [moverCaixa(c, 10, -10), redimensionar(c, 200, 5)]) {
+    assert.equal(validarMolde({ versao: 1, nome: "x", folhas: [{ arquivo: "a.png", pagina: 1, caixas: [x] }] }), null);
+  }
+});
+
+test("achar o molde pelo nome sem acento, depois pelo arquivo; repetido avisa", () => {
+  const lista = [
+    { arquivo: "Fortaleza de Aço.json", nome: "Fortaleza de Aço" },
+    { arquivo: "outro.json", nome: "fortaleza de aco" },
+    { arquivo: "Sombras.json", nome: "Noite" },
+  ];
+  const a = acharMolde(lista, "FORTALEZA DE ACO");
+  assert.equal(a.molde.arquivo, "Fortaleza de Aço.json");
+  assert.ok(a.aviso);
+  assert.equal(acharMolde(lista, "sombras").molde.arquivo, "Sombras.json");
+  assert.equal(acharMolde(lista, "Nada").molde, null);
+  assert.ok(acharMolde(lista, "Nada").aviso);
+  assert.deepEqual(acharMolde(lista, ""), { molde: null, aviso: null });
+});
+
+test("caixas de campos que a ficha não tem são contadas", () => {
+  const campos = lerCampos({ atributos: { força: 6 }, pv: "9/10" });
+  assert.equal(caixasOrfas(fixture.bons[0], campos), 0);
+  assert.equal(caixasOrfas(fixture.bons[1], lerCampos({ x: 1 })), 1);
+});
+
+test("molde: é do HUB (não vira campo) e muda pelo rascunho do Editar", () => {
+  assert.deepEqual(lerCampos({ molde: "F", pv: 3 }).lista.map((n) => n.caminho), ["pv"]);
+  const texto = "---\nnome: Ana\npv: 3\n---\ncorpo\n";
+  const r = criarRascunho(texto, { nome: "Ana", pv: 3 }, ["nome", "pv"]);
+  const com = definirMolde(r, "Fortaleza de Aço");
+  assert.equal(moldeDe(com), "Fortaleza de Aço");
+  assert.equal(planejar(com).texto, "---\nmolde: Fortaleza de Aço\nnome: Ana\npv: 3\n---\ncorpo\n");
+  assert.deepEqual(resumo(com).adicionados, ["molde"]);
+  // trocar e tirar
+  const lido = criarRascunho(planejar(com).texto, { molde: "Fortaleza de Aço", nome: "Ana", pv: 3 }, ["molde", "nome", "pv"]);
+  assert.equal(planejar(definirMolde(lido, "Outro")).texto, "---\nmolde: Outro\nnome: Ana\npv: 3\n---\ncorpo\n");
+  assert.equal(planejar(definirMolde(lido, "")).texto, texto);
+  assert.equal(resumo(lido).vazio, true);
+});
+
+test("depois do Salvar, o rascunho é o molde salvo (não o que estava no disco antes)", () => {
+  const velho = fixture.bons[0];
+  const salvo = { ...velho, folhas: [{ ...velho.folhas[0], caixas: [] }] };
+  const r = { arquivo: "Fortaleza.json", original: velho, molde: salvo };
+  assert.deepEqual(rascunhoDepoisDeSalvar(r, { arquivo: "Fortaleza.json", nome: "Fortaleza" }), { arquivo: "Fortaleza.json", original: salvo, molde: salvo });
+  assert.equal(rascunhoDepoisDeSalvar({ arquivo: null, original: null, molde: salvo }, { arquivo: "F.json" }), null);
+});
+
+test("PDF como fundo (fase C): aceito, medido antes de ler e erros com texto curto", () => {
+  assert.equal(fundoServe("Fichas/ficha.PDF"), true);
+  assert.equal(fundoServe("a.gif"), false);
+  assert.equal(ehPdf("x/Y.Pdf"), true);
+  assert.equal(ehPdf("y.png"), false);
+  assert.equal(validarMolde(moldeNovo("P", "a.pdf", 2)), null);
+  assert.equal(pdfGrandeDemais({ tamanho: 50 * 1024 * 1024 }), null);
+  assert.ok(pdfGrandeDemais({ tamanho: 50 * 1024 * 1024 + 1 }));
+  assert.ok(pdfGrandeDemais(undefined));
+  assert.equal(textoDoErroPdf({ name: "PasswordException", message: "x" }), "o PDF tem senha");
+  assert.equal(textoDoErroPdf({ name: "InvalidPDFException" }), "não é um PDF que dá pra abrir");
+  assert.equal(textoDoErroPdf(new Error("outro")), "outro");
+});
