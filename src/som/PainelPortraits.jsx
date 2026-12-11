@@ -1,10 +1,14 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { loadData, saveData } from "../api";
+import { loadData, loadEstado, readFile, saveData } from "../api";
 import { Modal, Perguntar, PedirNome } from "../components/Dialogo";
 import BotaoIcone from "../components/BotaoIcone";
 import Vazio from "../components/Vazio";
 import Icone from "../components/Icone";
 import { corDe } from "../cores";
+import { escutarEstado } from "../ficha/canalEstado.js";
+import { doDisco } from "../ficha/estado.js";
+import { numerosDoCabecalho } from "../ficha/numeros.js";
+import { afeta, escutarMudancas } from "../mudancas";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "../viewers/arquivos";
 import { extensao, nomeBase } from "../viewers/caminhos";
 import { abrirCanal, escutarRecarga } from "./canal";
@@ -12,10 +16,12 @@ import EscolherArquivos from "./EscolherArquivos";
 import { MesaContexto } from "./Lista";
 import {
   MAX_LIGADAS,
+  MAX_NUMEROS,
   apagarArranjo,
   apagarPortrait,
   arranjoAtual,
   criarLinks,
+  fichasLigadas,
   ligar,
   linkDeCamera,
   linkRepetido,
@@ -46,7 +52,10 @@ export function usePortraits(rpg) {
   const canal = useRef(null);
   const quadro = useRef(null); // { raf, msg }: movimento esperando o próximo quadro
   const cor = corDe(rpg);
-  const praLive = useCallback((a) => (a ? moldurasParaLive(a, rpg.pasta, cor) : null), [rpg.pasta, cor]);
+  // fichas ligadas: caminho → { lista (números do .md), estado, pedido, doAviso }. Só na mensagem pra live.
+  const fichas = useRef(new Map());
+  const pedidos = useRef(0);
+  const praLive = useCallback((a) => (a ? moldurasParaLive(a, rpg.pasta, cor, fichas.current) : null), [rpg.pasta, cor]);
   const praLiveAtual = useRef(praLive);
   praLiveAtual.current = praLive;
   const aGravar = useRef(null); // { arq, relogio }: gravação esperando
@@ -106,6 +115,71 @@ export function usePortraits(rpg) {
     if (arq) canal.current?.postMessage({ t: "portraits", portraits: praLive(arq) });
   }, [arq, praLive]);
 
+  // reenvio por causa das fichas: vários avisos seguidos viram uma mensagem só (sem rAF: a mesa pode
+  // estar minimizada enquanto o mestre clica na janela principal, e aí o quadro não vem)
+  const reenvio = useRef(false);
+  const reenviar = useCallback(() => {
+    if (reenvio.current) return;
+    reenvio.current = true;
+    queueMicrotask(() => {
+      reenvio.current = false;
+      if (atual.current) canal.current?.postMessage({ t: "portraits", portraits: praLiveAtual.current(atual.current) });
+    });
+  }, []);
+
+  /** Lê o .md (e, com `comEstado`, o estado) de uma ficha ligada. Resposta velha é jogada fora. */
+  const lerFicha = useCallback(
+    (caminho, comEstado) => {
+      const pasta = rpg.pasta;
+      const reg = fichas.current.get(caminho) ?? { lista: null, estado: null, doAviso: false };
+      const pedido = ++pedidos.current;
+      reg.pedido = pedido;
+      fichas.current.set(caminho, reg);
+      Promise.all([
+        readFile(pasta, caminho).then((a) => numerosDoCabecalho(a.cabecalho, a.ordem).lista, () => []),
+        comEstado ? loadEstado(pasta, caminho).then(doDisco, () => null) : null,
+      ]).then(([lista, estado]) => {
+        const r = fichas.current.get(caminho);
+        if (r !== reg || r.pedido !== pedido) return; // saiu do arranjo, trocou de RPG ou veio leitura mais nova
+        r.lista = lista;
+        if (comEstado && !r.doAviso) r.estado = estado; // aviso chegou antes: ele é mais novo que o disco
+        reenviar();
+      });
+    },
+    [rpg.pasta, reenviar],
+  );
+
+  // outro RPG: esquece as fichas do anterior
+  useEffect(() => () => fichas.current.clear(), [rpg.pasta]);
+
+  // fichas ligadas mudaram: lê as novas, esquece as que saíram
+  const ligadasChave = arq ? fichasLigadas(arq).join("\u0000") : "";
+  useEffect(() => {
+    const ligadas = ligadasChave ? ligadasChave.split("\u0000") : [];
+    for (const c of [...fichas.current.keys()]) if (!ligadas.includes(c)) fichas.current.delete(c);
+    for (const c of ligadas) if (!fichas.current.has(c)) lerFicha(c, true);
+  }, [ligadasChave, lerFicha]);
+
+  // só com ficha ligada: o estado mudou (aviso da janela principal) ou o .md mudou no disco
+  useEffect(() => {
+    if (!ligadasChave) return;
+    const pararEstado = escutarEstado((m) => {
+      if (m.rpg !== rpg.pasta) return;
+      const r = fichas.current.get(m.ficha);
+      if (!r) return;
+      r.estado = doDisco(m.dados);
+      r.doAviso = true;
+      if (r.lista) reenviar();
+    });
+    const pararDisco = escutarMudancas((aviso) => {
+      for (const c of fichas.current.keys()) if (afeta(aviso, rpg.pasta, (x) => x === c)) lerFicha(c, false);
+    });
+    return () => {
+      pararEstado();
+      pararDisco();
+    };
+  }, [ligadasChave, rpg.pasta, lerFicha, reenviar]);
+
   const mudar = useCallback(
     (fn) => {
       const antes = atual.current;
@@ -157,6 +231,8 @@ function ImagemDoPortrait({ rpg, arquivo }) {
  * O iframe não chega aos comandos do HUB: a ACL do Tauri recusa origem remota (nenhuma capability
  * pode ter `remote.urls`).
  */
+const formatar = (n) => String(n).replace(".", ",");
+
 function Moldura({ m, privacidade }) {
   const src = m.link ? srcDaCamera(m.link, privacidade) : null;
   return (
@@ -180,6 +256,21 @@ function Moldura({ m, privacidade }) {
       <figcaption className="portrait-nome">
         <strong>{m.personagem}</strong>
         {m.jogador && <small>{m.jogador}</small>}
+        {m.ficha?.numeros.length > 0 && (
+          <span className="portrait-numeros">
+            {m.ficha.numeros.map((n) => (
+              <span key={n.nome}>
+                {n.nome} {formatar(n.atual)}/{formatar(n.original)}
+              </span>
+            ))}
+          </span>
+        )}
+        {m.ficha?.condicoes.length > 0 && (
+          <span className="portrait-condicoes">
+            {m.ficha.condicoes.join(" · ")}
+            {m.ficha.mais > 0 && ` +${m.ficha.mais}`}
+          </span>
+        )}
       </figcaption>
     </figure>
   );
@@ -279,16 +370,19 @@ function Miniatura({ arq, moverAoVivo, soltar }) {
 }
 
 /** Cadastrar ou mudar um portrait. */
-function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancelar }) {
+function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, aoCancelar }) {
   const [campos, setCampos] = useState({
     personagem: portrait?.personagem ?? "",
     jogador: portrait?.jogador ?? "",
     link: portrait?.link ?? "",
     imagem: portrait?.imagem ?? "",
+    ficha: portrait?.ficha ?? "",
+    numeros: portrait?.numeros ?? [],
   });
+  const [numerosDaFicha, setNumerosDaFicha] = useState(null); // null = sem ficha ou lendo; { lista } | { erro }
   const [convite, setConvite] = useState(null);
   const [copiado, setCopiado] = useState(false);
-  const [escolhendo, setEscolhendo] = useState(false);
+  const [escolhendo, setEscolhendo] = useState(null); // null | "imagem" | "ficha"
   const mudar = (k) => (e) => setCampos({ ...campos, [k]: e.target.value });
 
   const motivo = motivoDoLink(campos.link);
@@ -296,17 +390,58 @@ function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancel
   const repetido = linkRepetido(arq, link, portrait?.id);
   const valido = textoCurto(campos.personagem) && !motivo && !repetido;
 
-  if (escolhendo)
+  // os números da ficha escolhida, pras caixinhas
+  useEffect(() => {
+    setNumerosDaFicha(null);
+    if (!campos.ficha) return;
+    let vivo = true;
+    readFile(pasta, campos.ficha).then(
+      (a) => {
+        if (!vivo) return;
+        const lista = numerosDoCabecalho(a.cabecalho, a.ordem).lista;
+        setNumerosDaFicha({ lista });
+        // ficha recém-escolhida (numeros = null): já vem o primeiro número marcado
+        setCampos((c) => (c.numeros === null ? { ...c, numeros: lista.length ? [lista[0].nome] : [] } : c));
+      },
+      () => {
+        if (!vivo) return;
+        setNumerosDaFicha({ erro: true });
+        setCampos((c) => (c.numeros === null ? { ...c, numeros: [] } : c));
+      },
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [pasta, campos.ficha]);
+
+  const marcar = (nome, sim) =>
+    setCampos((c) => ({ ...c, numeros: sim ? [...(c.numeros ?? []), nome].slice(0, MAX_NUMEROS) : (c.numeros ?? []).filter((n) => n !== nome) }));
+
+  if (escolhendo === "imagem")
     return (
       <EscolherArquivos
         titulo="Imagem do personagem"
         arvore={arvore}
         extensoes={EXTENSOES_IMAGEM}
         vazio="Nenhuma imagem neste RPG."
-        aoCancelar={() => setEscolhendo(false)}
+        aoCancelar={() => setEscolhendo(null)}
         aoConfirmar={([a]) => {
-          setEscolhendo(false);
+          setEscolhendo(null);
           if (a) setCampos({ ...campos, imagem: a.caminho });
+        }}
+      />
+    );
+  if (escolhendo === "ficha")
+    return (
+      <EscolherArquivos
+        titulo="Ficha do personagem"
+        arvore={arvore}
+        extensoes={["md"]}
+        vazio="Nenhuma ficha (.md) neste RPG."
+        aoCancelar={() => setEscolhendo(null)}
+        aoConfirmar={([a]) => {
+          setEscolhendo(null);
+          if (a && a.caminho !== campos.ficha) setCampos({ ...campos, ficha: a.caminho, numeros: null });
         }}
       />
     );
@@ -320,7 +455,18 @@ function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancel
         className="portraits-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valido) aoSalvar({ id: portrait?.id, ...campos, link: link ?? undefined, imagem: campos.imagem || undefined });
+          if (!valido) return;
+          // número que sumiu da ficha sai
+          const lista = numerosDaFicha?.lista;
+          const numeros = (campos.numeros ?? []).filter((n) => !lista || lista.some((x) => x.nome === n));
+          aoSalvar({
+            id: portrait?.id,
+            ...campos,
+            link: link ?? undefined,
+            imagem: campos.imagem || undefined,
+            ficha: campos.ficha || undefined,
+            numeros: campos.ficha ? numeros : undefined,
+          });
         }}
       >
         <label>
@@ -368,7 +514,7 @@ function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancel
         <div className="portraits-imagem">
           <span>Imagem (aparece sem câmera):</span>
           <span className="apagado">{campos.imagem ? nomeBase(campos.imagem) : "nenhuma"}</span>
-          <button type="button" className="botao botao-pequeno" onClick={() => setEscolhendo(true)}>
+          <button type="button" className="botao botao-pequeno" onClick={() => setEscolhendo("imagem")}>
             Escolher
           </button>
           {campos.imagem && (
@@ -377,6 +523,41 @@ function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancel
             </button>
           )}
         </div>
+        <div className="portraits-imagem">
+          <span>Ficha (números e condições na live):</span>
+          <span className="apagado">{campos.ficha ? nomeBase(campos.ficha) : "nenhuma"}</span>
+          <button type="button" className="botao botao-pequeno" onClick={() => setEscolhendo("ficha")}>
+            Escolher
+          </button>
+          {campos.ficha && (
+            <button type="button" className="som-opcao" onClick={() => setCampos({ ...campos, ficha: "", numeros: [] })} aria-label="Tirar a ficha" title="Tirar a ficha">
+              <Icone nome="fechar" />
+            </button>
+          )}
+        </div>
+        {numerosDaFicha?.erro && <p className="aviso-erro">Não deu pra abrir a ficha.</p>}
+        {numerosDaFicha?.lista &&
+          (numerosDaFicha.lista.length === 0 ? (
+            <p className="apagado">Essa ficha não tem números no cabeçalho. Só as condições aparecem.</p>
+          ) : (
+            <fieldset className="portraits-numeros">
+              <legend>Números na live (até {MAX_NUMEROS}):</legend>
+              {numerosDaFicha.lista.map((n) => {
+                const marcado = (campos.numeros ?? []).includes(n.nome);
+                return (
+                  <label key={n.nome}>
+                    <input
+                      type="checkbox"
+                      checked={marcado}
+                      disabled={!marcado && (campos.numeros ?? []).length >= MAX_NUMEROS}
+                      onChange={(e) => marcar(n.nome, e.target.checked)}
+                    />{" "}
+                    {n.nome}
+                  </label>
+                );
+              })}
+            </fieldset>
+          ))}
         <div className="modal-acoes">
           <button type="button" className="botao" onClick={aoCancelar}>
             Cancelar
@@ -392,7 +573,7 @@ function EditarPortrait({ portrait, arq, arvore, privacidade, aoSalvar, aoCancel
 
 /** Painel "Portraits" da mesa: cadastro, liga/desliga, arranjos e a miniatura da live. */
 export default function PainelPortraits() {
-  const { portraits, arvore } = useContext(MesaContexto);
+  const { portraits, arvore, rpg } = useContext(MesaContexto);
   const { arq, erro, limparErro, mudar, moverAoVivo, soltar } = portraits;
   const [dialogo, setDialogo] = useState(null); // { tipo: "novo" | "editar" | "apagar" | "arranjo" | "apagarArranjo", portrait? }
   const fechar = () => setDialogo(null);
@@ -493,6 +674,7 @@ export default function PainelPortraits() {
           portrait={dialogo.portrait}
           arq={arq}
           arvore={arvore}
+          pasta={rpg.pasta}
           privacidade={arq.privacidade}
           aoCancelar={fechar}
           aoSalvar={(campos) => {

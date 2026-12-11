@@ -1,11 +1,15 @@
 // Portraits com câmera na live (VDO.Ninja). Só contas, sem React: testável com `node --test`.
 // O arquivo fica em `.hub/portraits.json`:
-// { versao: 1, privacidade, portraits: [{ id, personagem, jogador?, link?, imagem? }],
+// { versao: 1, privacidade, portraits: [{ id, personagem, jogador?, link?, imagem?, ficha?, numeros? }],
 //   arranjos: [{ nome, molduras: { [id]: { x, y, l, a } } }], atual }
 // (x, y, l = largura, a = altura, em % da tela da live; moldura no arranjo = ligada)
 // O link é o de VER do VDO.Ninja (`?view=`), guardado só com `view` e `password`. O endereço do iframe
 // é montado aqui (`srcDaCamera`), sempre com `noaudio` (a voz vem do Discord). Espelho no Rust:
 // `ler_url_camera` em `pacote.rs`, com a mesma tabela de casos (`casos-link-camera.json`).
+// ficha = um .md do RPG; numeros = até 3 nomes do cabeçalho dela, mostrados na moldura com as condições
+// do estado (`.hub/estado/`). O resumo vai só na mensagem pra live, nunca pro arquivo.
+import { valorDe, vazio as estadoVazio } from "../ficha/estado.js";
+import { LIMITES } from "../ficha/numeros.js";
 
 const MAX_URL = 2000;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -13,6 +17,9 @@ export const MAX_LIGADAS = 6;
 export const MAX_PORTRAITS = 50;
 export const MAX_ARRANJOS = 50;
 export const MAX_TEXTO = 80;
+/** Números e condições da ficha na moldura. */
+export const MAX_NUMEROS = 3;
+export const MAX_CONDICOES = 3;
 /** Menor largura/altura de uma moldura, em %. */
 export const MINIMO = 5;
 const PADRAO = { l: 16, a: 28 };
@@ -143,7 +150,56 @@ function limparPortrait(p) {
   const link = linkDeCamera(p.link);
   if (link) limpo.link = link;
   if (caminhoOk(p.imagem)) limpo.imagem = p.imagem;
+  if (ehFicha(p.ficha)) {
+    limpo.ficha = p.ficha;
+    const numeros = limparNumeros(p.numeros);
+    if (numeros.length) limpo.numeros = numeros;
+  }
   return limpo;
+}
+
+/** Caminho de uma ficha: caminho bom terminado em `.md`. */
+export const ehFicha = (c) => caminhoOk(c) && /\.md$/i.test(c);
+
+/** Nomes de números escolhidos: textos não vazios, sem repetir, até 60 caracteres, no máximo 3. */
+export function limparNumeros(v) {
+  const saida = [];
+  for (const n of Array.isArray(v) ? v : []) {
+    if (typeof n !== "string" || !n.trim() || Array.from(n).length > LIMITES.nome || saida.includes(n)) continue;
+    saida.push(n);
+    if (saida.length === MAX_NUMEROS) break;
+  }
+  return saida;
+}
+
+const cortar = (t, max) => Array.from(t).slice(0, max).join("");
+
+/**
+ * O que a moldura mostra da ficha: `lista` = números do cabeçalho ([{ nome, valor }]), `estado` = o da
+ * ficha (`doDisco`, ou null = sem estado), `escolhidos` = nomes do portrait. Número que sumiu da ficha sai.
+ * → { numeros: [{ nome, atual, original }], condicoes: [até 3], mais }
+ */
+export function resumoDaFicha(lista, estado, escolhidos) {
+  const e = estado && estado.numeros ? estado : estadoVazio();
+  const numeros = [];
+  for (const nome of limparNumeros(escolhidos)) {
+    const n = (Array.isArray(lista) ? lista : []).find((x) => x.nome === nome);
+    if (!n) continue;
+    const { atual } = valorDe(e, nome, n.valor);
+    numeros.push({ nome, atual: typeof atual === "number" && Number.isFinite(atual) ? atual : n.valor, original: n.valor });
+  }
+  const todas = (Array.isArray(e.condicoes) ? e.condicoes : []).filter((c) => typeof c === "string" && c.trim());
+  return {
+    numeros,
+    condicoes: todas.slice(0, MAX_CONDICOES).map((c) => cortar(c, LIMITES.condicao)),
+    mais: Math.max(0, todas.length - MAX_CONDICOES),
+  };
+}
+
+/** Fichas dos portraits ligados no arranjo atual (sem repetir). */
+export function fichasLigadas(arq) {
+  const ligadas = arranjoAtual(arq).molduras;
+  return [...new Set(arq.portraits.filter((p) => p.ficha && Object.hasOwn(ligadas, p.id)).slice(0, MAX_LIGADAS).map((p) => p.ficha))];
 }
 
 /**
@@ -254,8 +310,11 @@ export function apagarArranjo(arq, nome) {
   return { ...arq, arranjos, atual };
 }
 
-/** O que a live mostra: só as molduras ligadas no arranjo atual, com o link conferido de novo. */
-export function moldurasParaLive(arq, rpg, cor) {
+/**
+ * O que a live mostra: só as molduras ligadas no arranjo atual, com o link conferido de novo.
+ * `fichas` (opcional) = Map caminho → { lista, estado } lido pela mesa: vira o resumo `m.ficha`.
+ */
+export function moldurasParaLive(arq, rpg, cor, fichas) {
   const ligadas = arranjoAtual(arq).molduras;
   const molduras = arq.portraits
     .filter((p) => Object.hasOwn(ligadas, p.id))
@@ -265,6 +324,8 @@ export function moldurasParaLive(arq, rpg, cor) {
       const link = linkDeCamera(p.link);
       if (link) m.link = link;
       if (caminhoOk(p.imagem)) m.imagem = p.imagem;
+      const f = p.ficha ? fichas?.get(p.ficha) : null;
+      if (f?.lista) m.ficha = resumoDaFicha(f.lista, f.estado, p.numeros);
       return m;
     });
   return { cor, privacidade: arq.privacidade !== false, molduras };

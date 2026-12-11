@@ -646,9 +646,26 @@ li:hover > .imagem-ajustar,
 }
 
 .portrait-nome strong,
-.portrait-nome small {
+.portrait-nome small,
+.portrait-numeros,
+.portrait-condicoes {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* números e condições da ficha ligada: uma linha cada, cortada (não cobre a câmera) */
+.portrait-numeros {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-numeros span + span::before {
+  content: " · ";
+  font-weight: 400;
+}
+
+.portrait-condicoes {
+  font-size: 0.85em;
 }
 
 /* na mesa: a tela da live em miniatura */
@@ -749,6 +766,24 @@ li:hover > .imagem-ajustar,
   align-items: center;
   gap: 0.4rem;
   margin-bottom: 0.6rem;
+}
+
+.portraits-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  border: 0;
+}
+
+.portraits-numeros legend {
+  padding: 0;
+  margin-bottom: 0.3rem;
+}
+
+.portraits-form .portraits-numeros label {
+  margin: 0;
 }
 
 .portraits-convite .campo {

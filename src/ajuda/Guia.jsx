@@ -109,7 +109,7 @@ const TEMAS = [
           <li>Crie uma lista pra cada momento, como “Cidade” ou “Combate”, e adicione os sons. O <Icone nome="ajustes" /> no topo da lista renomeia ou apaga.</li>
           <li>Clique pra tocar. Vários sons tocam juntos, cada um com seu volume. Com o mouse em cima do som aparece o resto: passar agora, loop, efeitos e o <Icone nome="ajustes" />.</li>
           <li>No <Icone nome="imagem" /> da barra, monte a fila de imagens e vídeos. Um clique troca o que aparece.</li>
-          <li>Em <Icone nome="pessoa" />, coloque as câmeras dos jogadores na tela da live.</li>
+          <li>Em <Icone nome="pessoa" />, coloque as câmeras dos jogadores na tela da live. No editar do portrait, escolha a ficha do personagem: até 3 números dela e as condições aparecem na moldura e mudam na hora.</li>
           <li>Na chamada, compartilhe a janela “HUB de RPG - Live” com o som ligado.</li>
         </ol>
         <p>Com uma abertura escolhida nas imagens, “Começar a live” abre a tela da live e começa por ela.</p>

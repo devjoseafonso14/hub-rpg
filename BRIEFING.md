@@ -282,7 +282,7 @@ Um escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o c
 
 Cada uma termina com o critério de pronto atendido e testes passando.
 
-**Andamento (10/dez/2026, versão 0.6.0):** ✅ pronta, ⬜ falta fazer. Etapa 16 pronta (testada no app de teste; falta o mestre conferir no PC real): partes 1 (base visual), 2 (mesa: menu "⋯", ações no hover, avisos de vazio), 3 (tela inicial com cards), 4 (introdução nova, janela abre escondida), 5 (Ctrl+K acha ações) e 6 (guia e dicas em dia) codadas, revisadas e testadas. Etapa 10 (11/dez/2026): partes A (papel do RPG), B (ficha controlável) e C (combate) codadas; falta o teste do QA.
+**Andamento (10/dez/2026, versão 0.6.0):** ✅ pronta, ⬜ falta fazer. Etapa 16 pronta (testada no app de teste; falta o mestre conferir no PC real): partes 1 (base visual), 2 (mesa: menu "⋯", ações no hover, avisos de vazio), 3 (tela inicial com cards), 4 (introdução nova, janela abre escondida), 5 (Ctrl+K acha ações) e 6 (guia e dicas em dia) codadas, revisadas e testadas. Etapa 10 (11/dez/2026): partes A (papel do RPG), B (ficha controlável) e C (combate) codadas; falta o teste do QA. Sobras: itens 1, 2 e 6 (PV e condições na moldura dos portraits, falta o teste do QA) prontos.
 
 - **Prontas:** etapas 0 a 9, 11 (introdução), 12 (mesa de som e tela da live), 13 (sites), 14 (portraits com câmera) e 15 (exportar e importar), mais edição de `.md` e `.docx`, busca (com busca numa pasta) e o visual com guia e dicas.
 - **Na 0.6.0 (feito e testado no app de teste em 07/dez/2026):** passagem entre músicas na hora, efeitos na hora, baixar áudio por link, ajustes da troca entre fundos, pastas na fila de imagens, link na live, abertura da live, busca numa pasta e portraits com câmera.
@@ -384,7 +384,7 @@ Ordem = da mais barata pra mais cara. Tamanho pelo fluxo do `CLAUDE.md`.
 3. ⬜ **Ctrl+K na mesa de som** (média): a busca de ações também na janela da mesa (tocar som, parar tudo, abrir live).
 4. ⬜ **Tamanhos de letra** (média): no máximo dois tamanhos por painel também nos títulos e textos dos documentos (hoje até ~6). Só CSS, mas mexe no app todo.
 5. ⬜ **Trocar a capa pelo card** (média): escolher a imagem da capa no "Editar" do card da tela inicial.
-6. ⬜ **PV e condições na moldura dos portraits** (média): a moldura lê o estado da ficha ligada ao personagem.
+6. ✅ **PV e condições na moldura dos portraits** (11/dez/2026): no Editar do portrait, "Ficha" liga um `.md` do RPG e o mestre marca até 3 números (o primeiro já vem marcado). A moldura na live mostra "pv 23/30" (atual/valor da ficha) e até 3 condições + "+N". A janela principal avisa cada mudança de estado no canal `hub-estado` (`src/ficha/canalEstado.js`); a mesa recalcula sem reler o disco e reenvia os portraits (a câmera não recarrega). `ficha`/`numeros` ficam no `portraits.json` (só no Salvar do modal); o exportar ainda não leva (item 7). `resumoDaFicha`/`fichasLigadas` em `portraits.js`, com testes. Plano: `planos/moldura-pv.md`.
 7. ⬜ **Exportar o que é novo** (grande, Rust): levar ao exportar/importar os campos do card (descrição, sistema, mestre, jogadores, papel) e o estado das fichas (`.hub/estado/`), com caixinha pra marcar.
 
 ## Fora do HUB (separado)

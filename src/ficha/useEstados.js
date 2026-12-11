@@ -3,6 +3,7 @@
 // depois do último clique (`criarGravador`); sem mudança, não há timer nenhum.
 import { create } from "zustand";
 import { loadEstado, saveEstado } from "../api";
+import { avisarEstado } from "./canalEstado.js";
 import { criarGravador, doDisco, praDisco, vazio } from "./estado.js";
 
 export const chaveDe = (rpg, ficha) => `${rpg}\u0000${ficha}`;
@@ -56,6 +57,7 @@ export function mudarEstado(rpg, ficha, fn) {
   const dados = fn(f.dados);
   if (dados === f.dados) return;
   mudarFicha(chave, { dados, gravacao: "pendente" });
+  avisarEstado(rpg, ficha, praDisco(dados)); // a moldura do portrait na live acompanha
   gravador.agendar(chave, () => praDisco(useEstados.getState().fichas[chave].dados));
 }
 
@@ -63,7 +65,9 @@ export function mudarEstado(rpg, ficha, fn) {
 export function resetarEstado(rpg, ficha) {
   const chave = chaveDe(rpg, ficha);
   if (!useEstados.getState().fichas[chave]) return Promise.resolve();
-  mudarFicha(chave, { dados: vazio(), situacao: "ok", erro: null, gravacao: "pendente" });
+  const dados = vazio();
+  mudarFicha(chave, { dados, situacao: "ok", erro: null, gravacao: "pendente" });
+  avisarEstado(rpg, ficha, praDisco(dados));
   gravador.conhecer(chave, null); // força gravar, mesmo que o vazio pareça igual
   gravador.agendar(chave, () => praDisco(useEstados.getState().fichas[chave].dados));
   return gravador.descarregar(chave).catch(() => {});

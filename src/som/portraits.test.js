@@ -9,7 +9,10 @@ import {
   apagarPortrait,
   arranjoAtual,
   criarLinks,
+  ehFicha,
+  fichasLigadas,
   ligar,
+  limparNumeros,
   limparMoldura,
   linkDeCamera,
   moldurasParaLive,
@@ -19,6 +22,7 @@ import {
   moverNaLive,
   normalizar,
   redimensionar,
+  resumoDaFicha,
   salvarArranjo,
   salvarPortrait,
   sortear,
@@ -27,6 +31,8 @@ import {
   trocarArranjo,
   vazio,
 } from "./portraits.js";
+import { avisoValido } from "../ficha/canalEstado.js";
+import { doDisco } from "../ficha/estado.js";
 
 const casos = JSON.parse(readFileSync(new URL("./casos-link-camera.json", import.meta.url), "utf8"));
 
@@ -208,4 +214,101 @@ test("o que vai pra live: só as ligadas do arranjo atual, com link conferido", 
   assert.equal(movida.molduras[0], live.molduras[0]); // a outra não muda (o iframe dela fica quieto)
   assert.equal(moverNaLive(live, { id: "zz", x: 1 }), live);
   assert.equal(moverNaLive(null, { id: "a" }), null);
+});
+
+// ---------- ficha ligada (números e condições na moldura) ----------
+
+test("portrait guarda ficha e números válidos; o resto sai", () => {
+  const um = (p) => normalizar({ portraits: [{ id: "a", personagem: "Lia", ...p }] }).portraits[0];
+  assert.deepEqual(um({}), { id: "a", personagem: "Lia" }); // portrait antigo igual
+  assert.deepEqual(um({ ficha: "fichas/Lia.md", numeros: ["pv", "pm"] }), { id: "a", personagem: "Lia", ficha: "fichas/Lia.md", numeros: ["pv", "pm"] });
+  assert.deepEqual(um({ ficha: "fichas/Lia.md" }), { id: "a", personagem: "Lia", ficha: "fichas/Lia.md" });
+  for (const ruim of ["../fora.md", "/abs.md", "C:/x.md", "fichas/lia.txt", "", 5, null]) {
+    assert.deepEqual(um({ ficha: ruim, numeros: ["pv"] }), { id: "a", personagem: "Lia" }, String(ruim));
+  }
+  assert.deepEqual(um({ ficha: "a.MD", numeros: "pv" }), { id: "a", personagem: "Lia", ficha: "a.MD" });
+  assert.equal(ehFicha("pasta/a.md"), true);
+  assert.equal(ehFicha("a/../b.md"), false);
+});
+
+test("números escolhidos: sem vazio, repetido ou longo, no máximo 3", () => {
+  assert.deepEqual(limparNumeros(["pv", "", "  ", "pv", 3, "x".repeat(61), "pm", "san", "ouro"]), ["pv", "pm", "san"]);
+  assert.deepEqual(limparNumeros("pv"), []);
+  assert.deepEqual(limparNumeros(null), []);
+});
+
+test("salvarPortrait mantém a ficha ligada", () => {
+  const arq = salvarPortrait(vazio(), { personagem: "Lia", ficha: "Lia.md", numeros: ["pv"] }, () => "id1");
+  assert.deepEqual(arq.portraits[0], { id: "id1", personagem: "Lia", ficha: "Lia.md", numeros: ["pv"] });
+  const sem = salvarPortrait(arq, { id: "id1", personagem: "Lia", ficha: undefined, numeros: undefined });
+  assert.deepEqual(sem.portraits[0], { id: "id1", personagem: "Lia" });
+});
+
+const LISTA = [
+  { nome: "pv", valor: 30 },
+  { nome: "pm", valor: 10 },
+  { nome: "__proto__", valor: 2 },
+  { nome: "constructor", valor: 4 },
+];
+
+test("resumo da ficha: sem estado mostra o valor da ficha", () => {
+  assert.deepEqual(resumoDaFicha(LISTA, null, ["pv", "pm"]), {
+    numeros: [
+      { nome: "pv", atual: 30, original: 30 },
+      { nome: "pm", atual: 10, original: 10 },
+    ],
+    condicoes: [],
+    mais: 0,
+  });
+});
+
+test("resumo da ficha: estado mexido, número que sumiu, condições cortadas", () => {
+  const estado = doDisco({ numeros: { pv: { atual: 23, base: 30 }, __proto__x: { atual: 1 } }, condicoes: ["Caído", "Cego", "Surdo", "Preso", "Bravo"] });
+  assert.deepEqual(resumoDaFicha(LISTA, estado, ["pv", "sumiu"]), {
+    numeros: [{ nome: "pv", atual: 23, original: 30 }],
+    condicoes: ["Caído", "Cego", "Surdo"],
+    mais: 2,
+  });
+  assert.equal(resumoDaFicha(LISTA, doDisco({ condicoes: ["a", "b", "c"] }), []).mais, 0);
+});
+
+test("resumo da ficha: nomes perigosos e valor estragado não quebram", () => {
+  const estado = doDisco({ numeros: JSON.parse('{"__proto__": {"atual": 1}, "constructor": {"atual": "x"}}') });
+  assert.deepEqual(resumoDaFicha(LISTA, estado, ["__proto__", "constructor"]).numeros, [
+    { nome: "__proto__", atual: 1, original: 2 },
+    { nome: "constructor", atual: 4, original: 4 },
+  ]);
+  assert.deepEqual(resumoDaFicha(LISTA, doDisco(null), ["constructor"]).numeros, [{ nome: "constructor", atual: 4, original: 4 }]);
+  assert.deepEqual(resumoDaFicha(null, null, null), { numeros: [], condicoes: [], mais: 0 });
+});
+
+test("moldurasParaLive: com ficha lida leva o resumo; sem, fica igual", () => {
+  let arq = normalizar({
+    portraits: [
+      { id: "a", personagem: "Lia", ficha: "Lia.md", numeros: ["pv"] },
+      { id: "b", personagem: "Bo" },
+      { id: "c", personagem: "Cy", ficha: "Cy.md" },
+    ],
+  });
+  arq = ligar(ligar(ligar(arq, "a", true), "b", true), "c", true);
+  assert.deepEqual(fichasLigadas(arq), ["Lia.md", "Cy.md"]);
+  assert.deepEqual(fichasLigadas(ligar(arq, "a", false)), ["Cy.md"]);
+  const semFichas = moldurasParaLive(arq, "RPG", "#fff");
+  assert.ok(semFichas.molduras.every((m) => !("ficha" in m)));
+  const fichas = new Map([["Lia.md", { lista: LISTA, estado: doDisco({ numeros: { pv: { atual: 5 } }, condicoes: ["Caído"] }) }], ["Cy.md", { lista: null }]]);
+  const live = moldurasParaLive(arq, "RPG", "#fff", fichas);
+  assert.deepEqual(live.molduras.find((m) => m.id === "a").ficha, { numeros: [{ nome: "pv", atual: 5, original: 30 }], condicoes: ["Caído"], mais: 0 });
+  assert.ok(!("ficha" in live.molduras.find((m) => m.id === "b")));
+  assert.ok(!("ficha" in live.molduras.find((m) => m.id === "c"))); // ainda lendo
+  // o resumo nunca vai pro arquivo
+  assert.ok(arq.portraits.every((p) => !("resumo" in p)));
+  assert.deepEqual(normalizar(JSON.parse(JSON.stringify(arq))), arq);
+});
+
+test("aviso do estado entre janelas: só a forma certa passa", () => {
+  assert.equal(avisoValido({ rpg: "R", ficha: "a.md", dados: { numeros: {}, condicoes: [] } }), true);
+  assert.equal(avisoValido({ rpg: "R", ficha: "a.md", dados: {} }), true);
+  for (const ruim of [null, {}, { rpg: 1, ficha: "a", dados: {} }, { rpg: "R", ficha: "a", dados: [] }, { rpg: "R", ficha: "a", dados: { condicoes: "abc" } }, { rpg: "R", ficha: "a", dados: { numeros: [] } }]) {
+    assert.equal(avisoValido(ruim), false, JSON.stringify(ruim));
+  }
 });
