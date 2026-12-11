@@ -133,6 +133,13 @@ export function moverCampos(e, trocas) {
   return { ...e, campos: mapa([...novos]) };
 }
 
+/** Fase D: tira o que estava em jogo nesses campos (viraram valor fixo, que não tem estado). */
+export function largarCampos(e, nomes) {
+  const fora = new Set(nomes ?? []);
+  if (!Object.keys(e.campos).some((k) => fora.has(k))) return e;
+  return { ...e, campos: mapa(Object.entries(e.campos).filter(([k]) => !fora.has(k))) };
+}
+
 /** Condição limpa (sem espaços nas pontas, até o limite) ou null. */
 export function limparCondicao(texto) {
   const s = typeof texto === "string" ? texto.trim() : "";

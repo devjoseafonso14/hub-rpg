@@ -203,3 +203,31 @@ test("tem campos de jogo: só texto e lista não abrem a faixa", () => {
   assert.equal(temCamposDeJogo(lerCampos({ dano: "1d6" })), true);
   assert.equal(temCamposDeJogo(lerCampos(null)), false);
 });
+
+test("fase D: valores: marca os números fixos; o resto fica igual", () => {
+  const c = lerCampos({ força: 3, ataque: { bônus: 2 }, sanidade: 40, pv: "9/16", valores: ["Forca", "ataque.bônus", "força", "nada", "pv"] });
+  assert.equal(tipo(c, "força"), "valor");
+  assert.equal(tipo(c, "ataque.bônus"), "valor");
+  assert.equal(tipo(c, "sanidade"), "numero");
+  assert.equal(tipo(c, "pv"), "recurso"); // saldo continua saldo
+  assert.equal(c.porCaminho.has("valores"), false);
+  // estado em jogo (atual e bônus) não vale no valor fixo
+  const e = definirBonus(mexer(vazio(), "força", 3, 5), "força", 2);
+  const r = calcular(c, e).get("força");
+  assert.equal(r.valor, 3);
+  assert.equal(r.bonus, 0);
+  // entra nas contas e nos números da ficha
+  const d = lerCampos({ força: 3, acerto: "1+força", valores: ["força"] });
+  assert.equal(tipo(d, "acerto"), "formula");
+  assert.equal(calcular(d, null).get("acerto").valor, 4);
+  assert.deepEqual(numerosDaFicha(d).map((n) => n.nome), ["força", "acerto"]);
+});
+
+test("fase D: valores: que não é lista ou vazio não quebra a ficha", () => {
+  const a = lerCampos({ força: 3, valores: "força" });
+  assert.equal(tipo(a, "força"), "numero");
+  assert.ok(a.avisos.some((t) => t.includes("valores")));
+  assert.equal(tipo(lerCampos({ força: 3, valores: [] }), "força"), "numero");
+  assert.equal(tipo(lerCampos({ força: 3, valores: null }), "força"), "numero");
+  assert.equal(tipo(lerCampos({ força: 3, valores: [{ x: 1 }] }), "força"), "numero");
+});

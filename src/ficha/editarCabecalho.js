@@ -40,6 +40,9 @@ function montarNos(obj, pai, nivel, pos, posRaiz, gruposVazios) {
     // o molde da ficha (fase B): muda pelo botão "Molde", não como campo
     else if (!pai && k === "molde" && escalarSimples(v)) no = { ...base, tipo: "valor", valor: comoTexto(v), oculto: true };
     else if (!pai && k === "molde") no = { ...base, tipo: "fixo", oculto: true };
+    // fase D: `valores:` (os números fixos) muda pela marca "valor fixo" de cada campo
+    else if (!pai && k === "valores" && Array.isArray(v) && v.every(escalarSimples)) no = { ...base, tipo: "lista", itens: v.map(comoTexto), oculto: true };
+    else if (!pai && k === "valores") no = { ...base, tipo: "fixo", oculto: true };
     else if (pai && k === "rolar" && typeof v === "string") no = { ...base, tipo: "rolar", valor: v, oculto: true };
     else if (ehObjeto(v) && nivel < NIVEIS) no = { ...base, tipo: "grupo", filhos: montarNos(v, caminho, nivel + 1, pos, posRaiz, gruposVazios) };
     // `grupo:` sem nada embaixo (o YAML lê vazio): é um grupo vazio, não um texto
@@ -129,6 +132,7 @@ export function erroNoNome(r, idDono, nome, idProprio = null) {
   if (n.includes(".")) return "O nome não pode ter ponto.";
   if (Array.from(n).length > LIMITES.nome) return `Nome longo demais (até ${LIMITES.nome} letras).`;
   if (!idDono && n === "ordem") return '"ordem" é usado pelo HUB na lateral.';
+  if (!idDono && n === "valores") return '"valores" é usado pelo HUB (marque "valor fixo" no campo).';
   if (!idDono && n === "molde") return '"molde" é usado pelo HUB (escolha no botão "Molde").';
   if (idDono && n === "rolar") return '"rolar" é usado pelo HUB (escolha em "Ao clicar no nome").';
   const irmaos = idDono ? acharNo(r, idDono)?.no.filhos ?? [] : r.raiz;
@@ -150,6 +154,48 @@ export function definirMolde(r, nome) {
   const novo = clonar(r);
   novo.raiz.unshift({ id: novoId(), nome: "molde", tipo: "valor", valor: String(nome), oculto: true, orig: null });
   return novo;
+}
+
+// ---------------------------------------------------------------- fase D: valores fixos
+
+const noValores = (r) => r.raiz.find((n) => n.nome === "valores" && n.oculto);
+
+/** Os caminhos marcados como valor fixo (`valores:`), como escritos. */
+export const valoresDe = (r) => {
+  const n = noValores(r);
+  return n?.tipo === "lista" ? n.itens : [];
+};
+
+/** O campo `caminho` está marcado como valor fixo? (sem acento/maiúscula, como o leitor) */
+export const ehValor = (r, caminho) => valoresDe(r).some((c) => normalizar(c) === normalizar(caminho));
+
+/**
+ * Marca (ou desmarca) `caminho` como valor fixo. Repetido não entra duas vezes; lista vazia tira a
+ * linha `valores:`. `valores:` escrito de um jeito que o HUB não reescreve: nada muda.
+ */
+export function marcarValor(r, caminho, sim) {
+  const atual = noValores(r);
+  if (atual?.tipo === "fixo") return r;
+  const itens = valoresDe(r).filter((c) => normalizar(c) !== normalizar(caminho));
+  if (sim) itens.push(caminho);
+  return comValores(r, itens);
+}
+
+function comValores(r, itens) {
+  const atual = noValores(r);
+  if (!itens.length) return atual ? tirarSo(r, atual.id) : r;
+  if (atual) return mudarItens(r, atual.id, itens);
+  const novo = clonar(r);
+  novo.raiz.push({ id: novoId(), nome: "valores", tipo: "lista", itens: [...itens], oculto: true, orig: null });
+  return novo;
+}
+
+/** `valores:` depois de renomear (`mapa` caminho velho → novo) ou tirar (`fora(caminho)`). */
+function acertarValores(r, mapa, fora = () => false) {
+  const atual = noValores(r);
+  if (atual?.tipo !== "lista") return r;
+  const itens = atual.itens.filter((c) => !fora(c)).map(mapa);
+  return itens.length === atual.itens.length && itens.every((c, i) => c === atual.itens[i]) ? r : comValores(r, itens);
 }
 
 /** Expressão de volta pra texto (`3+agilidade`), com os números com ponto. */
@@ -199,7 +245,12 @@ export function renomear(r, id, nome) {
     const expr = textoDosTermos(trocados);
     dono.valor = n.tipo === "recurso" ? `${String(n.bruto).slice(0, String(n.bruto).indexOf("/")).trim()}/${expr}` : expr;
   }
-  return novo;
+  // os valores fixos seguem o nome novo (o campo ou o que está dentro do grupo)
+  const nv = normalizar(velho);
+  return acertarValores(novo, (c) => {
+    const k = normalizar(c);
+    return k === nv ? novoCaminho : k.startsWith(`${nv}.`) ? novoCaminho + c.slice(velho.length) : c;
+  });
 }
 
 export function mudarValor(r, id, valor) {
@@ -217,6 +268,15 @@ export function mudarItens(r, id, itens) {
 }
 
 export function tirar(r, id) {
+  const a = acharNo(r, id);
+  if (!a) return r;
+  // tirar um campo (ou grupo) tira ele dos valores fixos
+  const nv = normalizar(a.caminho);
+  const fora = (c) => normalizar(c) === nv || normalizar(c).startsWith(`${nv}.`);
+  return a.no.nome === "valores" && a.no.oculto ? tirarSo(r, id) : acertarValores(tirarSo(r, id), (c) => c, fora);
+}
+
+function tirarSo(r, id) {
   const novo = clonar(r);
   const a = acharNo(novo, id);
   if (!a) return r;

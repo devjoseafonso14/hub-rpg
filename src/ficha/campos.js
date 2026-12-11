@@ -13,8 +13,10 @@ export const LIM = { niveis: 3, itens: 50, item: 200, texto: 400, expressao: 200
  * Chaves do cabeçalho que o HUB usa: `ordem` (a sidebar) e `molde` (o molde da ficha, fase B) no 1º
  * nível, `rolar` dentro de grupo.
  */
-const DO_HUB_RAIZ = new Set(["ordem", "molde"]);
+const DO_HUB_RAIZ = new Set(["ordem", "molde", "valores"]);
 export const CHAVE_ROLAR = "rolar";
+/** Fase D: `valores: [força, ...]` no 1º nível marca os números fixos (sem −/+ em jogo). */
+export const CHAVE_VALORES = "valores";
 
 /** Nome pra comparar: sem acento, sem maiúscula, espaços simples. */
 export const normalizar = (s) =>
@@ -122,7 +124,7 @@ function lerLista(arr) {
 
 const ehObjeto = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const nomeValido = (k) => k.trim() !== "" && Array.from(k).length <= LIMITES.nome;
-const usaveis = new Set(["numero", "formula"]); // o que pode entrar numa conta
+const usaveis = new Set(["numero", "formula", "valor"]); // o que pode entrar numa conta
 
 /**
  * Lê o cabeçalho. `caminhos` = caminhos na ordem escrita (`caminhos` do read_file), `ordem` = as
@@ -187,9 +189,29 @@ export function lerCampos(cabecalho, caminhos = [], ordem = []) {
   }
 
   const arvore = ehObjeto(cabecalho) ? ler(cabecalho, "", 0).nos : [];
+  marcarValores(ehObjeto(cabecalho) ? cabecalho[CHAVE_VALORES] : undefined, porCaminho, avisos);
   resolverNomes(lista, porCaminho);
   for (const g of porCaminho.values()) if (g.tipo === "grupo") ligarRolar(g);
   return { arvore, lista, porCaminho, cortados, avisos };
+}
+
+/**
+ * `valores:` (lista de caminhos): o número de cada um vira "valor" (fixo). Nome que não existe ou
+ * não é número é ignorado; repetido conta uma vez. Acha pelo caminho exato ou sem acento/maiúscula.
+ */
+function marcarValores(v, porCaminho, avisos) {
+  if (v === undefined || v === null) return;
+  if (!Array.isArray(v)) {
+    avisos.push('"valores:" não é uma lista: nenhum campo ficou fixo');
+    return;
+  }
+  const porNome = new Map();
+  for (const [c, n] of porCaminho) if (!porNome.has(normalizar(c))) porNome.set(normalizar(c), n);
+  for (const item of v.slice(0, LIMITES.campos)) {
+    if (typeof item !== "string" && typeof item !== "number") continue;
+    const n = porCaminho.get(String(item)) ?? porNome.get(normalizar(item));
+    if (n?.tipo === "numero") n.tipo = "valor";
+  }
 }
 
 function virarTexto(no, aviso) {
@@ -327,6 +349,9 @@ export function calcular(campos, estado) {
     if (n.tipo === "numero") {
       const v = e ? valorDe(e, n.caminho, n.valor) : { atual: n.valor, mudou: false };
       r = { tipo: n.tipo, ficha: n.valor, atual: v.atual, bonus, valor: arred(v.atual + bonus), mudou: v.mudou, base: v.base, unidade: n.unidade };
+    } else if (n.tipo === "valor") {
+      // fixo: o estado em jogo (atual e bônus) não vale aqui
+      r = { tipo: n.tipo, ficha: n.valor, atual: n.valor, bonus: 0, valor: n.valor, mudou: false, unidade: n.unidade };
     } else if (n.tipo === "formula") {
       r = { tipo: n.tipo, ficha: soma(n.termos, "ficha"), bonus, conta: n.bruto };
       r.valor = arred(soma(n.termos, "valor") + bonus);
@@ -362,7 +387,7 @@ export function textoDosDados(partes) {
   return s;
 }
 
-const NUMERICOS = new Set(["numero", "formula", "recurso"]);
+const NUMERICOS = new Set(["numero", "valor", "formula", "recurso"]);
 
 /**
  * Os campos numéricos (número, conta, atual/máximo) com o caminho como nome, na ordem da ficha:

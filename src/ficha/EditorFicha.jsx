@@ -5,11 +5,11 @@ import { lerCampos, numerosDaFicha } from "./campos.js";
 import { mdDaArvore } from "./combate.js";
 import {
   acharNo, addCampo, addGrupo, addItem, addLista, criarRascunho, erroNoNome, formaDe, gruposCopiaveis, montarDado, mudarItens,
-  mudarRolar, mudarValor, paraObjeto, renomear, rolarDe, tirar,
+  marcarValor, mudarRolar, mudarValor, paraObjeto, renomear, rolarDe, tirar,
 } from "./editarCabecalho.js";
 import { ArvoreContexto } from "./arvoreContexto.js";
 
-const TIPOS = { numero: "número", recurso: "atual/máximo", formula: "conta", dados: "dado", texto: "texto", lista: "lista", grupo: "grupo" };
+const TIPOS = { numero: "número (muda em jogo)", valor: "valor fixo", recurso: "saldo (atual/máximo)", formula: "conta", dados: "dado", texto: "texto", lista: "lista", grupo: "grupo" };
 
 /**
  * A ficha em modo Editar (fase A2): os cartões viram formulário. Tudo mexe só no rascunho (`r`);
@@ -120,6 +120,11 @@ function Linha({ no, caminho, idDono, ...ctx }) {
           {TIPOS[lido?.tipo] ?? ""}
           {lido?.aviso ? ` (${lido.aviso})` : ""}
         </span>
+        {(lido?.tipo === "numero" || lido?.tipo === "valor") && (
+          <label className="apagado" title="Valor fixo: sem − e + em jogo, muda só aqui no Editar">
+            <input type="checkbox" checked={lido.tipo === "valor"} onChange={(e) => setR(marcarValor(r, caminho, e.target.checked))} /> valor fixo
+          </label>
+        )}
         <button className="botao botao-pequeno" onClick={() => setDado(!dado)} aria-expanded={dado}>
           montar dado
         </button>

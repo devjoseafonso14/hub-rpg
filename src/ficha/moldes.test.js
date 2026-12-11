@@ -90,3 +90,20 @@ test("PDF como fundo (fase C): aceito, medido antes de ler e erros com texto cur
   assert.equal(textoDoErroPdf({ name: "InvalidPDFException" }), "não é um PDF que dá pra abrir");
   assert.equal(textoDoErroPdf(new Error("outro")), "outro");
 });
+
+test("fase D: rolar da caixa soma o campo em jogo e avisa se ele não existe", async () => {
+  const { rolagemDaCaixa, estiloDaFonte, comFonte } = await import("./moldes.js");
+  const { calcular } = await import("./campos.js");
+  const campos = lerCampos({ força: 3, nome: "Lia", valores: ["força"] });
+  const calc = calcular(campos, null);
+  const r = rolagemDaCaixa({ qtd: 1, lados: 20, soma: "força", bonus: -1 }, campos, calc);
+  assert.deepEqual(r.partes, [{ sinal: 1, dado: { n: 1, m: 20 } }, { sinal: 1, numero: 3 }, { sinal: 1, numero: -1 }]);
+  assert.equal(r.texto, "1d20+força-1");
+  assert.ok(rolagemDaCaixa({ qtd: 1, lados: 20, soma: "sumiu" }, campos, calc).aviso);
+  assert.ok(rolagemDaCaixa({ qtd: 1, lados: 20, soma: "nome" }, campos, calc).aviso);
+  assert.deepEqual(rolagemDaCaixa({ qtd: 2, lados: 6, soma: null }, campos, calc).partes, [{ sinal: 1, dado: { n: 2, m: 6 } }]);
+  assert.deepEqual(estiloDaFonte({ tamanho: 50, peso: 700 }, { peso: 400 }), { fontSize: "50cqh", fontWeight: 400 });
+  assert.deepEqual(estiloDaFonte(undefined, { tamanho: "auto" }), {});
+  // sem chave vazia: tirar a última propriedade tira a fonte
+  assert.deepEqual(comFonte(comFonte({ campo: "x" }, "peso", 700), "peso", undefined), { campo: "x" });
+});

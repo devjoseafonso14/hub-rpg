@@ -100,6 +100,15 @@ function Campo({ no, campos, calc, travado, mudar, aoRolar }) {
         )}
       </>
     );
+  } else if (r.tipo === "valor") {
+    corpo = (
+      <>
+        <span className="ficha-conta" title="Valor fixo: muda só no Editar">
+          {formatar(r.valor)}
+        </span>
+        {r.unidade && <span className="apagado">{r.unidade}</span>}
+      </>
+    );
   } else if (r.tipo === "formula") {
     corpo = (
       <>

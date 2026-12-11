@@ -238,3 +238,11 @@ test("gravador: mudança durante uma gravação grava depois, na ordem", async (
   await dois;
   assert.deepEqual(gravados, [{ v: 1 }, { v: 2 }]);
 });
+
+test("fase D: largarCampos tira o estado de quem virou valor fixo", async () => {
+  const { largarCampos } = await import("./estado.js");
+  const e = definirBonus(mexer(mexer(vazio(), "força", 3, 1), "pv", 9, -1), "força", 2);
+  const d = largarCampos(e, ["força"]);
+  assert.deepEqual(Object.keys(d.campos), ["pv"]);
+  assert.equal(largarCampos(d, ["nada"]), d);
+});

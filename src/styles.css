@@ -1309,6 +1309,76 @@ button.ficha-rolar-grupo:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Fase D: card da rolagem (a última maior), crítico e falha só com cor e texto, sem animação */
+.ficha-rolagem > .ficha-rolagem-linha {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--e1);
+  padding: 4px 10px;
+  font-size: var(--letra);
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+}
+
+.rolagem-marca {
+  margin-right: 4px;
+}
+
+.rolagem-critico {
+  border-color: var(--destaque);
+}
+
+.rolagem-critico .rolagem-marca {
+  color: var(--destaque);
+}
+
+.rolagem-falha {
+  border-color: var(--erro);
+}
+
+.rolagem-falha .rolagem-marca {
+  color: var(--erro);
+}
+
+/* Fase D: lista de campos à direita no editor do molde */
+.molde-editor-corpo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e2);
+}
+
+.molde-editor-corpo > .molde {
+  flex: 1;
+  min-width: 0;
+}
+
+.molde-painel {
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+  font-size: var(--letra-pequena);
+}
+
+.molde-painel-lista {
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.molde-painel-lista button {
+  width: 100%;
+  text-align: left;
+}
+
+.molde-painel-lista button[aria-pressed="true"] {
+  color: var(--destaque);
+}
+
 /* Ficha modular (fase A2): modo Editar */
 .ficha-modo {
   display: inline-flex;

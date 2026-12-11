@@ -50,6 +50,65 @@ fn validar_imagem(arquivo: &str) -> HubResult<()> {
     }
 }
 
+// Fase D: limites do `rolar` e da `fonte` da caixa (os mesmos do front, `LIM_D` em `moldes.js`).
+const QTD: (i64, i64) = (1, 20);
+const LADOS: (i64, i64) = (2, 1000);
+const MAX_BONUS: i64 = 999;
+const TAMANHO: (i64, i64) = (10, 100);
+const PESOS: [i64; 2] = [400, 700];
+
+/// Inteiro (sem fração) entre `min` e `max`.
+fn inteiro(v: Option<&Value>, (min, max): (i64, i64)) -> Option<i64> {
+    v.and_then(Value::as_i64).filter(|n| (min..=max).contains(n))
+}
+
+/// `rolar` da caixa: `{ qtd, lados, soma?: caminho | null, bonus? }`, devolvido só com essas chaves.
+fn validar_rolar(v: &Value) -> HubResult<Value> {
+    let o = v.as_object().ok_or_else(|| invalido("rolar inválido"))?;
+    let qtd = inteiro(o.get("qtd"), QTD).ok_or_else(|| invalido("rolar: quantidade de dados inválida"))?;
+    let lados = inteiro(o.get("lados"), LADOS).ok_or_else(|| invalido("rolar: lados inválidos"))?;
+    let mut out = Map::new();
+    out.insert("qtd".into(), json!(qtd));
+    out.insert("lados".into(), json!(lados));
+    match o.get("soma") {
+        None => {}
+        Some(Value::Null) => {
+            out.insert("soma".into(), Value::Null);
+        }
+        Some(Value::String(s)) if !s.trim().is_empty() && s.chars().count() <= MAX_CAMPO => {
+            out.insert("soma".into(), json!(s));
+        }
+        Some(_) => return Err(invalido("rolar: campo somado inválido")),
+    }
+    if let Some(b) = o.get("bonus") {
+        let b = inteiro(Some(b), (-MAX_BONUS, MAX_BONUS)).ok_or_else(|| invalido("rolar: bônus inválido"))?;
+        out.insert("bonus".into(), json!(b));
+    }
+    Ok(Value::Object(out))
+}
+
+/// `fonte` do molde ou da caixa: `{ tamanho?: "auto" | 10..100, peso?: 400 | 700 }`, nunca vazia.
+fn validar_fonte(v: &Value) -> HubResult<Value> {
+    let o = v.as_object().ok_or_else(|| invalido("fonte inválida"))?;
+    let mut out = Map::new();
+    if let Some(t) = o.get("tamanho") {
+        if t.as_str() == Some("auto") {
+            out.insert("tamanho".into(), json!("auto"));
+        } else {
+            let n = inteiro(Some(t), TAMANHO).ok_or_else(|| invalido("fonte: tamanho inválido"))?;
+            out.insert("tamanho".into(), json!(n));
+        }
+    }
+    if let Some(p) = o.get("peso") {
+        let n = p.as_i64().filter(|n| PESOS.contains(n)).ok_or_else(|| invalido("fonte: peso inválido"))?;
+        out.insert("peso".into(), json!(n));
+    }
+    if out.is_empty() {
+        return Err(invalido("fonte vazia"));
+    }
+    Ok(Value::Object(out))
+}
+
 fn numero(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64).filter(|n| n.is_finite())
 }
@@ -66,6 +125,7 @@ pub fn validar(v: &Value) -> HubResult<Value> {
     if nome.is_empty() || nome.chars().count() > MAX_NOME {
         return Err(invalido("nome vazio ou longo demais"));
     }
+    let fonte = obj.get("fonte").map(validar_fonte).transpose()?;
     let folhas = obj.get("folhas").and_then(Value::as_array).ok_or_else(|| invalido("sem folhas"))?;
     if folhas.is_empty() || folhas.len() > MAX_FOLHAS {
         return Err(invalido("precisa de 1 a 8 folhas"));
@@ -100,13 +160,23 @@ pub fn validar(v: &Value) -> HubResult<Value> {
                 return Err(invalido("caixa fora da folha ou pequena demais"));
             }
             // os números vão como vieram (30 continua 30, não 30.0)
-            cx.push(json!({ "campo": campo, "x": c["x"], "y": c["y"], "l": c["l"], "a": c["a"] }));
+            let mut caixa = json!({ "campo": campo, "x": c["x"], "y": c["y"], "l": c["l"], "a": c["a"] });
+            if let Some(r) = c.get("rolar") {
+                caixa["rolar"] = validar_rolar(r)?;
+            }
+            if let Some(f) = c.get("fonte") {
+                caixa["fonte"] = validar_fonte(f)?;
+            }
+            cx.push(caixa);
         }
         limpas.push(json!({ "arquivo": arquivo, "pagina": pagina, "caixas": cx }));
     }
     let mut out = Map::new();
     out.insert("versao".into(), json!(VERSAO));
     out.insert("nome".into(), json!(nome));
+    if let Some(f) = fonte {
+        out.insert("fonte".into(), f);
+    }
     out.insert("folhas".into(), Value::Array(limpas));
     Ok(Value::Object(out))
 }

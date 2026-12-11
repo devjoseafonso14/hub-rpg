@@ -257,3 +257,29 @@ test("grupo esvaziado com comentário na linha: avisa que o comentário some", (
   assert.equal(p.texto, "---\ng: {}\n---\n");
   assert.equal(p.perdas.length, 1);
 });
+
+test("fase D: valor fixo marca, desmarca e acompanha renomear e tirar", async () => {
+  const { marcarValor, valoresDe } = await import("./editarCabecalho.js");
+  const texto = "---\nforça: 3\nataque:\n  bônus: 2\n---\n";
+  let r = criarRascunho(texto, { força: 3, ataque: { bônus: 2 } }, ["força", "ataque", "ataque.bônus"]);
+  r = marcarValor(r, "força", true);
+  r = marcarValor(r, "força", true); // repetido não entra duas vezes
+  r = marcarValor(r, "ataque.bônus", true);
+  assert.deepEqual(valoresDe(r), ["força", "ataque.bônus"]);
+  assert.equal(lerCampos(paraObjeto(r.raiz)).porCaminho.get("força").tipo, "valor");
+  r = renomear(r, id(r, "ataque"), "golpe");
+  assert.deepEqual(valoresDe(r), ["força", "golpe.bônus"]);
+  r = renomear(r, id(r, "força"), "vigor");
+  assert.deepEqual(valoresDe(r), ["vigor", "golpe.bônus"]);
+  r = tirar(r, id(r, "golpe"));
+  assert.deepEqual(valoresDe(r), ["vigor"]);
+  r = marcarValor(r, "vigor", false);
+  assert.equal(paraObjeto(r.raiz).valores, undefined); // lista vazia tira a linha
+  assert.ok(erroNoNome(r, null, "valores"));
+  // o Salvar escreve uma linha só de valores
+  let escrito = "";
+  const s = marcarValor(criarRascunho(texto, { força: 3, ataque: { bônus: 2 } }, ["força", "ataque", "ataque.bônus"]), "força", true);
+  await salvarRascunho({ writeFile: async (_r, _f, t) => (escrito = t) }, "R", "f.md", s);
+  assert.equal(escrito.split("\n").filter((l) => l.startsWith("valores")).length, 1);
+  assert.ok(escrito.includes("força: 3"));
+});

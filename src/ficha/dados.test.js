@@ -52,3 +52,18 @@ test("histórico: 10 no máximo, texto limitado", () => {
   assert.equal(longa.detalhe, "−[1, 2]");
   assert.equal(longa.total, "1,5");
 });
+
+test("fase D: crítico e falha crítica só com todos os dados no máximo ou no 1", async () => {
+  const { marcaDaRolagem } = await import("./dados.js");
+  const r = (...grupos) => ({ dados: grupos.map(([m, ...faces]) => ({ sinal: 1, n: faces.length, m, faces })), total: 0 });
+  assert.equal(marcaDaRolagem(r([20, 20])), "critico");
+  assert.equal(marcaDaRolagem(r([20, 1])), "falha");
+  assert.equal(marcaDaRolagem(r([6, 6, 6])), "critico");
+  assert.equal(marcaDaRolagem(r([6, 6, 5])), null);
+  assert.equal(marcaDaRolagem(r([6, 1, 1])), "falha");
+  assert.equal(marcaDaRolagem(r([20, 20], [6, 6, 5])), null);
+  assert.equal(marcaDaRolagem(r([20, 20], [6, 6, 6])), "critico");
+  assert.equal(marcaDaRolagem(r([1, 1])), null); // 1d1 nunca marca
+  assert.equal(marcaDaRolagem({ dados: [], total: 3 }), null); // só número
+  assert.equal(linhaDaRolagem("x", r([20, 20])).marca, "critico");
+});

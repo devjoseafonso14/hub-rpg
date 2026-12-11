@@ -1,8 +1,9 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import BotaoIcone from "../components/BotaoIcone";
 import { ArvoreContexto } from "./arvoreContexto.js";
 import { FundoDaFolha } from "./FichaNoMolde.jsx";
-import { LIM, caixaDoArrasto, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar } from "./moldes.js";
+import { normalizar } from "./campos.js";
+import { LIM, LIM_D, caixaDoArrasto, comFonte, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar } from "./moldes.js";
 import { contarPaginas } from "./PaginaPdf.jsx";
 
 /** As imagens e PDFs do RPG que servem de fundo de folha (da árvore da lateral). */
@@ -77,10 +78,14 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
   const [folhaNova, setFolhaNova] = useState("");
   const [paginaNova, setPaginaNova] = useState(1);
   const mudarPagina = (f, pagina) => setMolde({ ...molde, folhas: molde.folhas.map((x, i) => (i === f ? { ...x, pagina } : x)) });
-  const opcoes = campos.lista.filter((n) => n.tipo !== "grupo").map((n) => n.caminho);
+  const opcoes = useMemo(() => campos.lista.filter((n) => n.tipo !== "grupo").map((n) => n.caminho), [campos]);
 
   const mudarCaixas = (f, fn) => setMolde({ ...molde, folhas: molde.folhas.map((x, i) => (i === f ? { ...x, caixas: fn(x.caixas) } : x)) });
   const caixaSel = sel && molde.folhas[sel.f]?.caixas[sel.k];
+  const mudarSel = (fn) => mudarCaixas(sel.f, (cs) => cs.map((x, i) => (i === sel.k ? fn(x) : x)));
+  const usados = useMemo(() => new Set(molde.folhas.flatMap((f) => f.caixas.map((c) => c.campo))), [molde]);
+  // o que pode ser somado num dado da caixa: números, valores, contas e saldos
+  const numeros = useMemo(() => campos.lista.filter((n) => ["numero", "valor", "formula", "recurso"].includes(n.tipo)).map((n) => n.caminho), [campos]);
 
   function tirarSel() {
     if (!caixaSel) return;
@@ -93,6 +98,8 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
       <p className="apagado">
         Arraste na imagem pra criar uma caixa e escolha o campo. Arraste a caixa pra mover, o canto pra mudar o tamanho; setas movem e Delete tira.
       </p>
+      <div className="molde-editor-corpo">
+        <div className="molde">
       {molde.folhas.map((folha, f) => (
         <div key={`${f}:${folha.arquivo}:${folha.pagina}`}>
           {(molde.folhas.length > 1 || ehPdf(folha.arquivo)) && (
@@ -124,33 +131,43 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
         </div>
       ))}
 
-      {nova && (
-        <div className="ficha-adicionar">
-          Caixa nova:
-          <EscolherCampo
-            opcoes={opcoes}
-            valor=""
-            aoMudar={(campo) => {
-              if (!campo) return;
-              if (molde.folhas[nova.f].caixas.length >= LIM.caixas) return setNova(null);
-              mudarCaixas(nova.f, (cs) => [...cs, { campo, ...nova.caixa }]);
-              setSel({ f: nova.f, k: molde.folhas[nova.f].caixas.length });
-              setNova(null);
-            }}
-          />
-          <button className="botao botao-pequeno" onClick={() => setNova(null)}>
-            Cancelar
-          </button>
         </div>
-      )}
-      {caixaSel && (
-        <div className="ficha-adicionar">
-          Caixa:
-          <EscolherCampo opcoes={opcoes} valor={caixaSel.campo} aoMudar={(campo) => campo && mudarCaixas(sel.f, (cs) => cs.map((x, i) => (i === sel.k ? { ...x, campo } : x)))} />
-          {!campos.porCaminho.has(caixaSel.campo) && <span className="ficha-texto-aviso">esta ficha não tem esse campo</span>}
-          <BotaoIcone icone="lixeira" rotulo="Tirar a caixa" onClick={tirarSel} />
-        </div>
-      )}
+        <aside className="molde-painel" aria-label="Caixa escolhida">
+          {nova ? (
+            <>
+              <strong>Caixa nova: escolha o campo</strong>
+              <ListaCampos
+                opcoes={opcoes}
+                usados={usados}
+                valor=""
+                aoMudar={(campo) => {
+                  if (molde.folhas[nova.f].caixas.length >= LIM.caixas) return setNova(null);
+                  mudarCaixas(nova.f, (cs) => [...cs, { campo, ...nova.caixa }]);
+                  setSel({ f: nova.f, k: molde.folhas[nova.f].caixas.length });
+                  setNova(null);
+                }}
+              />
+              <button className="botao botao-pequeno" onClick={() => setNova(null)}>
+                Cancelar
+              </button>
+            </>
+          ) : caixaSel ? (
+            <>
+              <strong title={caixaSel.campo}>Caixa: {caixaSel.campo.replaceAll(".", " › ")}</strong>
+              {!campos.porCaminho.has(caixaSel.campo) && <span className="ficha-texto-aviso">esta ficha não tem esse campo</span>}
+              <ListaCampos opcoes={opcoes} usados={usados} valor={caixaSel.campo} aoMudar={(campo) => mudarSel((x) => ({ ...x, campo }))} />
+              <EscolherFonte dono={caixaSel} herdada rotulo="Letra desta caixa" aoMudar={(ch, v) => mudarSel((x) => comFonte(x, ch, v))} />
+              <EscolherRolar rolar={caixaSel.rolar} numeros={numeros} aoMudar={(r) => mudarSel((x) => comRolar(x, r))} />
+              <BotaoIcone icone="lixeira" rotulo="Tirar a caixa" onClick={tirarSel} />
+            </>
+          ) : (
+            <>
+              <span className="apagado">Clique numa caixa pra escolher o campo, a letra e o dado dela.</span>
+              <EscolherFonte dono={molde} rotulo="Letra do molde todo" aoMudar={(ch, v) => setMolde(comFonte(molde, ch, v))} />
+            </>
+          )}
+        </aside>
+      </div>
       {molde.folhas.length < LIM.folhas && (
         <div className="ficha-adicionar">
           <EscolherFundo valor={folhaNova} aoMudar={(v) => (setFolhaNova(v), setPaginaNova(1))} rotulo="Fundo da folha nova" />
@@ -168,29 +185,140 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
   );
 }
 
-/** Campo da caixa: os da ficha aberta, ou um caminho digitado (o molde serve pra várias fichas). */
-function EscolherCampo({ opcoes, valor, aoMudar }) {
-  const [livre, setLivre] = useState(null);
-  if (livre !== null)
-    return (
-      <form className="ficha-adicionar" onSubmit={(e) => (e.preventDefault(), livre.trim() && aoMudar(livre.trim()), setLivre(null))}>
-        <input className="campo campo-pequeno" autoFocus aria-label="Caminho do campo" placeholder="grupo.campo" maxLength={LIM.campo} value={livre} onChange={(e) => setLivre(e.target.value)} />
-        <button className="botao botao-pequeno" type="submit">
-          Usar
-        </button>
-      </form>
-    );
+/** Põe (ou tira, com null) o `rolar` da caixa. */
+const comRolar = (c, r) => {
+  const novo = { ...c };
+  if (r) novo.rolar = r;
+  else delete novo.rolar;
+  return novo;
+};
+
+/**
+ * Campo da caixa (fase D): lista com busca dos campos da ficha aberta (os já usados no molde ficam
+ * marcados), ou um caminho digitado (o molde serve pra várias fichas). Só os achados aparecem.
+ */
+function ListaCampos({ opcoes, usados, valor, aoMudar }) {
+  const [busca, setBusca] = useState("");
+  const achados = useMemo(() => {
+    const b = normalizar(busca);
+    return (b ? opcoes.filter((c) => normalizar(c).includes(b)) : opcoes).slice(0, LIM.caixas);
+  }, [opcoes, busca]);
+  const livre = busca.trim();
   return (
-    <select className="campo campo-pequeno" aria-label="Campo da caixa" value={valor} onChange={(e) => (e.target.value === "\u0000" ? setLivre(valor) : aoMudar(e.target.value))}>
-      <option value="">campo…</option>
-      {valor && !opcoes.includes(valor) && <option value={valor}>{valor.replaceAll(".", " › ")}</option>}
-      {opcoes.map((c) => (
-        <option key={c} value={c}>
-          {c.replaceAll(".", " › ")}
-        </option>
-      ))}
-      <option value={"\u0000"}>outro (digitar)…</option>
-    </select>
+    <>
+      <input className="campo campo-pequeno" aria-label="Buscar campo" placeholder="buscar campo…" maxLength={LIM.campo} value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <ul className="molde-painel-lista">
+        {achados.map((c) => (
+          <li key={c}>
+            <button className="botao botao-pequeno" aria-pressed={c === valor} title={c} onClick={() => aoMudar(c)}>
+              {c.replaceAll(".", " › ")}
+              {usados.has(c) && c !== valor ? " ·" : ""}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {livre && !opcoes.includes(livre) && (
+        <button className="botao botao-pequeno" onClick={() => aoMudar(livre)}>
+          Usar "{livre}" (campo que esta ficha não tem)
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Tamanho (automático ou % da altura da caixa) e peso da letra. `herdada`: "do molde" no lugar de automático. */
+function EscolherFonte({ dono, rotulo, herdada, aoMudar }) {
+  const t = dono.fonte?.tamanho;
+  const p = dono.fonte?.peso;
+  const vazio = herdada ? "do molde" : "automático";
+  return (
+    <fieldset className="ficha-adicionar">
+      <legend>{rotulo}</legend>
+      <select
+        className="campo campo-pequeno"
+        aria-label="Tamanho da letra"
+        value={t === undefined ? "" : String(t)}
+        onChange={(e) => aoMudar("tamanho", e.target.value === "" ? undefined : e.target.value === "auto" ? "auto" : Number(e.target.value))}
+      >
+        <option value="">{vazio}</option>
+        {herdada && <option value="auto">automático</option>}
+        {[30, 45, 60, 75, 90].map((n) => (
+          <option key={n} value={n}>
+            {n}% da caixa
+          </option>
+        ))}
+        {typeof t === "number" && ![30, 45, 60, 75, 90].includes(t) && <option value={t}>{t}% da caixa</option>}
+      </select>
+      <select className="campo campo-pequeno" aria-label="Peso da letra" value={p === undefined ? "" : String(p)} onChange={(e) => aoMudar("peso", e.target.value === "" ? undefined : Number(e.target.value))}>
+        <option value="">{herdada ? "do molde" : "normal"}</option>
+        <option value="400">normal</option>
+        <option value="700">negrito</option>
+      </select>
+    </fieldset>
+  );
+}
+
+const limitar = (n, min, max) => Math.min(max, Math.max(min, Math.trunc(Number(n) || 0)));
+
+/** "Ao clicar, rolar": qtd d lados + campo somado + bônus. Nada muda na ficha ao rolar. */
+function EscolherRolar({ rolar, numeros, aoMudar }) {
+  if (!rolar)
+    return (
+      <button className="botao botao-pequeno" onClick={() => aoMudar({ qtd: 1, lados: 20, soma: null })}>
+        + ao clicar, rolar um dado
+      </button>
+    );
+  const mudar = (ch, v) => aoMudar({ ...rolar, [ch]: v });
+  return (
+    <fieldset className="ficha-adicionar">
+      <legend>Ao clicar, rolar</legend>
+      <input
+        className="campo campo-pequeno"
+        type="number"
+        aria-label="Quantos dados"
+        min={LIM_D.qtdMin}
+        max={LIM_D.qtdMax}
+        value={rolar.qtd}
+        onChange={(e) => mudar("qtd", limitar(e.target.value, LIM_D.qtdMin, LIM_D.qtdMax))}
+      />
+      d
+      <input
+        className="campo campo-pequeno"
+        type="number"
+        aria-label="Lados do dado"
+        min={LIM_D.ladosMin}
+        max={LIM_D.ladosMax}
+        value={rolar.lados}
+        onChange={(e) => mudar("lados", limitar(e.target.value, LIM_D.ladosMin, LIM_D.ladosMax))}
+      />
+      +
+      <select className="campo campo-pequeno" aria-label="Somar o campo" value={rolar.soma ?? ""} onChange={(e) => mudar("soma", e.target.value || null)}>
+        <option value="">nenhum campo</option>
+        {rolar.soma && !numeros.includes(rolar.soma) && <option value={rolar.soma}>{rolar.soma} (esta ficha não tem)</option>}
+        {numeros.map((c) => (
+          <option key={c} value={c}>
+            {c.replaceAll(".", " › ")}
+          </option>
+        ))}
+      </select>
+      +
+      <input
+        className="campo campo-pequeno"
+        type="number"
+        aria-label="Bônus fixo"
+        min={-LIM_D.bonus}
+        max={LIM_D.bonus}
+        value={rolar.bonus ?? 0}
+        onChange={(e) => {
+          const b = limitar(e.target.value, -LIM_D.bonus, LIM_D.bonus);
+          const { bonus: _, ...resto } = rolar;
+          aoMudar(b ? { ...resto, bonus: b } : resto);
+        }}
+      />
+      <button className="botao botao-pequeno" onClick={() => aoMudar(null)}>
+        Não rolar
+      </button>
+    </fieldset>
   );
 }
 

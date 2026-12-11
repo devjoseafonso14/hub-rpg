@@ -4,6 +4,8 @@
 import { normalizar } from "./campos.js";
 
 export const LIM = { folhas: 8, caixas: 300, nome: 60, campo: 200, arquivo: 500, pagina: 9999, lado: 1, pdfBytes: 50 * 1024 * 1024 };
+/** Fase D: limites do `rolar` e da `fonte` (os mesmos do Rust, `commands/moldes.rs`). */
+export const LIM_D = { qtdMin: 1, qtdMax: 20, ladosMin: 2, ladosMax: 1000, bonus: 999, tamanhoMin: 10, tamanhoMax: 100, pesos: [400, 700] };
 const FUNDO = /\.(png|jpe?g|webp|pdf)$/i;
 
 /** O fundo da folha é uma página de PDF? (fase C) */
@@ -35,12 +37,37 @@ export function textoDoErroPdf(e) {
 const finito = (n) => typeof n === "number" && Number.isFinite(n);
 const cabe = (p, t) => p >= 0 && t >= LIM.lado && p + t <= 100 + 1e-6;
 
+const inteiro = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+const ehObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Motivo de o `rolar` da caixa não servir, ou null. `{ qtd, lados, soma?: caminho | null, bonus? }` */
+function erroNoRolar(r) {
+  if (!ehObj(r)) return "rolar inválido";
+  if (!inteiro(r.qtd, LIM_D.qtdMin, LIM_D.qtdMax)) return "rolar: quantidade de dados inválida";
+  if (!inteiro(r.lados, LIM_D.ladosMin, LIM_D.ladosMax)) return "rolar: lados inválidos";
+  if (r.soma !== undefined && r.soma !== null && (typeof r.soma !== "string" || !r.soma.trim() || Array.from(r.soma).length > LIM.campo)) return "rolar: campo somado inválido";
+  if (r.bonus !== undefined && !inteiro(r.bonus, -LIM_D.bonus, LIM_D.bonus)) return "rolar: bônus inválido";
+  return null;
+}
+
+/** Motivo de a `fonte` não servir, ou null. `{ tamanho?: "auto" | 10..100 (% da altura da caixa), peso?: 400 | 700 }` */
+function erroNaFonte(f) {
+  if (!ehObj(f)) return "fonte inválida";
+  const temT = f.tamanho !== undefined;
+  const temP = f.peso !== undefined;
+  if (!temT && !temP) return "fonte vazia";
+  if (temT && f.tamanho !== "auto" && !inteiro(f.tamanho, LIM_D.tamanhoMin, LIM_D.tamanhoMax)) return "fonte: tamanho inválido";
+  if (temP && !LIM_D.pesos.includes(f.peso)) return "fonte: peso inválido";
+  return null;
+}
+
 /** Motivo de o molde não servir, ou null. */
 export function validarMolde(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) return "não é um molde";
   if (m.versao !== 1) return m.versao > 1 ? "feito por uma versão mais nova do HUB" : "versão inválida";
   const nome = typeof m.nome === "string" ? m.nome.trim() : "";
   if (!nome || Array.from(nome).length > LIM.nome) return "nome vazio ou longo demais";
+  if (m.fonte !== undefined && erroNaFonte(m.fonte)) return erroNaFonte(m.fonte);
   if (!Array.isArray(m.folhas) || m.folhas.length < 1 || m.folhas.length > LIM.folhas) return `precisa de 1 a ${LIM.folhas} folhas`;
   for (const f of m.folhas) {
     if (!fundoServe(f?.arquivo)) return `o fundo "${f?.arquivo ?? ""}" não serve`;
@@ -51,6 +78,8 @@ export function validarMolde(m) {
       if (typeof c?.campo !== "string" || !c.campo.trim() || Array.from(c.campo).length > LIM.campo) return "caixa sem campo";
       if (![c.x, c.y, c.l, c.a].every(finito)) return "caixa com número inválido";
       if (!cabe(c.x, c.l) || !cabe(c.y, c.a)) return "caixa fora da folha ou pequena demais";
+      if (c.rolar !== undefined && erroNoRolar(c.rolar)) return erroNoRolar(c.rolar);
+      if (c.fonte !== undefined && erroNaFonte(c.fonte)) return erroNaFonte(c.fonte);
     }
   }
   return null;
@@ -116,3 +145,46 @@ export const rascunhoDepoisDeSalvar = (r, feito) => (r.arquivo ? { arquivo: feit
 
 /** Os dois moldes são iguais? (pra saber se o rascunho do editor tem mudança) */
 export const mesmoMolde = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Fase D: a rolagem de uma caixa com `rolar` (`qtd`d`lados` + o valor em jogo do campo `soma` +
+ * `bonus`), sem mudar nada na ficha. → { partes, texto } pra `rolar()` de dados.js, ou { aviso }
+ * se o campo somado não existe nesta ficha ou não é número.
+ */
+export function rolagemDaCaixa(rolar, campos, calc) {
+  const partes = [{ sinal: 1, dado: { n: rolar.qtd, m: rolar.lados } }];
+  let texto = `${rolar.qtd}d${rolar.lados}`;
+  if (rolar.soma) {
+    const no = campos?.porCaminho?.get(rolar.soma);
+    const r = no && calc?.get(rolar.soma);
+    if (!r || typeof r.valor !== "number") return { aviso: `o campo "${rolar.soma}" não existe nesta ficha ou não é número` };
+    partes.push({ sinal: 1, numero: r.valor });
+    texto += `+${no.nome}`;
+  }
+  if (rolar.bonus) {
+    partes.push({ sinal: 1, numero: rolar.bonus });
+    texto += rolar.bonus < 0 ? `${rolar.bonus}` : `+${rolar.bonus}`;
+  }
+  return { partes, texto };
+}
+
+/** Fase D: o estilo da letra de uma caixa (a da caixa vence a do molde). `{}` = como antes. */
+export function estiloDaFonte(fonteMolde, fonteCaixa) {
+  const t = fonteCaixa?.tamanho ?? fonteMolde?.tamanho;
+  const p = fonteCaixa?.peso ?? fonteMolde?.peso;
+  const out = {};
+  if (typeof t === "number") out.fontSize = `${t}cqh`;
+  if (p) out.fontWeight = p;
+  return out;
+}
+
+/** Fase D: põe (ou tira, com `undefined`) uma propriedade da fonte; fonte sem nada some (sem chave vazia). */
+export function comFonte(dono, chave, valor) {
+  const f = { ...(dono.fonte ?? {}) };
+  if (valor === undefined) delete f[chave];
+  else f[chave] = valor;
+  const novo = { ...dono };
+  if (Object.keys(f).length) novo.fonte = f;
+  else delete novo.fonte;
+  return novo;
+}

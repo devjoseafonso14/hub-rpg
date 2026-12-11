@@ -6,11 +6,11 @@ import CartoesFicha from "./CartoesFicha.jsx";
 import { calcular, formatar, lerCampos } from "./campos.js";
 import { linhaDaRolagem, noHistorico, rolar } from "./dados.js";
 import EditorFicha from "./EditorFicha.jsx";
-import { criarRascunho, definirMolde, moldeDe, resumo, salvarRascunho } from "./editarCabecalho.js";
+import { criarRascunho, definirMolde, moldeDe, paraObjeto, resumo, salvarRascunho } from "./editarCabecalho.js";
 import FichaNoMolde from "./FichaNoMolde.jsx";
 import ModoMolde, { useMolde, useRascunhoMolde } from "./ModoMolde.jsx";
 import { caixasOrfas } from "./moldes.js";
-import { gravado, moverCampos, mudarNotas, porCondicao, tirarCondicao } from "./estado.js";
+import { gravado, largarCampos, moverCampos, mudarNotas, porCondicao, tirarCondicao } from "./estado.js";
 import { mensagemDoResultado, mudancasParaGravar, textoDaConfirmacao, trocarValores } from "./gravarNaFicha.js";
 import { carregarEstado, chaveDe, descarregarEstados, mudarEstado, resetarEstado, useEstados } from "./useEstados.js";
 
@@ -144,6 +144,9 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
       // o .md já foi; agora o que estava mexido em jogo segue os nomes novos
       const levou = !mapa.size || f.situacao === "ok";
       if (mapa.size && levou) mudarEstado(rpg, ficha, (d) => moverCampos(d, mapa));
+      // fase D: valor fixo não tem estado em jogo; o que havia nele sai (voltar a número não o traz de volta)
+      const fixos = lerCampos(paraObjeto(rascunho.raiz)).lista.filter((n) => n.tipo === "valor").map((n) => n.caminho);
+      if (fixos.length && f.situacao === "ok") mudarEstado(rpg, ficha, (d) => largarCampos(d, fixos));
       largarRascunho();
       setMensagem({ texto: levou ? "Ficha salva." : "Ficha salva. O que estava em jogo nos campos renomeados não foi levado (o estado guardado não pôde ser lido).", erro: !levou });
     } catch (e) {
@@ -208,6 +211,11 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
     const r = calc.get(caminho);
     if (r?.tipo !== "dados") return;
     setHistorico((h) => noHistorico(h, linhaDaRolagem(titulo, rolar(r.partes))));
+  }
+
+  /** Fase D: rolagem de uma caixa do molde (partes já prontas, nada muda na ficha). */
+  function aoRolarPartes(titulo, partes) {
+    setHistorico((h) => noHistorico(h, linhaDaRolagem(titulo, rolar(partes))));
   }
 
   async function confirmarGravar() {
@@ -388,6 +396,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
           travado={travado}
           mudar={mudar}
           aoRolar={aoRolar}
+          aoRolarPartes={aoRolarPartes}
           aoErro={(e) => setFalhaImagem(`A imagem do molde não abriu (${e}): a ficha aparece em cartões.`)}
         />
       ) : (
@@ -480,8 +489,10 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
 }
 
 function Rolagem({ linha }) {
+  const classe = linha.marca ? `ficha-rolagem-linha rolagem-${linha.marca}` : "ficha-rolagem-linha";
   return (
-    <span className="ficha-rolagem-linha">
+    <span className={classe}>
+      {linha.marca && <strong className="rolagem-marca">{linha.marca === "critico" ? "Crítico!" : "Falha crítica"}</strong>}
       <span>{linha.titulo}</span> <span className="apagado">{linha.expressao}</span> <span className="apagado">{linha.detalhe}</span>{" "}
       <strong>= {linha.total}</strong>
     </span>

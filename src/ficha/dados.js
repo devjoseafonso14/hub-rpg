@@ -46,6 +46,23 @@ export function rolar(partes, sortear = sorteioPadrao) {
   return { expressao: textoDosDados(partes ?? []), dados, total: Math.round(total * 1e6) / 1e6 };
 }
 
+/**
+ * Fase D: "critico" se houver dado de 2 lados ou mais e TODOS os dados (de todos os grupos)
+ * tirarem o máximo; "falha" se todos tirarem 1; senão null. Número fixo não conta; dado de 1 lado
+ * não marca (máximo = mínimo).
+ */
+export function marcaDaRolagem(r) {
+  const faces = [];
+  for (const d of r?.dados ?? []) {
+    if (d.m < 2) return null;
+    for (const f of d.faces) faces.push([f, d.m]);
+  }
+  if (!faces.length) return null;
+  if (faces.every(([f, m]) => f === m)) return "critico";
+  if (faces.every(([f]) => f === 1)) return "falha";
+  return null;
+}
+
 const cortar = (t, max) => Array.from(String(t)).slice(0, max).join("");
 
 /** Linha do histórico: { titulo, expressao, detalhe, total } com o texto já limitado. */
@@ -56,6 +73,7 @@ export function linhaDaRolagem(titulo, r) {
     expressao: cortar(r.expressao, MAX_DETALHE),
     detalhe: cortar(detalhe, MAX_DETALHE),
     total: formatar(r.total),
+    marca: marcaDaRolagem(r),
   };
 }
 
