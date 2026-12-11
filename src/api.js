@@ -163,6 +163,16 @@ export function saveEstado(rpg, ficha, dados) {
   return invoke("save_estado", { rpg, ficha, dados });
 }
 
+/** Fichas que têm estado guardado em `.hub/estado` mas não existem mais no RPG. */
+export function listEstadoOrfao(rpg) {
+  return invoke("list_estado_orfao", { rpg });
+}
+
+/** Apaga o estado guardado dessas fichas (só se a ficha não existir mais). Devolve quantos. */
+export function deleteEstadoOrfao(rpg, fichas) {
+  return invoke("delete_estado_orfao", { rpg, fichas });
+}
+
 /**
  * Exporta num .json o que foi montado no HUB. partes: { layouts, mesa, sites, cor } (true/false).
  * O Rust pergunta onde salvar. Devolve o nome do arquivo, ou null se cancelou.

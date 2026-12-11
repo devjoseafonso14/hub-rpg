@@ -16,6 +16,37 @@ export function dentroDe(item, pasta) {
 }
 
 /**
+ * Tira o filtro `pasta:Nome` (ou `pasta:"Nome com espaço"`) do que foi digitado.
+ * Devolve { termo (o resto), pasta (o nome digitado, ou null) }.
+ */
+export function separarPasta(digitado) {
+  const m = /(?:^|\s)pasta:(?:"([^"]*)"?|(\S*))/i.exec(digitado);
+  if (!m) return { termo: digitado, pasta: null };
+  const termo = (digitado.slice(0, m.index) + " " + digitado.slice(m.index + m[0].length)).trim();
+  return { termo, pasta: (m[1] ?? m[2] ?? "").trim() };
+}
+
+/**
+ * Acha a pasta do RPG cujo nome (ou caminho) bate com `nome`, sem acento nem maiúscula.
+ * Mais de uma com o mesmo nome: a mais rasa. Nenhuma: null.
+ */
+export function acharPasta(itens, nome) {
+  const alvo = normalizar(nome).replace(/\/+$/, "");
+  if (!alvo) return null;
+  const pastas = new Set();
+  for (const i of itens) {
+    const partes = (i.pasta ?? i.caminho.split("/").slice(0, -1).join("/")).split("/").filter(Boolean);
+    for (let k = 1; k <= partes.length; k++) pastas.add(partes.slice(0, k).join("/"));
+  }
+  const achadas = [...pastas].filter((p) => {
+    const n = normalizar(p);
+    return n === alvo || n.split("/").pop() === alvo;
+  });
+  achadas.sort((a, b) => a.split("/").length - b.split("/").length || a.length - b.length);
+  return achadas[0] ?? null;
+}
+
+/**
  * Busca `termo` nos `itens` (e no texto deles, em `docs`: caminho → { partes }).
  * Com `pasta`, só dentro dela. Devolve:
  * { arquivos: [item], conteudo: [{ item, total, trechos: [{ antes, achado, depois, pagina }], paginas }], maisConteudo }

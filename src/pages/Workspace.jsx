@@ -1,7 +1,7 @@
 import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { DockviewReact, positionToDirection } from "dockview-react";
 import { listen } from "@tauri-apps/api/event";
-import { closeApp, getTree, loadLayout, saveLayout, setPending } from "../api";
+import { closeApp, deleteEstadoOrfao, getTree, listEstadoOrfao, loadLayout, saveLayout, setPending } from "../api";
 import { lerItem, temItem } from "../dnd";
 import { abrirCombate, abrirSite, tema } from "../dock";
 import { afeta, useVersao } from "../mudancas";
@@ -138,6 +138,7 @@ export default function Workspace() {
   const [sites, setSites] = useState(false); // false | "aberto" | "criando" (janelinha dos Sites)
   const [config, setConfig] = useState(false);
   const [aviso, setAviso] = useState(null);
+  const [orfaos, setOrfaos] = useState(null); // fichas apagadas com estado guardado (pergunta antes de limpar)
   const [salvando, setSalvando] = useState(false);
 
   // árvore recarrega sozinha quando algo muda na pasta do RPG (fora da .hub)
@@ -349,6 +350,17 @@ export default function Workspace() {
     { id: "novo", nome: "Novo arquivo", palavras: ["criar", "nota", "md", "texto"], icone: "mais", fazer: () => setNovoEm("") },
     { id: "sites", nome: "Sites favoritos", palavras: ["site", "link", "favoritos", "abas"], icone: "globo", fazer: () => setSites("aberto") },
     { id: "nova-pasta", nome: "Nova pasta de sites", palavras: ["pasta de sites", "sites", "favoritos"], icone: "pasta", fazer: () => setSites("criando") },
+    {
+      id: "limpar-estado",
+      nome: "Limpar o estado de fichas apagadas",
+      palavras: ["limpar", "estado", "fichas", "apagadas", "órfão"],
+      icone: "escudo",
+      fazer: () =>
+        listEstadoOrfao(rpg.pasta).then(
+          (lista) => (lista.length ? setOrfaos(lista) : setAviso("Nenhum estado sobrando de ficha apagada")),
+          (e) => setErro(`Não deu pra olhar o estado das fichas: ${e?.message ?? e}`),
+        ),
+    },
     { id: "config", nome: "Configurações", palavras: ["ajustes", "tema", "escuro"], icone: "config", fazer: () => setConfig(true) },
     { id: "ajuda", nome: "Ajuda", palavras: ["guia", "dicas", "como usar"], icone: "ajuda", atalho: "F1", fazer: abrirAjuda },
     { id: "voltar", nome: "Voltar pros layouts", palavras: ["sair", "layouts", "voltar"], icone: "voltar", fazer: voltar },
@@ -474,6 +486,28 @@ export default function Workspace() {
               if (ok && sairAoSalvar) voltarLayouts();
               setSairAoSalvar(false);
             }}
+          />
+        )}
+
+        {orfaos && (
+          <Perguntar
+            titulo="Limpar o estado de fichas apagadas?"
+            texto={`${orfaos.length === 1 ? "Esta ficha não existe mais, mas o que mudou em jogo nela continua guardado" : `Estas ${orfaos.length} fichas não existem mais, mas o que mudou em jogo nelas continua guardado`}: ${orfaos.join(", ")}. Só o estado guardado é apagado (fica em .hub/estado); nenhum arquivo do RPG é tocado.`}
+            aoCancelar={() => setOrfaos(null)}
+            opcoes={[
+              {
+                rotulo: "Apagar o estado",
+                perigo: true,
+                acao: () => {
+                  const lista = orfaos;
+                  setOrfaos(null);
+                  deleteEstadoOrfao(rpg.pasta, lista).then(
+                    (n) => setAviso(`Estado de ${n} ${n === 1 ? "ficha apagado" : "fichas apagado"}`),
+                    (e) => setErro(`Não deu pra limpar: ${e?.message ?? e}`),
+                  );
+                },
+              },
+            ]}
           />
         )}
 

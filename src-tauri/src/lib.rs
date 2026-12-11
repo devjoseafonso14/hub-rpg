@@ -68,6 +68,8 @@ pub fn run() {
             commands::dados::save_data,
             commands::estado::load_estado,
             commands::estado::save_estado,
+            commands::estado::list_estado_orfao,
+            commands::estado::delete_estado_orfao,
             commands::pacote::export_rpg,
             commands::pacote::pick_import,
             commands::pacote::import_rpg,

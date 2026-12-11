@@ -232,6 +232,15 @@ mockIPC((cmd, args) => {
     case "save_estado":
       localStorage.setItem(`mock.estado.${args.rpg}.${args.ficha}`, JSON.stringify(args.dados));
       return null;
+    case "list_estado_orfao": {
+      const pre = `mock.estado.${args.rpg}.`;
+      return Object.keys(localStorage)
+        .filter((k) => k.startsWith(pre) && !EXISTEM.has(k.slice(pre.length)))
+        .map((k) => k.slice(pre.length));
+    }
+    case "delete_estado_orfao":
+      for (const f of args.fichas) localStorage.removeItem(`mock.estado.${args.rpg}.${f}`);
+      return args.fichas.length;
     case "export_rpg":
       return `${args.rpg} - HUB.json`;
     case "pick_import":

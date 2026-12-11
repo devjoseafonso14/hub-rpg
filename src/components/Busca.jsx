@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { procurarAcoes, soAcoes } from "../busca/acoes";
 import { indicePara } from "../busca/indice";
+import { acharPasta, separarPasta } from "../busca/procura";
 import Icone, { iconePara } from "./Icone";
 
 /**
@@ -24,9 +25,16 @@ export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomeP
 
   // ações: termo atual, sem esperar (são poucas); com ">", nada de arquivos
   const achadas = procurarAcoes(acoes, termo);
-  const r = soAcoes(atrasado) ? { arquivos: [], conteudo: [] } : indice.buscar(atrasado, pasta);
+  // "pasta:reinos dragão" = buscar "dragão" só na pasta reinos (a lupa da sidebar tem preferência)
+  const filtro = separarPasta(atrasado);
+  const pastaDigitada = !pasta && filtro.pasta !== null ? acharPasta(indice.itens, filtro.pasta) : null;
+  const semPastaDigitada = !pasta && filtro.pasta !== null && !pastaDigitada;
+  const r =
+    soAcoes(atrasado) || semPastaDigitada
+      ? { arquivos: [], conteudo: [] }
+      : indice.buscar(filtro.termo, pasta ?? pastaDigitada);
   const { lendo, pdfsFeitos, pdfsTotal } = indice.progresso;
-  const abrirNo = (item, destaque) => abrir({ ...item, destaque: { termo: atrasado.trim(), ...destaque } });
+  const abrirNo = (item, destaque) => abrir({ ...item, destaque: { termo: filtro.termo, ...destaque } });
 
   // ↑/↓ andam pelos resultados (↑ no primeiro volta pro campo); Esc volta pro campo
   const teclas = (e) => {
@@ -135,7 +143,15 @@ export default function ResultadosBusca({ rpg, termo, abrir, pasta = null, nomeP
 
       {!r.arquivos.length && !r.conteudo.length && !achadas.length && atrasado.trim() && (
         <p className="busca-status apagado">
-          {lendo ? "Ainda lendo os arquivos…" : pasta ? `Nada em ${nomePasta}.` : "Nada encontrado."}
+          {lendo
+            ? "Ainda lendo os arquivos…"
+            : pasta
+              ? `Nada em ${nomePasta}.`
+              : semPastaDigitada
+                ? `Nenhuma pasta “${filtro.pasta}”.`
+                : pastaDigitada
+                  ? `Nada em ${pastaDigitada}.`
+                  : "Nada encontrado."}
         </p>
       )}
       {!r.arquivos.length && !r.conteudo.length && atrasado.trim() && pasta && !lendo && (

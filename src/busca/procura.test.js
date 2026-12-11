@@ -1,7 +1,7 @@
 // Testes da busca numa pasta (`dentroDe`) e de que a busca sem pasta continua igual.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dentroDe, procurar } from "./procura.js";
+import { acharPasta, dentroDe, procurar, separarPasta } from "./procura.js";
 import { normalizarComMapa } from "./texto.js";
 
 const item = (caminho, extra = {}) => ({
@@ -89,4 +89,23 @@ test("procurar sem pasta: igual à busca de sempre (regressão)", () => {
   assert.deepEqual(caminhos(procurar(itens, docs, "npcs antigos").arquivos), ["NPCs antigos/Velho.md"]);
   assert.deepEqual(procurar(itens, docs, "dragão", null), r);
   assert.deepEqual(procurar(itens, docs, "  "), { arquivos: [], conteudo: [] });
+});
+
+test("separarPasta: tira o filtro e deixa o resto", () => {
+  assert.deepEqual(separarPasta("pasta:reinos dragão"), { termo: "dragão", pasta: "reinos" });
+  assert.deepEqual(separarPasta("dragão PASTA:\"Reino do Norte\""), { termo: "dragão", pasta: "Reino do Norte" });
+  assert.deepEqual(separarPasta("dragão"), { termo: "dragão", pasta: null });
+  assert.deepEqual(separarPasta("compasta:x"), { termo: "compasta:x", pasta: null });
+});
+
+test("acharPasta: pelo nome sem acento, a mais rasa primeiro; inexistente = null", () => {
+  const itens = [
+    { caminho: "reinos/Norte/Capital.md", nome: "Capital" },
+    { caminho: "bestiario/reinos/Lobo.md", nome: "Lobo" },
+    { caminho: "Bestiário.md", nome: "Bestiário", pasta: "bestiario" },
+  ];
+  assert.equal(acharPasta(itens, "Reinos"), "reinos");
+  assert.equal(acharPasta(itens, "norte"), "reinos/Norte");
+  assert.equal(acharPasta(itens, "bestiario/reinos"), "bestiario/reinos");
+  assert.equal(acharPasta(itens, "nada"), null);
 });

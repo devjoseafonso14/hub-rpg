@@ -375,6 +375,18 @@ Como ficou o layout aberto (etapas 4 e 5): clicar num item abre como aba na áre
     - **Refazer o guia e as dicas** (`src/ajuda/`) no fim, com os botões e telas novos. *(Parte 6, codada: textos do guia (`Guia.jsx`) com os ícones, o hover, o ⋯, a tela inicial, o Ctrl+K com ações, os portraits e a abertura da live; dicas `sites`/`busca` mais curtas e dica nova `som` na mesa (`data-dica` no 1º som de cada lista, `Lista.jsx`/`Som.jsx`); `Dicas.jsx` olha de novo uma vez, 1 s depois, se faltar alvo. Roteiro `testes/roteiros/dicas.mjs`. Plano: `planos/interface-limpa-guia.md`.)*
     - ✅ **Sobras (11/dez/2026):** nome do RPG (mesa) e do layout mostram o nome inteiro no hover quando cortados; com o card aberto, Tab e Shift+Tab dão a volta só dentro do card (`Home.jsx`).
 
+## Fila de sobras (o mestre escolhe a próxima)
+
+Ordem = da mais barata pra mais cara. Tamanho pelo fluxo do `CLAUDE.md`.
+
+1. ✅ **Filtro `pasta:` na busca** (11/dez/2026): `pasta:reinos dragão` (ou `pasta:"Reino do Norte"`) busca só naquela pasta, achada pelo nome sem acento (a mais rasa, se houver duas). A lupa da sidebar tem preferência. `separarPasta`/`acharPasta` em `src/busca/procura.js`, com testes; `Busca.jsx`.
+2. ✅ **Limpar estado de fichas apagadas** (11/dez/2026): ação do Ctrl+K "Limpar o estado de fichas apagadas" lista as fichas que não existem mais e pergunta antes. Só apaga o `.json` em `.hub/estado/` (nunca arquivo do RPG), e só se a ficha não existir; não segue atalhos. `orfaos`/`apagar_orfaos` em `estado.rs` (com teste), comandos `list_estado_orfao`/`delete_estado_orfao`.
+3. ⬜ **Ctrl+K na mesa de som** (média): a busca de ações também na janela da mesa (tocar som, parar tudo, abrir live).
+4. ⬜ **Tamanhos de letra** (média): no máximo dois tamanhos por painel também nos títulos e textos dos documentos (hoje até ~6). Só CSS, mas mexe no app todo.
+5. ⬜ **Trocar a capa pelo card** (média): escolher a imagem da capa no "Editar" do card da tela inicial.
+6. ⬜ **PV e condições na moldura dos portraits** (média): a moldura lê o estado da ficha ligada ao personagem.
+7. ⬜ **Exportar o que é novo** (grande, Rust): levar ao exportar/importar os campos do card (descrição, sistema, mestre, jogadores, papel) e o estado das fichas (`.hub/estado/`), com caixinha pra marcar.
+
 ## Fora do HUB (separado)
 
 - Reorganizar a pasta do RPG real (fora deste repo) na taxonomia da sidebar (sistemas, reinos, personagens, bestiário) e quebrar o livro em arquivos. Depende de decidir se a pasta vira a fonte do canon no lugar do livro.

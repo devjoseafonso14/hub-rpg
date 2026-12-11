@@ -172,6 +172,79 @@ pub fn gravar(raiz: &Path, rpg: &str, ficha: &str, dados: &Value) -> HubResult<(
     super::dados::gravar_json(&dir, &arquivo, dados)
 }
 
+/// A ficha ainda existe no RPG? Caminho estranho conta como "existe" (na dúvida, não apaga).
+fn ficha_existe(base: &Path, ficha: &str) -> bool {
+    // só olha se o arquivo está lá (o resolver falha quando não existe); caminho inválido = "existe"
+    let Ok(partes) = paths::partes(ficha) else { return true };
+    let mut alvo = base.to_path_buf();
+    for p in partes {
+        alvo.push(p);
+    }
+    std::fs::symlink_metadata(&alvo).is_ok()
+}
+
+/// Fichas (caminho relativo ao RPG) que têm estado guardado em `.hub/estado` mas não existem mais.
+/// Não segue atalhos e para em 20 níveis / 5000 arquivos.
+pub fn orfaos(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
+    let base = paths::pasta_rpg(raiz, rpg)?;
+    let estado = base.join(".hub").join("estado");
+    let real = match estado.canonicalize() {
+        Ok(r) if r.starts_with(&base) && r.is_dir() => r,
+        _ => return Ok(Vec::new()),
+    };
+    let mut achados = Vec::new();
+    let mut pilha = vec![(real, String::new(), 0usize)];
+    let mut vistos = 0usize;
+    while let Some((dir, prefixo, nivel)) = pilha.pop() {
+        let Ok(leitura) = std::fs::read_dir(&dir) else { continue };
+        for e in leitura.flatten() {
+            vistos += 1;
+            if vistos > 5000 {
+                return Ok(achados);
+            }
+            let Ok(meta) = std::fs::symlink_metadata(e.path()) else { continue };
+            let Some(nome) = e.file_name().to_str().map(str::to_string) else { continue };
+            let rel = if prefixo.is_empty() { nome.clone() } else { format!("{prefixo}/{nome}") };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                if nivel < 20 {
+                    pilha.push((e.path(), rel, nivel + 1));
+                }
+            } else if let Some(ficha) = rel.strip_suffix(".json") {
+                if partes_da_ficha(ficha).is_ok() && !ficha_existe(&base, ficha) {
+                    achados.push(ficha.to_string());
+                }
+            }
+        }
+    }
+    achados.sort();
+    Ok(achados)
+}
+
+/// Apaga o estado guardado dessas fichas, só se a ficha não existir mais. Só mexe em
+/// `.hub/estado` (nunca no RPG). Devolve quantos apagou.
+pub fn apagar_orfaos(raiz: &Path, rpg: &str, fichas: &[String]) -> HubResult<usize> {
+    let base = paths::pasta_rpg(raiz, rpg)?;
+    let mut apagados = 0;
+    for ficha in fichas {
+        partes_da_ficha(ficha)?;
+        if ficha_existe(&base, ficha) {
+            continue;
+        }
+        let Some((dir, arquivo)) = lugar(raiz, rpg, ficha, false)? else { continue };
+        let caminho = dir.join(&arquivo);
+        let Ok(meta) = std::fs::symlink_metadata(&caminho) else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        std::fs::remove_file(&caminho).map_err(|_| HubError::Escrita(arquivo.clone()))?;
+        apagados += 1;
+    }
+    Ok(apagados)
+}
+
 #[tauri::command]
 pub fn load_estado(app: tauri::AppHandle, rpg: String, ficha: String) -> HubResult<Option<Value>> {
     ler(&super::raiz(&app)?, &rpg, &ficha)
@@ -180,6 +253,16 @@ pub fn load_estado(app: tauri::AppHandle, rpg: String, ficha: String) -> HubResu
 #[tauri::command]
 pub fn save_estado(app: tauri::AppHandle, rpg: String, ficha: String, dados: Value) -> HubResult<()> {
     gravar(&super::raiz(&app)?, &rpg, &ficha, &dados)
+}
+
+#[tauri::command]
+pub fn list_estado_orfao(app: tauri::AppHandle, rpg: String) -> HubResult<Vec<String>> {
+    orfaos(&super::raiz(&app)?, &rpg)
+}
+
+#[tauri::command]
+pub fn delete_estado_orfao(app: tauri::AppHandle, rpg: String, fichas: Vec<String>) -> HubResult<usize> {
+    apagar_orfaos(&super::raiz(&app)?, &rpg, &fichas)
 }
 
 #[cfg(test)]
@@ -312,5 +395,25 @@ mod tests {
         for n in ["CONSELHO.md", "COM0.md", "COM10.md", "nulo.md", "lyra.md"] {
             assert!(!reservado(n), "{n}");
         }
+    }
+    #[test]
+    fn orfaos_so_de_ficha_apagada_e_apaga_so_eles() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path().join("R");
+        fs::create_dir_all(r.join("personagens")).unwrap();
+        fs::write(r.join("personagens/lyra.md"), "---\npv: 3\n---\n").unwrap();
+        fs::write(r.join("brutus.md"), "---\npv: 3\n---\n").unwrap();
+        let dados = json!({ "versao": 1, "numeros": {}, "condicoes": [], "notas": "" });
+        gravar(d.path(), "R", "personagens/lyra.md", &dados).unwrap();
+        gravar(d.path(), "R", "brutus.md", &dados).unwrap();
+        fs::remove_file(r.join("brutus.md")).unwrap();
+        assert_eq!(orfaos(d.path(), "R").unwrap(), vec!["brutus.md".to_string()]);
+        // pedir pra apagar uma que existe não apaga
+        let n = apagar_orfaos(d.path(), "R", &["brutus.md".into(), "personagens/lyra.md".into()]).unwrap();
+        assert_eq!(n, 1);
+        assert!(!r.join(".hub/estado/brutus.md.json").exists());
+        assert!(r.join(".hub/estado/personagens/lyra.md.json").is_file());
+        assert!(r.join("personagens/lyra.md").is_file());
+        assert!(orfaos(d.path(), "R").unwrap().is_empty());
     }
 }
