@@ -14,6 +14,9 @@ pub struct ArquivoLido {
     pub cabecalho: Map<String, Value>,
     /// Texto sem o cabeçalho.
     pub conteudo: String,
+    /// Chaves do cabeçalho na ordem em que estão escritas (o mapa acima perde a ordem).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ordem: Vec<String>,
 }
 
 /// Arquivo dentro do RPG: valida o caminho e confere que é arquivo (não pasta).
@@ -41,16 +44,21 @@ pub fn ler(raiz: &Path, rpg: &str, caminho: &str) -> HubResult<ArquivoLido> {
     let e_md = abs
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("md"));
-    let (cabecalho, conteudo) = if e_md {
+    let (cabecalho, conteudo, ordem) = if e_md {
         let doc = frontmatter::ler(&texto);
-        (doc.cabecalho, doc.conteudo)
+        let ordem = frontmatter::ordem_das_chaves(&texto)
+            .into_iter()
+            .filter(|k| doc.cabecalho.contains_key(k))
+            .collect();
+        (doc.cabecalho, doc.conteudo, ordem)
     } else {
-        (Map::new(), texto)
+        (Map::new(), texto, Vec::new())
     };
     Ok(ArquivoLido {
         caminho: caminho.to_string(),
         cabecalho,
         conteudo,
+        ordem,
     })
 }
 

@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import PainelFicha from "../ficha/PainelFicha";
+import { numerosDoCabecalho } from "../ficha/numeros.js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readFile, readRaw, writeFile } from "../api";
@@ -24,7 +26,7 @@ const EditorVisual = lazy(() => import("./EditorVisual"));
 
 const MODO_SALVO = "hub.modoEditor"; // "visual" | "markdown", lembra a escolha
 
-export default function MarkdownViewer({ rpg, caminho, abrir, painel }) {
+export default function MarkdownViewer({ rpg, caminho, abrir, painel, faixa, aoFaixa }) {
   const versao = useVersaoArquivo(rpg, caminho);
   const [estado, setEstado] = useState({ carregando: true });
   const rascunho = useRascunho(rpg, caminho);
@@ -46,12 +48,15 @@ export default function MarkdownViewer({ rpg, caminho, abrir, painel }) {
   useEffect(() => {
     let vivo = true;
     readFile(rpg, caminho)
-      .then((a) => vivo && setEstado({ conteudo: a.conteudo }))
+      .then((a) => vivo && setEstado({ conteudo: a.conteudo, cabecalho: a.cabecalho, ordem: a.ordem }))
       .catch((e) => vivo && setEstado({ erro: String(e) }));
     return () => {
       vivo = false;
     };
   }, [rpg, caminho, versao]);
+
+  // números do cabeçalho do disco (não do rascunho): a faixa "Controlar" só aparece se houver
+  const temNumeros = useMemo(() => numerosDoCabecalho(estado.cabecalho).lista.length > 0, [estado.cabecalho]);
 
   if (estado.erro && !rascunho) return <ErroArquivo erro={estado.erro} caminho={caminho} />;
   if (estado.carregando) return <p className="viewer-aviso">Carregando…</p>;
@@ -98,8 +103,20 @@ export default function MarkdownViewer({ rpg, caminho, abrir, painel }) {
                 </span>
               )}
             </span>
+            {temNumeros && aoFaixa && (
+              <BotaoIcone
+                icone="escudo"
+                rotulo={faixa ? "Esconder o controle" : "Controlar"}
+                dica="Mexer nos números da ficha em jogo (o arquivo não muda)"
+                aria-pressed={!!faixa}
+                onClick={() => aoFaixa(!faixa)}
+              />
+            )}
             <BotaoIcone icone="editar" rotulo="Editar" onClick={() => setEditando(true)} />
           </div>
+          {temNumeros && faixa && (
+            <PainelFicha rpg={rpg} ficha={caminho} cabecalho={estado.cabecalho} ordem={estado.ordem} aoFechar={() => aoFaixa?.(false)} />
+          )}
           {termo && (
             <BarraBusca
               termo={termo}

@@ -227,6 +227,11 @@ mockIPC((cmd, args) => {
     case "save_data":
       localStorage.setItem(`mock.${args.nome}.${args.rpg}`, JSON.stringify(args.dados));
       return null;
+    case "load_estado":
+      return JSON.parse(localStorage.getItem(`mock.estado.${args.rpg}.${args.ficha}`));
+    case "save_estado":
+      localStorage.setItem(`mock.estado.${args.rpg}.${args.ficha}`, JSON.stringify(args.dados));
+      return null;
     case "export_rpg":
       return `${args.rpg} - HUB.json`;
     case "pick_import":
@@ -270,7 +275,7 @@ mockIPC((cmd, args) => {
       const caminho = (args.pasta ? `${args.pasta}/` : "") + `${base}.md`;
       if ([...EXISTEM].some((c) => c.toLowerCase() === caminho.toLowerCase())) throw `já existe: ${caminho}`;
       EXISTEM.add(caminho);
-      TEXTOS[caminho] = args.modelo
+      TEXTOS[caminho] = args.texto ? args.texto : args.modelo
         ? `# ${base}
 
 - **Onde:**

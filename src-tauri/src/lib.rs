@@ -66,6 +66,8 @@ pub fn run() {
             commands::janela::janela_pronta,
             commands::dados::load_data,
             commands::dados::save_data,
+            commands::estado::load_estado,
+            commands::estado::save_estado,
             commands::pacote::export_rpg,
             commands::pacote::pick_import,
             commands::pacote::import_rpg,

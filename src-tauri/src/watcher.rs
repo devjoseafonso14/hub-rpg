@@ -140,7 +140,13 @@ mod tests {
         assert_eq!(c("C:/RPG/Campanha Sombria"), Some(("Campanha Sombria".into(), "".into())));
         assert_eq!(c("C:/RPG/Campanha Sombria/.hub/layouts/x.json"), Some(("Campanha Sombria".into(), ".hub/layouts/x.json".into())));
         assert_eq!(c("C:/RPG/Campanha Sombria/.hub/rpg.json"), Some(("Campanha Sombria".into(), ".hub/rpg.json".into())));
+        // estado das fichas (etapa 10): passa com o caminho da .hub, que a árvore e o viewer ignoram
+        assert_eq!(
+            c("C:/RPG/Campanha Sombria/.hub/estado/p/lyra.md.json"),
+            Some(("Campanha Sombria".into(), ".hub/estado/p/lyra.md.json".into()))
+        );
         // ignorados
+        assert_eq!(c("C:/RPG/Campanha Sombria/.hub/estado/p/.lyra.md.json.tmp"), None);
         assert_eq!(c("C:/RPG/Campanha Sombria/.hub/layouts/.x.json.tmp"), None);
         assert_eq!(c("C:/RPG/Campanha Sombria/.git/index"), None);
         assert_eq!(c("C:/RPG/Campanha Sombria/midia/Thumbs.db"), None);

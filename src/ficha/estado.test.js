@@ -1,0 +1,194 @@
+// Testes do estado da ficha (src/ficha/estado.js), node --test.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  criarGravador, definir, doDisco, limparCondicao, manter, mexer, mudarNotas, porCondicao, praDisco, tirarCondicao,
+  usarDaFicha, valorDe, vazio,
+} from "./estado.js";
+import { LIMITES } from "./numeros.js";
+
+test("mexer guarda a base na 1ª vez e o atual depois", () => {
+  let e = vazio();
+  assert.deepEqual(valorDe(e, "pv", 30), { atual: 30, original: 30, base: undefined, mudou: false });
+  e = mexer(e, "pv", 30, -1);
+  e = mexer(e, "pv", 30, -1);
+  e = definir(e, "pv", 30, 10.1);
+  e = mexer(e, "pv", 30, 0.2);
+  assert.deepEqual(praDisco(e), { versao: 1, numeros: { pv: { atual: 10.3, base: 30 } }, condicoes: [], notas: "" });
+  assert.equal(definir(e, "pv", 30, 5e9).numeros.pv.atual, LIMITES.valor);
+});
+
+test("a ficha mudou: aviso, usar o da ficha, manter", () => {
+  let e = mexer(vazio(), "pv", 30, -7); // atual 23, base 30
+  const v = valorDe(e, "pv", 40);
+  assert.equal(v.mudou, true);
+  assert.equal(v.base, 30);
+  assert.equal(v.atual, 23);
+  assert.deepEqual(praDisco(usarDaFicha(e, "pv", 40)).numeros.pv, { atual: 40, base: 40 });
+  assert.deepEqual(praDisco(manter(e, "pv", 40)).numeros.pv, { atual: 23, base: 40 });
+  assert.equal(valorDe(e, "pv", 30).mudou, false); // a ficha voltou ao valor da base: aviso some
+  assert.equal(manter(vazio(), "pv", 40).numeros.pv, undefined);
+});
+
+test("número que saiu do cabeçalho fica guardado", () => {
+  const e = mexer(vazio(), "pm", 12, -2);
+  // o painel só mostra o que está no cabeçalho; o estado continua com pm
+  assert.deepEqual(praDisco(mexer(e, "pv", 30, -1)).numeros, { pm: { atual: 10, base: 12 }, pv: { atual: 29, base: 30 } });
+});
+
+test("__proto__ é só um nome", () => {
+  const e = mexer(vazio(), "__proto__", 3, 1);
+  assert.equal(valorDe(e, "__proto__", 3).atual, 4);
+  assert.equal(valorDe(vazio(), "constructor", 7).atual, 7);
+  const disco = JSON.parse(JSON.stringify(praDisco(e)));
+  assert.equal(valorDe(doDisco(disco), "__proto__", 3).atual, 4);
+});
+
+test("limite de números no estado", () => {
+  let e = vazio();
+  for (let i = 0; i < LIMITES.numeros; i++) e = mexer(e, `n${i}`, 0, 1);
+  assert.equal(mexer(e, "outro", 0, 1), e);
+  assert.notEqual(mexer(e, "n0", 0, 1), e);
+});
+
+test("condições e anotações", () => {
+  let e = porCondicao(vazio(), "  Caído ");
+  e = porCondicao(e, "caído");
+  e = porCondicao(e, "   ");
+  e = porCondicao(e, "Envenenado");
+  assert.deepEqual(e.condicoes, ["Caído", "Envenenado"]);
+  assert.deepEqual(tirarCondicao(e, 0).condicoes, ["Envenenado"]);
+  assert.equal(Array.from(limparCondicao("é".repeat(80))).length, LIMITES.condicao);
+  let cheio = vazio();
+  for (let i = 0; i < 40; i++) cheio = porCondicao(cheio, `c${i}`);
+  assert.equal(cheio.condicoes.length, LIMITES.condicoes);
+  assert.equal(mudarNotas(e, "n".repeat(5000)).notas.length, LIMITES.notas);
+});
+
+test("doDisco: null vira vazio", () => {
+  assert.deepEqual(praDisco(doDisco(null)), { versao: 1, numeros: {}, condicoes: [], notas: "" });
+});
+
+function relogioFalso() {
+  let agora = 0;
+  let id = 0;
+  const timers = new Map();
+  return {
+    setTimeout(fn, ms) {
+      timers.set(++id, { fn, em: agora + ms });
+      return id;
+    },
+    clearTimeout(i) {
+      timers.delete(i);
+    },
+    async andar(ms) {
+      agora += ms;
+      for (const [i, t] of [...timers]) {
+        if (t.em <= agora) {
+          timers.delete(i);
+          await t.fn();
+        }
+      }
+    },
+    vivos: () => timers.size,
+  };
+}
+
+test("gravador: 5 cliques seguidos = 1 gravação, com o valor final", async () => {
+  const relogio = relogioFalso();
+  const gravados = [];
+  const g = criarGravador({ salvar: async (c, v) => gravados.push([c, v]), relogio });
+  let valor = 0;
+  for (let i = 0; i < 5; i++) {
+    valor++;
+    g.agendar("a", () => ({ v: valor }));
+    await relogio.andar(100);
+  }
+  assert.equal(gravados.length, 0);
+  await relogio.andar(600);
+  assert.deepEqual(gravados, [["a", { v: 5 }]]);
+  assert.equal(relogio.vivos(), 0); // parado = nenhum timer
+});
+
+test("gravador: igual ao último não grava; descarregar grava já", async () => {
+  const relogio = relogioFalso();
+  const gravados = [];
+  const pulados = [];
+  const g = criarGravador({ salvar: async (c, v) => gravados.push(v), aoPular: (c) => pulados.push(c), relogio });
+  g.conhecer("a", { v: 1 });
+  g.agendar("a", () => ({ v: 1 }));
+  await relogio.andar(600);
+  assert.deepEqual(gravados, []);
+  assert.deepEqual(pulados, ["a"]);
+  g.agendar("a", () => ({ v: 2 }));
+  g.agendar("b", () => ({ v: 3 }));
+  assert.equal(g.pendentes(), 2);
+  await g.descarregar("a");
+  assert.deepEqual(gravados, [{ v: 2 }]);
+  await g.descarregar();
+  assert.deepEqual(gravados, [{ v: 2 }, { v: 3 }]);
+  assert.equal(relogio.vivos(), 0);
+});
+
+test("gravador: erro ao gravar tenta de novo na próxima mudança", async () => {
+  const relogio = relogioFalso();
+  let falhar = true;
+  const gravados = [];
+  const g = criarGravador({
+    salvar: async (c, v) => {
+      if (falhar) throw new Error("disco");
+      gravados.push(v);
+    },
+    relogio,
+  });
+  g.agendar("a", () => ({ v: 1 }));
+  await assert.rejects(g.descarregar("a"));
+  falhar = false;
+  g.agendar("a", () => ({ v: 1 }));
+  await g.descarregar();
+  assert.deepEqual(gravados, [{ v: 1 }]);
+});
+
+test("gravador: descarregar espera a gravação que já está em andamento", async () => {
+  const relogio = relogioFalso();
+  let soltar;
+  const gravados = [];
+  const g = criarGravador({
+    salvar: (c, v) =>
+      new Promise((ok) => {
+        soltar = () => (gravados.push(v), ok());
+      }),
+    relogio,
+  });
+  g.agendar("a", () => ({ v: 1 }));
+  relogio.andar(600); // começa a gravar e fica esperando o disco
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(g.emVoo(), 1);
+  let terminou = false;
+  const fim = g.descarregar().then(() => (terminou = true));
+  await Promise.resolve();
+  assert.equal(terminou, false);
+  soltar();
+  await fim;
+  assert.deepEqual(gravados, [{ v: 1 }]);
+  assert.equal(g.emVoo(), 0);
+});
+
+test("gravador: mudança durante uma gravação grava depois, na ordem", async () => {
+  const relogio = relogioFalso();
+  const soltar = [];
+  const gravados = [];
+  const g = criarGravador({ salvar: (c, v) => new Promise((ok) => soltar.push(() => (gravados.push(v), ok()))), relogio });
+  g.agendar("a", () => ({ v: 1 }));
+  const um = g.descarregar("a");
+  g.agendar("a", () => ({ v: 2 }));
+  const dois = g.descarregar("a");
+  for (let i = 0; i < 5 && soltar.length < 1; i++) await Promise.resolve();
+  soltar.shift()();
+  await um;
+  for (let i = 0; i < 5 && soltar.length < 1; i++) await Promise.resolve();
+  soltar.shift()();
+  await dois;
+  assert.deepEqual(gravados, [{ v: 1 }, { v: 2 }]);
+});

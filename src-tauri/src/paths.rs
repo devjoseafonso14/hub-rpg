@@ -10,7 +10,7 @@ use crate::error::{HubError, HubResult};
 use std::path::{Path, PathBuf};
 
 /// Quebra um caminho relativo em partes, recusando qualquer coisa suspeita.
-fn partes(rel: &str) -> HubResult<Vec<&str>> {
+pub(crate) fn partes(rel: &str) -> HubResult<Vec<&str>> {
     let invalido = || HubError::CaminhoInvalido(rel.to_string());
     if rel.is_empty() {
         return Err(invalido());

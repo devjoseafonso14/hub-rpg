@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getRoot, listRpgs, loadData, pickRoot, saveData } from "../api";
-import { deslocamento, juntarPortraits, montarInfo } from "../rpgInfo";
+import { deslocamento, ehJogador, juntarPortraits, montarInfo } from "../rpgInfo";
 import BotaoIcone from "../components/BotaoIcone";
 import { Perguntar } from "../components/Dialogo";
 import { corDe } from "../cores";
@@ -14,6 +14,7 @@ import Minimapa, { useLayoutSalvo } from "../components/Minimapa";
 import { useVersao } from "../mudancas";
 import { useUrlArquivo } from "../viewers/arquivos";
 import { extensao } from "../viewers/caminhos";
+import { criarFichaExemplo } from "../ficha/exemplo";
 
 const DICAS = [
   { alvo: "rpgs", texto: "Cada subpasta vira um RPG. Um clique mostra os detalhes; dois cliques entram." },
@@ -194,6 +195,7 @@ const camposDe = (rpg) => ({
   sistema: rpg.sistema ?? "",
   mestre: rpg.mestre ?? "",
   jogadores: (rpg.jogadores ?? []).map((j) => ({ jogador: j.jogador ?? "", personagem: j.personagem ?? "" })),
+  papel: ehJogador(rpg) ? "jogador" : "mestre",
 });
 
 /**
@@ -270,7 +272,16 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
     try {
       const atual = await loadData(rpg.pasta, "rpg");
       await saveData(rpg.pasta, "rpg", montarInfo(atual, editando));
+      // virou jogador agora: deixa uma ficha de exemplo pronta (não mexe se já houver uma)
+      let semFicha = null;
+      if (editando.papel === "jogador" && !ehJogador(rpg)) {
+        semFicha = await criarFichaExemplo(rpg.pasta).then(
+          () => null,
+          (e) => `Salvo, mas a ficha de exemplo não foi criada: ${e?.message ?? e}`,
+        );
+      }
       setEditando(null);
+      if (semFicha) setErro(semFicha);
       aoSalvo();
     } catch (e) {
       setErro(`Não deu pra salvar: ${e?.message ?? e}`);
@@ -297,7 +308,14 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
         {editando === null ? (
           <div className="card-corpo">
             <div className="card-topo">
-              <h2 className="card-nome">{rpg.nome}</h2>
+              <h2 className="card-nome">
+                {rpg.nome}
+                {ehJogador(rpg) && (
+                  <span className="etiqueta" title="Neste RPG você é jogador: a mesa de som e o combate ficam escondidos">
+                    Jogador
+                  </span>
+                )}
+              </h2>
               <BotaoIcone icone="editar" rotulo="Editar" dica="Editar as informações deste RPG" onClick={editar} />
             </div>
             {rpg.descricao && <p className="card-desc">{rpg.descricao}</p>}
@@ -344,6 +362,25 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
               <span className="secao">Descrição</span>
               <textarea className="campo" rows={3} value={editando.descricao} onChange={mudar("descricao")} maxLength={2000} />
             </label>
+            <div className="card-papel">
+              <span className="secao">Eu sou</span>
+              <span className="alternador" role="group" aria-label="Eu sou">
+                {[
+                  ["mestre", "Mestre"],
+                  ["jogador", "Jogador"],
+                ].map(([valor, rotulo]) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    aria-pressed={editando.papel === valor}
+                    onClick={() => setEditando((c) => ({ ...c, papel: valor }))}
+                    title={valor === "jogador" ? "Esconde a mesa de som, a tela da live, os portraits e o combate" : undefined}
+                  >
+                    {rotulo}
+                  </button>
+                ))}
+              </span>
+            </div>
             <label>
               <span className="secao">Sistema</span>
               <input className="campo" value={editando.sistema} onChange={mudar("sistema")} maxLength={200} />

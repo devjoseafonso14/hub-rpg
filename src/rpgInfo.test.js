@@ -1,7 +1,7 @@
 // Testes do card da tela inicial (src/rpgInfo.js), node --test.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deslocamento, juntarPortraits, LIMITES, montarInfo } from "./rpgInfo.js";
+import { deslocamento, ehJogador, juntarPortraits, LIMITES, montarInfo } from "./rpgInfo.js";
 
 const campos = (extra = {}) => ({ nome: "", descricao: "", sistema: "", mestre: "", jogadores: [], ...extra });
 
@@ -60,4 +60,21 @@ test("deslocamento: cresce do quadrado, ou abre direto", () => {
   assert.equal(deslocamento(origem, destino, false), "translate(-250px, -300px) scale(0.200)");
   assert.equal(deslocamento(origem, destino, true), null);
   assert.equal(deslocamento(null, destino, false), null);
+});
+
+test("papel: jogador grava a chave, mestre tira, resto intacto", () => {
+  const atual = { capa: "x.png", cor: "roxo", outro: { a: 1 } };
+  assert.deepEqual(montarInfo(atual, campos({ papel: "jogador" })), { ...atual, papel: "jogador" });
+  assert.deepEqual(montarInfo({ ...atual, papel: "jogador" }, campos({ papel: "mestre" })), atual);
+  assert.deepEqual(montarInfo({ ...atual, papel: "Jogador" }, campos()), atual);
+  // RPG de mestre salvo de novo fica igual (sem chave papel nova)
+  const mestre = { nome: "A", cor: "azul" };
+  assert.deepEqual(montarInfo(mestre, campos({ nome: "A" })), mestre);
+});
+
+test("ehJogador só com papel jogador exato", () => {
+  assert.equal(ehJogador({ papel: "jogador" }), true);
+  for (const r of [{}, null, undefined, { papel: "Jogador" }, { papel: "mestre" }, { papel: 5 }]) {
+    assert.equal(ehJogador(r), false);
+  }
 });

@@ -3,11 +3,14 @@ import { DockviewReact, positionToDirection } from "dockview-react";
 import { listen } from "@tauri-apps/api/event";
 import { closeApp, getTree, loadLayout, saveLayout, setPending } from "../api";
 import { lerItem, temItem } from "../dnd";
-import { abrirSite, tema } from "../dock";
+import { abrirCombate, abrirSite, tema } from "../dock";
 import { afeta, useVersao } from "../mudancas";
 import { useDestaques } from "../busca/destaque";
 import { caminhosComRascunho, useRascunhos } from "../rascunhos";
 import { abrirMesa, pararTudoNaLive } from "../som/canal";
+import { ehJogador } from "../rpgInfo";
+import { descarregarEstados, temErroDeGravacao, useErroDeGravacao, useEstadoPendente } from "../ficha/useEstados.js";
+import Combate, { ArvoreContexto } from "../ficha/PainelCombate.jsx";
 import { useAtivo, useNav } from "../store";
 import Sidebar from "../components/Sidebar";
 import BotaoConfig from "../components/Configuracoes";
@@ -45,13 +48,29 @@ function PainelArquivo({ params, api }) {
   return (
     <div className="painel-rolagem">
       <Suspense fallback={<p className="viewer-aviso">Carregando…</p>}>
-        <Viewer rpg={rpg} caminho={params.caminho} painel={api.id} abrir={(item) => abrir(item, api.group)} />
+        <Viewer
+          rpg={rpg}
+          caminho={params.caminho}
+          painel={api.id}
+          abrir={(item) => abrir(item, api.group)}
+          faixa={!!params.faixa}
+          aoFaixa={(aberta) => api.updateParameters({ ...params, faixa: aberta || undefined })}
+        />
       </Suspense>
     </div>
   );
 }
 
-const COMPONENTES = { arquivo: PainelArquivo, site: PainelSite, guia: PainelGuia };
+function PainelCombate(props) {
+  return (
+    <div className="painel-rolagem">
+      <Combate {...props} />
+    </div>
+  );
+}
+
+// "combate" fica sempre registrado: layout com combate aberto num RPG de jogador não quebra o dock
+const COMPONENTES = { arquivo: PainelArquivo, site: PainelSite, guia: PainelGuia, combate: PainelCombate };
 
 function Vazio() {
   return (
@@ -139,13 +158,30 @@ export default function Workspace() {
   const descartarRascunhos = useRascunhos((s) => s.descartarDoRpg);
 
   // com algo não salvo, o X da janela pergunta antes (o Rust segura e avisa por "hub://fechar")
-  const pendente = sujo || listaRascunhos.length > 0;
+  // o estado das fichas grava sozinho: com gravação esperando, o X segura, grava e fecha
+  const estadoPendente = useEstadoPendente();
+  const erroNaFicha = useErroDeGravacao();
+  const perguntar = sujo || listaRascunhos.length > 0 || erroNaFicha;
+  const perguntarRef = useRef(perguntar);
+  perguntarRef.current = perguntar;
+  const pendente = perguntar || estadoPendente;
   useEffect(() => {
     setPending(pendente).catch(() => {});
   }, [pendente]);
-  useEffect(() => () => void setPending(false).catch(() => {}), []);
+  useEffect(
+    () => () => {
+      setPending(false).catch(() => {});
+      descarregarEstados();
+    },
+    [],
+  );
   useEffect(() => {
-    const parar = listen("hub://fechar", () => setDialogo("fechar"));
+    const parar = listen("hub://fechar", () =>
+      perguntarRef.current
+        ? setDialogo("fechar")
+        : // grava o que falta (e espera o que já está gravando); se falhar, pergunta em vez de fechar
+          descarregarEstados().then(() => (temErroDeGravacao() ? setDialogo("fechar") : closeApp())),
+    );
     return () => void parar.then((f) => f()).catch(() => {});
   }, []);
 
@@ -196,7 +232,9 @@ export default function Workspace() {
   function aoFicarPronto({ api }) {
     apiRef.current = api;
     api.onUnhandledDragOver((e) => {
-      if (temItem(e.nativeEvent)) e.accept();
+      // dentro do combate quem recebe é o painel (a ficha entra na lista): o dock não mostra a
+      // área de soltar, senão ela fica presa depois do drop
+      if (temItem(e.nativeEvent) && !e.nativeEvent.target?.closest?.(".combate")) e.accept();
     });
     api.onDidLayoutChange(conferirSujo);
     useAtivo.setState({ caminho: null });
@@ -275,16 +313,30 @@ export default function Workspace() {
 
   // Ações da busca (Ctrl+K): só o que já tem botão nesta tela, nada que apague. Montada a cada
   // render (são poucas), pra `salvar` e `voltar` nunca ficarem com o estado velho.
+  // RPG de jogador: sem mesa de som (e, com ela, sem live e portraits); só esconde, não protege nada
+  const jogador = ehJogador(rpg);
+  const acoesDeMestre = jogador
+    ? []
+    : [
+        { id: "mesa", nome: "Abrir a mesa de som", palavras: ["mesa", "som", "música", "áudio", "trilha"], icone: "mesa", fazer: mesa },
+        {
+          id: "parar",
+          nome: "Parar todo o som",
+          palavras: ["parar tudo", "silêncio", "som", "música", "calar"],
+          icone: "parar",
+          dica: "Para o som da tela da live",
+          fazer: pararTudoNaLive,
+        },
+        {
+          id: "combate",
+          nome: "Abrir o combate",
+          palavras: ["combate", "iniciativa", "luta", "turno", "rodada"],
+          icone: "espada",
+          fazer: () => apiRef.current && abrirCombate(apiRef.current),
+        },
+      ];
   const acoes = [
-    { id: "mesa", nome: "Abrir a mesa de som", palavras: ["mesa", "som", "música", "áudio", "trilha"], icone: "mesa", fazer: mesa },
-    {
-      id: "parar",
-      nome: "Parar todo o som",
-      palavras: ["parar tudo", "silêncio", "som", "música", "calar"],
-      icone: "parar",
-      dica: "Para o som da tela da live",
-      fazer: pararTudoNaLive,
-    },
+    ...acoesDeMestre,
     { id: "salvar", nome: "Salvar o layout", palavras: ["salvar", "gravar"], icone: "salvar", atalho: "Ctrl+S", desabilitada: salvando || !!dialogo, fazer: salvar },
     { id: "salvar-como", nome: "Salvar como…", palavras: ["salvar", "cópia", "nome"], icone: "salvar", desabilitada: salvando, fazer: () => setDialogo("salvar-como") },
     {
@@ -304,6 +356,7 @@ export default function Workspace() {
 
   return (
     <AbrirContexto.Provider value={abrir}>
+      <ArvoreContexto.Provider value={arvore}>
       <div className="workspace">
         <header className="barra">
           <button className="voltar" onClick={voltar}>
@@ -331,7 +384,15 @@ export default function Workspace() {
               aoMudar={(a) => setSites(a && "aberto")}
               criando={sites === "criando"}
             />
-            <BotaoIcone icone="mesa" rotulo="Mesa de som" onClick={mesa} />
+            {!jogador && (
+              <BotaoIcone
+                icone="espada"
+                rotulo="Combate"
+                dica="Ordem de iniciativa e vida das fichas"
+                onClick={() => apiRef.current && abrirCombate(apiRef.current)}
+              />
+            )}
+            {!jogador && <BotaoIcone icone="mesa" rotulo="Mesa de som" onClick={mesa} />}
             <button className="botao botao-pequeno" onClick={() => setDialogo("salvar-como")} disabled={salvando}>
               Salvar como…
             </button>
@@ -441,11 +502,12 @@ export default function Workspace() {
             texto={[
               listaRascunhos.length > 0 && `Arquivos editados e não salvos: ${listaRascunhos.join(", ")}.`,
               sujo && "O layout tem mudanças não salvas.",
+              erroNaFicha && "O que mudou em jogo numa ficha não foi gravado.",
             ]
               .filter(Boolean)
               .join(" ")}
             aoCancelar={() => setDialogo(null)}
-            opcoes={[{ rotulo: "Fechar sem salvar", perigo: true, acao: () => closeApp() }]}
+            opcoes={[{ rotulo: "Fechar sem salvar", perigo: true, acao: () => descarregarEstados().then(() => closeApp()) }]}
           />
         )}
 
@@ -472,6 +534,7 @@ export default function Workspace() {
           />
         )}
       </div>
+      </ArvoreContexto.Provider>
     </AbrirContexto.Provider>
   );
 }

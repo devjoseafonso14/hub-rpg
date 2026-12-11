@@ -77,6 +77,19 @@ pub fn criar(
     nome: &str,
     modelo: Option<&str>,
 ) -> HubResult<String> {
+    criar_com(raiz, rpg, pasta, nome, modelo, None)
+}
+
+/// Igual ao `criar`, mas com o texto pronto (`texto`), usado pela ficha de exemplo do RPG
+/// de jogador. Mesmas regras: só cria, nunca sobrescreve.
+pub fn criar_com(
+    raiz: &Path,
+    rpg: &str,
+    pasta: &str,
+    nome: &str,
+    modelo: Option<&str>,
+    texto: Option<&str>,
+) -> HubResult<String> {
     let pasta_rpg = paths::pasta_rpg(raiz, rpg)?;
     let dir = if pasta.is_empty() {
         pasta_rpg.clone()
@@ -105,9 +118,10 @@ pub fn criar(
     };
 
     let titulo = sem_ext.trim();
-    let conteudo = match modelo {
-        Some(m) => texto_do_modelo(&pasta_rpg, m, titulo)?,
-        None => format!("# {titulo}\n"),
+    let conteudo = match (texto, modelo) {
+        (Some(t), _) => t.to_string(),
+        (None, Some(m)) => texto_do_modelo(&pasta_rpg, m, titulo)?,
+        (None, None) => format!("# {titulo}\n"),
     };
 
     // create_new: falha se já existir, na mesma operação (sem janela pra sobrescrever)
@@ -136,8 +150,9 @@ pub fn create_file(
     pasta: String,
     nome: String,
     modelo: Option<String>,
+    texto: Option<String>,
 ) -> HubResult<String> {
-    criar(&super::raiz(&app)?, &rpg, &pasta, &nome, modelo.as_deref())
+    criar_com(&super::raiz(&app)?, &rpg, &pasta, &nome, modelo.as_deref(), texto.as_deref())
 }
 
 #[cfg(test)]
@@ -181,6 +196,15 @@ mod tests {
         let d = rpg();
         criar(d.path(), "R", "encontros", "Lobos", Some("Encontro.md")).unwrap();
         assert_eq!(ler(&d, "encontros/Lobos.md"), "# Lobos\n\n- Inimigos:\n- Recompensa:\n");
+    }
+
+    #[test]
+    fn cria_com_texto_pronto_sem_sobrescrever() {
+        let d = rpg();
+        criar_com(d.path(), "R", "", "Ficha", None, Some("---\npv: 20\n---\n")).unwrap();
+        assert_eq!(ler(&d, "Ficha.md"), "---\npv: 20\n---\n");
+        assert!(criar_com(d.path(), "R", "", "Ficha", None, Some("outro")).is_err());
+        assert_eq!(ler(&d, "Ficha.md"), "---\npv: 20\n---\n");
     }
 
     #[test]

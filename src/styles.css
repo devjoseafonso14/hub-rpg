@@ -365,6 +365,12 @@ code {
   font-size: 1.5rem;
 }
 
+.card-papel {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+}
+
 .card-desc {
   margin: 0;
   color: var(--apagado);
@@ -583,6 +589,13 @@ code {
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+  /* a letra tem mais espaço em cima que embaixo: centralizar pela caixa deixa o
+     ícone acima do texto. Desce um pouco, só no desenho (não mexe no layout). */
+  translate: 0 0.1em;
+}
+
+.guia-corpo .icone {
+  translate: none;
 }
 
 .icone-emoji {
@@ -1131,6 +1144,181 @@ code {
   font-size: var(--letra-pequena);
 }
 
+/* Faixa "Controlar" da ficha (etapa 10): fica presa no topo enquanto o texto rola */
+.ficha-faixa {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  max-width: 780px;
+  padding: var(--e2) 28px var(--e3);
+  background: var(--fundo);
+  border-bottom: 1px solid var(--borda);
+}
+
+.ficha-topo {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+}
+
+.ficha-topo > .secao {
+  flex: 1;
+}
+
+.ficha-situacao {
+  font-size: var(--letra-pequena);
+  color: var(--apagado);
+}
+
+.ficha-situacao-erro {
+  color: var(--erro);
+}
+
+.ficha-numeros {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+}
+
+.ficha-numero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1);
+}
+
+.ficha-nome {
+  width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.campo.ficha-valor {
+  width: 5em;
+  padding: 2px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-original {
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-mudou {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e1);
+  font-size: var(--letra-pequena);
+  color: var(--destaque);
+}
+
+.ficha-condicoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1);
+}
+
+.ficha-condicao {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 8px;
+  font-size: var(--letra-pequena);
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+}
+
+.campo.campo-pequeno {
+  width: 10em;
+  padding: 2px 8px;
+  font-size: var(--letra-pequena);
+}
+
+.campo.ficha-notas {
+  resize: vertical;
+  font-size: var(--letra-pequena);
+}
+
+/* Painel de combate (etapa 10) */
+.combate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-height: 100%;
+  padding: var(--e3);
+}
+
+.combate-topo,
+.combate-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2);
+}
+
+.combate-campos label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e1);
+  font-size: var(--letra-pequena);
+  color: var(--apagado);
+}
+
+.combate-rodada {
+  font-weight: 600;
+}
+
+.combate-espaco {
+  flex: 1;
+}
+
+.combate-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+}
+
+.combate-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2);
+  padding: var(--e1) var(--e2);
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+}
+
+.combate-vez {
+  border-left-color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 10%, transparent);
+}
+
+.combate-nome {
+  flex: 1;
+  min-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combate-vida {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e1);
+}
+
+.combate-vazio {
+  margin: var(--e3) 0;
+}
+
 .md-editando {
   flex: 1;
   min-height: 0;
@@ -1474,14 +1662,16 @@ code {
   background: var(--superficie-hover);
 }
 
-.md-modo {
+.md-modo,
+.alternador {
   display: inline-flex;
   border: 1px solid var(--borda);
   border-radius: 8px;
   overflow: hidden;
 }
 
-.md-modo button {
+.md-modo button,
+.alternador button {
   border: none;
   background: none;
   padding: 4px 10px;
@@ -1489,7 +1679,8 @@ code {
   color: var(--apagado);
 }
 
-.md-modo button[aria-pressed="true"] {
+.md-modo button[aria-pressed="true"],
+.alternador button[aria-pressed="true"] {
   background: var(--superficie-hover);
   color: var(--texto);
 }

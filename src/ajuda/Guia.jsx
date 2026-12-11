@@ -20,6 +20,10 @@ const TEMAS = [
             Clique num RPG pra ver os detalhes (o <Icone nome="editar" /> muda sistema, mestre e jogadores). Entre com
             “Entrar no RPG”, dois cliques ou <kbd>Enter</kbd>.
           </li>
+          <li>
+            No mesmo <Icone nome="editar" />, “Eu sou: Jogador” deixa o RPG só com o que o jogador usa: some a mesa de
+            som (com a tela da live e os portraits) e o combate. Só esconde botões; não protege nada.
+          </li>
           <li>Lá dentro, crie um <strong>layout</strong>: o arranjo de painéis que você quer ver na sessão.</li>
           <li>Salve. Na próxima sessão, tudo abre do mesmo jeito com um clique.</li>
         </ol>
@@ -62,6 +66,8 @@ const TEMAS = [
         <ul>
           <li><strong>Criar:</strong> o <Icone nome="mais" /> ao lado da busca, ou o <strong>+</strong> que aparece ao passar o mouse numa pasta.</li>
           <li><strong>Editar:</strong> o <Icone nome="editar" /> no painel do texto ou do Word. Só grava quando você salva.</li>
+          <li><strong>Ficha em jogo:</strong> escreva números no cabeçalho da ficha (<code>pv: 30</code>, <code>pm: 12</code>, o nome que quiser) e use o <Icone nome="escudo" /> pra mexer com − e +, pôr condições e anotar. O arquivo da ficha não muda: o que muda em jogo fica guardado à parte e grava sozinho. "Resetar" volta ao da ficha. Ficha apagada e criada de novo com o mesmo nome herda o que estava guardado. Ao marcar um RPG como Jogador, o HUB deixa uma “Ficha de exemplo” pronta na pasta dele.</li>
+          <li><strong>Combate:</strong> o <Icone nome="espada" /> na barra do layout abre a ordem de iniciativa. Arraste fichas da lateral pra dentro (ou use “+ ficha”), escolha qual número é a iniciativa e qual é a vida, e use “Próximo” pra passar a vez. A vida mexe na mesma ficha em jogo. Fica salvo junto com o layout. Não aparece em RPG de jogador.</li>
           <li><strong>Procurar:</strong> <kbd>Ctrl</kbd> <kbd>K</kbd> busca nos nomes e dentro dos textos e PDFs, e também acha ações, como abrir a mesa ou parar o som. Começando com <kbd>&gt;</kbd>, só ações.</li>
           <li><strong>Procurar numa pasta:</strong> passe o mouse numa pasta e clique na lupa; o <strong>×</strong> (ou <kbd>Esc</kbd> com o campo vazio) volta pro RPG inteiro.</li>
         </ul>

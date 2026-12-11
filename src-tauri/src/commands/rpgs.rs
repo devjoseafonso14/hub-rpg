@@ -34,6 +34,10 @@ pub struct Rpg {
     /// Quem joga, escrito pelo mestre (só pra mostrar no card da tela inicial).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub jogadores: Vec<Jogador>,
+    /// Papel de quem usa o HUB neste RPG: só `"jogador"` vale; ausente (ou qualquer outra coisa) =
+    /// mestre. Só esconde botões no front, não protege nada.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub papel: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -93,6 +97,7 @@ fn montar(pasta: String, info: &Value) -> Rpg {
         sistema: texto(info, "sistema", MAX_TEXTO),
         mestre: texto(info, "mestre", MAX_TEXTO),
         jogadores: jogadores(info),
+        papel: (info.get("papel").and_then(Value::as_str) == Some("jogador")).then(|| "jogador".to_string()),
     }
 }
 
@@ -203,7 +208,7 @@ mod tests {
     fn vazios_nao_aparecem() {
         let r = rpg_com(r#"{ "sistema": "  ", "mestre": "", "jogadores": [] }"#);
         let saida = serde_json::to_value(&r).unwrap();
-        for campo in ["sistema", "mestre", "jogadores", "descricao", "capa", "cor"] {
+        for campo in ["sistema", "mestre", "jogadores", "descricao", "capa", "cor", "papel"] {
             assert!(saida.get(campo).is_none(), "{campo} não devia sair");
         }
         assert_eq!(r.nome, "Pasta");
@@ -223,6 +228,15 @@ mod tests {
         assert_eq!(r.jogadores, vec![Jogador { jogador: None, personagem: Some("Lyra".into()) }]);
         assert_eq!(rpg_com(r#"{ "jogadores": "Ana", "capa": 3 }"#).jogadores, vec![]);
         assert_eq!(rpg_com(r#"{ "capa": 3 }"#).capa, None);
+    }
+
+    #[test]
+    fn papel_so_jogador_exato() {
+        assert_eq!(rpg_com(r#"{ "papel": "jogador" }"#).papel.as_deref(), Some("jogador"));
+        for json in [r#"{}"#, r#"{ "papel": "mestre" }"#, r#"{ "papel": "Jogador" }"#, r#"{ "papel": " jogador" }"#,
+            r#"{ "papel": 5 }"#, r#"{ "papel": ["jogador"] }"#, r#"{ "papel": null }"#] {
+            assert_eq!(rpg_com(json).papel, None, "json: {json}");
+        }
     }
 
     #[test]

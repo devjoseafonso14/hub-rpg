@@ -23,3 +23,10 @@ export function abrirAba(api, url, doPainel) {
 function novoSite(api, params, position) {
   api.addPanel({ id: `site-${crypto.randomUUID()}`, component: "site", title: params.nome, params, position });
 }
+
+/** Abre o painel de combate (um por layout), ou traz pra frente se já estiver aberto. */
+export function abrirCombate(api) {
+  const painel = api.getPanel("combate");
+  if (painel) return painel.api.setActive();
+  api.addPanel({ id: "combate", component: "combate", title: "Combate", params: { fichas: [], vez: null, rodada: 1 } });
+}

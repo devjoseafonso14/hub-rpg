@@ -48,7 +48,15 @@ export function montarInfo(atual, campos) {
   const jogadores = limparJogadores(campos.jogadores);
   if (jogadores.length) novo.jogadores = jogadores;
   else delete novo.jogadores;
+  // papel: só "jogador" grava a chave; mestre (o padrão) tira, pra RPG de mestre não ganhar chave nova
+  if (campos.papel === "jogador") novo.papel = "jogador";
+  else delete novo.papel;
   return novo;
+}
+
+/** RPG em que quem usa o HUB é jogador (só esconde botões de mestre; não protege nada). */
+export function ehJogador(rpg) {
+  return rpg?.papel === "jogador";
 }
 
 /** Acrescenta os pares dos portraits que ainda não estão na lista (compara sem caixa e espaços). */

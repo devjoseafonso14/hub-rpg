@@ -47,9 +47,10 @@ export function listTemplates(rpg) {
 /**
  * Cria um .md novo na pasta (relativa ao RPG; "" = a pasta do RPG). Nunca sobrescreve:
  * se já existir, dá erro "já existe: ...". Devolve o caminho do arquivo criado.
+ * `texto`: o conteúdo pronto (no lugar do modelo).
  */
-export function createFile(rpg, pasta, nome, modelo = null) {
-  return invoke("create_file", { rpg, pasta, nome, modelo });
+export function createFile(rpg, pasta, nome, modelo = null, texto = null) {
+  return invoke("create_file", { rpg, pasta, nome, modelo, texto });
 }
 
 /** Layouts salvos do RPG: [{ arquivo, nome, modificado? }] (modificado em ms). */
@@ -147,6 +148,19 @@ export function loadData(rpg, nome) {
 
 export function saveData(rpg, nome, dados) {
   return invoke("save_data", { rpg, nome, dados });
+}
+
+/**
+ * Estado em jogo de uma ficha .md (`.hub/estado/<ficha>.json`): { versao, numeros, condicoes, notas },
+ * ou null se ainda não tem. Erro = estragado ou de versão nova (não gravar por cima).
+ */
+export function loadEstado(rpg, ficha) {
+  return invoke("load_estado", { rpg, ficha });
+}
+
+/** Grava o estado da ficha (que tem que existir). O .md não é tocado. */
+export function saveEstado(rpg, ficha, dados) {
+  return invoke("save_estado", { rpg, ficha, dados });
 }
 
 /**

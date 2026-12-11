@@ -29,6 +29,37 @@ pub fn ler(texto: &str) -> Documento {
     }
 }
 
+/// Ordem em que as chaves de primeiro nível aparecem no cabeçalho. O YAML lido perde a ordem
+/// (vira mapa), e a faixa "Controlar" mostra os números na ordem em que o mestre escreveu.
+/// Leitura simples, linha a linha: só conta linha sem recuo, que não é comentário nem item de
+/// lista e tem `chave:`. Aspas em volta da chave saem. Sem cabeçalho = lista vazia.
+pub fn ordem_das_chaves(texto: &str) -> Vec<String> {
+    let texto = texto.strip_prefix('\u{feff}').unwrap_or(texto).replace("\r\n", "\n");
+    let Some(resto) = texto.strip_prefix("---\n") else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for linha in resto.lines() {
+        if linha.trim_end() == "---" || linha.trim_end() == "..." {
+            return out;
+        }
+        let Some(primeiro) = linha.chars().next() else { continue };
+        if primeiro.is_whitespace() || matches!(primeiro, '#' | '-' | '[' | '{' | '|' | '>') {
+            continue;
+        }
+        let chave = match primeiro {
+            '"' | '\'' => linha[1..].split(primeiro).next().map(str::to_string),
+            _ => linha.split_once(':').map(|(k, _)| k.trim().to_string()),
+        };
+        if let Some(chave) = chave.filter(|k| !k.is_empty()) {
+            if !out.contains(&chave) {
+                out.push(chave);
+            }
+        }
+    }
+    Vec::new() // cabeçalho sem fim: não é cabeçalho
+}
+
 /// Os campos do cabeçalho que mudam a sidebar.
 #[derive(Debug, Default, PartialEq)]
 pub struct Exibicao {
@@ -70,6 +101,15 @@ impl Exibicao {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordem_das_chaves_como_escrito() {
+        let t = "\u{feff}---\r\npv: 30\r\npm: \"12\"\r\n# comentário\r\nlista:\r\n  - a\r\n  sub: 1\r\n\"defesa total\": 15\r\n'b': 2\r\npv: 9\r\niniciativa: 3\r\n---\r\n# Corpo\r\nfora: 1\r\n";
+        assert_eq!(ordem_das_chaves(t), ["pv", "pm", "lista", "defesa total", "b", "iniciativa"]);
+        assert!(ordem_das_chaves("# sem cabeçalho\npv: 3\n").is_empty());
+        assert!(ordem_das_chaves("---\npv: 3\nsem fim\n").is_empty());
+        assert!(ordem_das_chaves("---\n---\n").is_empty());
+    }
 
     #[test]
     fn separa_cabecalho_e_conteudo() {

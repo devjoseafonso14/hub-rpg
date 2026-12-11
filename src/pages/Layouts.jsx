@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { deleteLayout, listLayouts } from "../api";
 import { useNav } from "../store";
 import { abrirMesa, atualizarMesa } from "../som/canal";
+import { ehJogador } from "../rpgInfo";
 import { salvarCor } from "../cores";
 import BotaoCor from "../components/BotaoCor";
 import { afeta, useVersao } from "../mudancas";
@@ -90,10 +91,12 @@ export default function Layouts() {
         <div className="cabecalho-acoes">
           <BotaoCor rpg={rpg} aoEscolher={trocarCor} />
           <BotaoSites rpg={rpg.pasta} />
-          <button className="botao" data-dica="mesa" onClick={() => abrirMesa(rpg).catch((e) => setErro(String(e)))}>
-            <Icone nome="mesa" />
-            Mesa de som
-          </button>
+          {!ehJogador(rpg) && (
+            <button className="botao" data-dica="mesa" onClick={() => abrirMesa(rpg).catch((e) => setErro(String(e)))}>
+              <Icone nome="mesa" />
+              Mesa de som
+            </button>
+          )}
           {layouts && !vazio && (
             <button className="botao botao-principal" data-dica="criar" onClick={criar}>
               <Icone nome="mais" />

@@ -58,6 +58,12 @@ pub fn ler(raiz: &Path, rpg: &str, nome: &str) -> HubResult<Option<Value>> {
 pub fn gravar(raiz: &Path, rpg: &str, nome: &str, dados: &Value) -> HubResult<()> {
     let (sub, arquivo) = lugar(nome)?;
     let dir = pasta(raiz, rpg, sub, true)?.expect("criada acima");
+    gravar_json(&dir, arquivo, dados)
+}
+
+/// Grava `dir/arquivo` por um temporário oculto (`.arquivo.tmp`, que o watcher ignora) e troca:
+/// quem lê nunca pega o arquivo pela metade.
+pub(crate) fn gravar_json(dir: &Path, arquivo: &str, dados: &Value) -> HubResult<()> {
     let erro = || HubError::Escrita(arquivo.into());
     let json = serde_json::to_string_pretty(dados).map_err(|_| erro())?;
     let tmp = dir.join(format!(".{arquivo}.tmp"));

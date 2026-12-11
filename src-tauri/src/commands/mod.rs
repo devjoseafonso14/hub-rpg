@@ -6,6 +6,7 @@ pub mod busca;
 pub mod criar;
 pub mod dados;
 pub mod editar;
+pub mod estado;
 pub mod janela;
 pub mod file;
 pub mod layouts;
