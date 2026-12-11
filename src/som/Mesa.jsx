@@ -346,7 +346,7 @@ function MesaDoRpg({ rpg }) {
   return (
     <div className="mesa">
       <header className="barra mesa-barra">
-        <h1 className="barra-titulo">{rpg.nome}</h1>
+        <h1 className="barra-titulo" title={rpg.nome}>{rpg.nome}</h1>
         {mesa && (
           <nav className="mesa-listas" data-dica="listas" aria-label="Listas">
             {mesa.listas.map((l) => (

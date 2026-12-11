@@ -241,6 +241,23 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
 
   useEffect(() => {
     const tecla = (e) => {
+      // Tab dá a volta dentro do card, sem passar pelo fundo da página
+      if (e.key === "Tab" && !perguntando && painel.current) {
+        const focaveis = [...painel.current.querySelectorAll("button, input, textarea, select, a[href], [tabindex]:not([tabindex='-1'])")]
+          .filter((el) => !el.disabled && el.offsetParent !== null);
+        if (!focaveis.length) return;
+        const primeiro = focaveis[0];
+        const ultimo = focaveis[focaveis.length - 1];
+        const dentro = painel.current.contains(document.activeElement);
+        if (e.shiftKey && (!dentro || document.activeElement === primeiro)) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && (!dentro || document.activeElement === ultimo)) {
+          e.preventDefault();
+          primeiro.focus();
+        }
+        return;
+      }
       if (e.key !== "Escape" || perguntando) return; // a pergunta cuida do próprio Esc
       e.preventDefault();
       pedirSaida();

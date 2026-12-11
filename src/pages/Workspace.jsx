@@ -370,7 +370,7 @@ export default function Workspace() {
             onClick={alternarSidebar}
             aria-pressed={sidebarAberta}
           />
-          <h1 className="barra-titulo">
+          <h1 className="barra-titulo" title={layout.nome}>
             {layout.nome}
             {!layout.arquivo && <span className="etiqueta">novo</span>}
             {sujo && layout.arquivo && <span className="etiqueta" title="Há mudanças não salvas">não salvo</span>}
