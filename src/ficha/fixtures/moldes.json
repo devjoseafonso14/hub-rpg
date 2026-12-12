@@ -158,6 +158,137 @@
           ]
         }
       ]
+    },
+    {
+      "versao": 1,
+      "nome": "Letra T1",
+      "fonte": {
+        "pt": 12,
+        "alinhar": "esquerda",
+        "vertical": "cima",
+        "giro": 0,
+        "cor": "#1A2b3c"
+      },
+      "folhas": [
+        {
+          "arquivo": "a.png",
+          "pagina": 1,
+          "caixas": [
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "fonte": {
+                "pt": 4,
+                "giro": 90,
+                "alinhar": "direita",
+                "vertical": "baixo"
+              }
+            },
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "fonte": {
+                "pt": 96,
+                "giro": 270,
+                "alinhar": "centro",
+                "vertical": "meio",
+                "peso": 700
+              }
+            },
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "fonte": {
+                "tamanho": 50,
+                "cor": "#ffffff"
+              }
+            },
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "fonte": {
+                "cor": "#000000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "versao": 1,
+      "nome": "Visual T2",
+      "fonte": {
+        "cor": "#1a1a1a"
+      },
+      "visual": {
+        "fundo": "#FFFFFF",
+        "opaco": 85,
+        "borda": 1,
+        "corBorda": "#9a9a9a",
+        "cantos": 2,
+        "sombra": true,
+        "espaco": 2
+      },
+      "folhas": [
+        {
+          "arquivo": "a.png",
+          "pagina": 1,
+          "caixas": [
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "visual": {
+                "opaco": 0,
+                "borda": 0,
+                "cantos": 0,
+                "sombra": false,
+                "espaco": 0
+              }
+            },
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "visual": {
+                "opaco": 100,
+                "borda": 3,
+                "cantos": 3,
+                "espaco": 1
+              },
+              "fonte": {
+                "pt": 12
+              }
+            },
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "visual": {
+                "fundo": "#000000"
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "ruins": [
@@ -1057,6 +1188,628 @@
                 "l": 5,
                 "a": 5,
                 "rotulo": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "pontos 3",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "pt": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "pontos 97",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "pt": 97
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "pontos com fração",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "pt": 12.5
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "tamanho e pontos juntos",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "tamanho": 50,
+                  "pt": 12
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "auto e pontos juntos no molde",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5
+              }
+            ]
+          }
+        ],
+        "fonte": {
+          "tamanho": "auto",
+          "pt": 12
+        }
+      }
+    ],
+    [
+      "alinhar inválido",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "alinhar": "meio"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "vertical inválida",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "vertical": "centro"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "giro 180",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "giro": 180
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "cor curta",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "cor": "#fff"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "cor por nome",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "fonte": {
+                  "cor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "cor com texto a mais",
+      {
+        "versao": 1,
+        "nome": "T1",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5
+              }
+            ]
+          }
+        ],
+        "fonte": {
+          "cor": "#000000;x"
+        }
+      }
+    ],
+    [
+      "visual vazio na caixa",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "visual vazio no molde",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5
+              }
+            ]
+          }
+        ],
+        "visual": {}
+      }
+    ],
+    [
+      "visual não é objeto",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": "bonito"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "visual com chave desconhecida",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "fundo": "#ffffff",
+                  "brilho": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "opaco 101",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "opaco": 101
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "opaco -1",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "opaco": -1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "opaco com fração",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "opaco": 50.5
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "borda 4",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "borda": 4
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "cantos -1",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "cantos": -1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "espaço 3",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "espaco": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "fundo curto",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "fundo": "#fff"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "cor da borda por nome",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5
+              }
+            ]
+          }
+        ],
+        "visual": {
+          "corBorda": "red"
+        }
+      }
+    ],
+    [
+      "fundo com CSS a mais",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "fundo": "#000000;background:url(x)"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "sombra como texto",
+      {
+        "versao": 1,
+        "nome": "T2",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "visual": {
+                  "sombra": "sim"
+                }
               }
             ]
           }

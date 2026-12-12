@@ -20,7 +20,7 @@ import Desenho from "../ajuda/Desenho";
 import Dicas from "../ajuda/Dicas";
 import Aba from "../components/Aba";
 import BotaoIcone from "../components/BotaoIcone";
-import Icone from "../components/Icone";
+import Icone, { Escudo } from "../components/Icone";
 import { Perguntar, PedirNome } from "../components/Dialogo";
 import NovoArquivo from "../components/NovoArquivo";
 import PainelSite from "../components/PainelSite";
@@ -76,7 +76,11 @@ const COMPONENTES = { arquivo: PainelArquivo, site: PainelSite, guia: PainelGuia
 function Vazio() {
   return (
     <div className="dock-vazio">
+      <div className="vazio-escudo" aria-hidden="true">
+        <Escudo />
+      </div>
       <p className="dock-vazio-titulo">Monte a sua tela</p>
+      <span className="divisoria" aria-hidden="true" />
       <ol className="passos">
         <li>
           <Desenho nome="arrastar" />

@@ -120,6 +120,16 @@ function todos(nos, prefixo = "", out = []) {
   return out;
 }
 
+/**
+ * T3: o nó do rascunho ligado a uma caixa do molde, pelo caminho (sem acento/maiúscula, como o leitor).
+ * Só procura: não achou → null (a caixa só mostra; nada é criado).
+ */
+export function noPorCaminho(r, caminho) {
+  const alvo = normalizar(String(caminho ?? ""));
+  if (!r || !alvo) return null;
+  return todos(r.raiz).find((x) => !x.no.oculto && normalizar(x.caminho) === alvo) ?? null;
+}
+
 // ---------------------------------------------------------------- validar nomes
 
 /**

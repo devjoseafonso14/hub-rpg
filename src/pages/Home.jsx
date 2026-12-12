@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { getRoot, listRpgs, loadData, pickRoot, saveData } from "../api";
+import { getRoot, getTree, listRpgs, loadData, pickRoot, saveData } from "../api";
 import { deslocamento, ehJogador, juntarPortraits, montarInfo } from "../rpgInfo";
 import BotaoIcone from "../components/BotaoIcone";
 import { Perguntar } from "../components/Dialogo";
@@ -15,6 +15,8 @@ import { useVersao } from "../mudancas";
 import { useUrlArquivo } from "../viewers/arquivos";
 import { extensao } from "../viewers/caminhos";
 import { criarFichaExemplo } from "../ficha/exemplo";
+import EscolherArquivos from "../som/EscolherArquivos";
+import { EXTENSOES_IMAGEM } from "../viewers/arquivos";
 
 const DICAS = [
   { alvo: "rpgs", texto: "Cada subpasta vira um RPG. Um clique mostra os detalhes; dois cliques entram." },
@@ -127,7 +129,11 @@ export default function Home() {
 
       {raiz === null && (
         <section className="vazio">
+          <div className="vazio-escudo" aria-hidden="true">
+            <Escudo />
+          </div>
           <h2>Escolha a pasta dos seus RPGs</h2>
+          <span className="divisoria" aria-hidden="true" />
           <p className="apagado">
             Cada subpasta dela vira um RPG. O HUB nunca altera os arquivos dos seus RPGs.
           </p>
@@ -137,7 +143,11 @@ export default function Home() {
 
       {raiz && rpgs.length === 0 && !erro && (
         <section className="vazio">
+          <div className="vazio-escudo" aria-hidden="true">
+            <Escudo />
+          </div>
           <h2>Nenhum RPG nesta pasta</h2>
+          <span className="divisoria" aria-hidden="true" />
           <p className="apagado">
             Crie uma subpasta para cada RPG (por exemplo, <code>Campanha Sombria</code>) ou escolha
             outra pasta.
@@ -196,6 +206,7 @@ const camposDe = (rpg) => ({
   mestre: rpg.mestre ?? "",
   jogadores: (rpg.jogadores ?? []).map((j) => ({ jogador: j.jogador ?? "", personagem: j.personagem ?? "" })),
   papel: ehJogador(rpg) ? "jogador" : "mestre",
+  capa: rpg.capa ?? "",
 });
 
 /**
@@ -209,6 +220,7 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
   const [editando, setEditando] = useState(null); // null = vendo; senão, os campos do formulário
   const [inicial, setInicial] = useState(null);
   const [perguntando, setPerguntando] = useState(false);
+  const [escolhendo, setEscolhendo] = useState(null); // árvore do RPG enquanto escolhe a capa
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
   const [portraits, setPortraits] = useState(null);
@@ -242,7 +254,7 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
   useEffect(() => {
     const tecla = (e) => {
       // Tab dá a volta dentro do card, sem passar pelo fundo da página
-      if (e.key === "Tab" && !perguntando && painel.current) {
+      if (e.key === "Tab" && !perguntando && !escolhendo && painel.current) {
         const focaveis = [...painel.current.querySelectorAll("button, input, textarea, select, a[href], [tabindex]:not([tabindex='-1'])")]
           .filter((el) => !el.disabled && el.offsetParent !== null);
         if (!focaveis.length) return;
@@ -258,13 +270,13 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
         }
         return;
       }
-      if (e.key !== "Escape" || perguntando) return; // a pergunta cuida do próprio Esc
+      if (e.key !== "Escape" || perguntando || escolhendo) return; // a pergunta e a lista cuidam do próprio Esc
       e.preventDefault();
       pedirSaida();
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [perguntando, pedirSaida]);
+  }, [perguntando, escolhendo, pedirSaida]);
 
   function editar() {
     const c = camposDe(rpg);
@@ -305,6 +317,11 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
     } finally {
       setSalvando(false);
     }
+  }
+
+  // a árvore só é pedida ao clicar em "Escolher…"
+  function escolherCapa() {
+    getTree(rpg.pasta).then(setEscolhendo, (e) => setErro(`Não deu pra listar as imagens: ${e?.message ?? e}`));
   }
 
   const mudar = (campo) => (e) => setEditando((c) => ({ ...c, [campo]: e.target.value }));
@@ -398,6 +415,23 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
                 ))}
               </span>
             </div>
+            <div className="card-capa-form">
+              <span className="secao">Capa</span>
+              <div className="card-capa-linha">
+                <Capa rpg={{ ...rpg, capa: editando.capa || undefined }} />
+                <span className="card-capa-nome" title={editando.capa || undefined}>
+                  {editando.capa || <span className="apagado">Sem capa (mostra a inicial)</span>}
+                </span>
+                <button type="button" className="botao" onClick={escolherCapa}>
+                  Escolher…
+                </button>
+                {editando.capa && (
+                  <button type="button" className="botao" onClick={() => setEditando((c) => ({ ...c, capa: "" }))}>
+                    Tirar
+                  </button>
+                )}
+              </div>
+            </div>
             <label>
               <span className="secao">Sistema</span>
               <input className="campo" value={editando.sistema} onChange={mudar("sistema")} maxLength={200} />
@@ -449,6 +483,19 @@ function CardAberto({ rpg, origem, abertoEm, aoFechar, aoEntrar, aoSalvo }) {
           </div>
         )}
       </div>
+      {escolhendo && (
+        <EscolherArquivos
+          titulo="Capa do RPG"
+          arvore={escolhendo}
+          extensoes={EXTENSOES_IMAGEM}
+          vazio="Este RPG ainda não tem imagens."
+          aoConfirmar={([a]) => {
+            if (a) setEditando((c) => ({ ...c, capa: a.caminho }));
+            setEscolhendo(null);
+          }}
+          aoCancelar={() => setEscolhendo(null)}
+        />
+      )}
       {perguntando && (
         <Perguntar
           titulo="Descartar as mudanças?"

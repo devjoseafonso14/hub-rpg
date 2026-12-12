@@ -56,6 +56,23 @@ const LADOS: (i64, i64) = (2, 1000);
 const MAX_BONUS: i64 = 999;
 const TAMANHO: (i64, i64) = (10, 100);
 const PESOS: [i64; 2] = [400, 700];
+// T1 (texto nas caixas): pontos, posição, giro e cor (os mesmos de `LIM_T` em `moldes.js`).
+const PONTOS: (i64, i64) = (4, 96);
+const ALINHAR: [&str; 3] = ["esquerda", "centro", "direita"];
+const VERTICAL: [&str; 3] = ["cima", "meio", "baixo"];
+const GIROS: [i64; 3] = [0, 90, 270];
+
+// T2 (estúdio do molde): o visual da caixa (os mesmos de `LIM_V` em `moldes.js`).
+const OPACO: (i64, i64) = (0, 100);
+const NIVEIS_BORDA: (i64, i64) = (0, 3);
+const NIVEIS_CANTOS: (i64, i64) = (0, 3);
+const NIVEIS_ESPACO: (i64, i64) = (0, 2);
+const CHAVES_VISUAL: [&str; 7] = ["fundo", "opaco", "borda", "corBorda", "cantos", "sombra", "espaco"];
+
+/// Cor `#rrggbb` (só esse formato; vai direto pro CSS).
+fn cor_serve(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
 /// Fase E: o rótulo do PDF ligado à caixa (pra aprender), como `LIM_E.rotulo` em `moldes.js`.
 const MAX_ROTULO: usize = 60;
 
@@ -89,7 +106,8 @@ fn validar_rolar(v: &Value) -> HubResult<Value> {
     Ok(Value::Object(out))
 }
 
-/// `fonte` do molde ou da caixa: `{ tamanho?: "auto" | 10..100, peso?: 400 | 700 }`, nunca vazia.
+/// `fonte` do molde ou da caixa: `{ tamanho?: "auto" | 10..100, pt?: 4..96, peso?: 400 | 700,
+/// alinhar?, vertical?, giro?: 0 | 90 | 270, cor?: "#rrggbb" }`, nunca vazia; `tamanho` e `pt` não juntos.
 fn validar_fonte(v: &Value) -> HubResult<Value> {
     let o = v.as_object().ok_or_else(|| invalido("fonte inválida"))?;
     let mut out = Map::new();
@@ -101,9 +119,32 @@ fn validar_fonte(v: &Value) -> HubResult<Value> {
             out.insert("tamanho".into(), json!(n));
         }
     }
+    if let Some(p) = o.get("pt") {
+        let n = inteiro(Some(p), PONTOS).ok_or_else(|| invalido("fonte: pontos inválidos"))?;
+        if out.contains_key("tamanho") {
+            return Err(invalido("fonte: tamanho em % e em pontos juntos"));
+        }
+        out.insert("pt".into(), json!(n));
+    }
     if let Some(p) = o.get("peso") {
         let n = p.as_i64().filter(|n| PESOS.contains(n)).ok_or_else(|| invalido("fonte: peso inválido"))?;
         out.insert("peso".into(), json!(n));
+    }
+    if let Some(a) = o.get("alinhar") {
+        let a = a.as_str().filter(|a| ALINHAR.contains(a)).ok_or_else(|| invalido("fonte: alinhamento inválido"))?;
+        out.insert("alinhar".into(), json!(a));
+    }
+    if let Some(v) = o.get("vertical") {
+        let v = v.as_str().filter(|v| VERTICAL.contains(v)).ok_or_else(|| invalido("fonte: posição vertical inválida"))?;
+        out.insert("vertical".into(), json!(v));
+    }
+    if let Some(g) = o.get("giro") {
+        let g = g.as_i64().filter(|g| GIROS.contains(g)).ok_or_else(|| invalido("fonte: giro inválido"))?;
+        out.insert("giro".into(), json!(g));
+    }
+    if let Some(c) = o.get("cor") {
+        let c = c.as_str().filter(|c| cor_serve(c)).ok_or_else(|| invalido("fonte: cor inválida"))?;
+        out.insert("cor".into(), json!(c));
     }
     if out.is_empty() {
         return Err(invalido("fonte vazia"));
@@ -113,6 +154,49 @@ fn validar_fonte(v: &Value) -> HubResult<Value> {
 
 fn numero(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64).filter(|n| n.is_finite())
+}
+
+/// `visual` do molde ou da caixa: `{ fundo?, opaco?: 0..100, borda?: 0..3, corBorda?, cantos?: 0..3,
+/// sombra?: bool, espaco?: 0..2 }`, cores `#rrggbb`; nunca vazio e sem chave desconhecida.
+fn validar_visual(v: &Value) -> HubResult<Value> {
+    let o = v.as_object().ok_or_else(|| invalido("visual inválido"))?;
+    if o.is_empty() {
+        return Err(invalido("visual vazio"));
+    }
+    if o.keys().any(|k| !CHAVES_VISUAL.contains(&k.as_str())) {
+        return Err(invalido("visual: chave desconhecida"));
+    }
+    let mut out = Map::new();
+    let cor = |k: &str, erro: &str| -> HubResult<Option<Value>> {
+        match o.get(k) {
+            None => Ok(None),
+            Some(c) => c.as_str().filter(|c| cor_serve(c)).map(|c| Some(json!(c))).ok_or_else(|| invalido(erro)),
+        }
+    };
+    let nivel = |k: &str, faixa: (i64, i64), erro: &str| -> HubResult<Option<Value>> {
+        match o.get(k) {
+            None => Ok(None),
+            Some(n) => inteiro(Some(n), faixa).map(|n| Some(json!(n))).ok_or_else(|| invalido(erro)),
+        }
+    };
+    let campos = [
+        ("fundo", cor("fundo", "visual: fundo inválido")?),
+        ("opaco", nivel("opaco", OPACO, "visual: transparência inválida")?),
+        ("borda", nivel("borda", NIVEIS_BORDA, "visual: borda inválida")?),
+        ("corBorda", cor("corBorda", "visual: cor da borda inválida")?),
+        ("cantos", nivel("cantos", NIVEIS_CANTOS, "visual: cantos inválidos")?),
+        ("espaco", nivel("espaco", NIVEIS_ESPACO, "visual: espaço inválido")?),
+    ];
+    for (k, valor) in campos {
+        if let Some(valor) = valor {
+            out.insert(k.into(), valor);
+        }
+    }
+    if let Some(s) = o.get("sombra") {
+        let s = s.as_bool().ok_or_else(|| invalido("visual: sombra inválida"))?;
+        out.insert("sombra".into(), json!(s));
+    }
+    Ok(Value::Object(out))
 }
 
 /// Confere o molde inteiro e devolve só o que o formato conhece (o resto fica de fora).
@@ -128,6 +212,7 @@ pub fn validar(v: &Value) -> HubResult<Value> {
         return Err(invalido("nome vazio ou longo demais"));
     }
     let fonte = obj.get("fonte").map(validar_fonte).transpose()?;
+    let visual = obj.get("visual").map(validar_visual).transpose()?;
     let folhas = obj.get("folhas").and_then(Value::as_array).ok_or_else(|| invalido("sem folhas"))?;
     if folhas.is_empty() || folhas.len() > MAX_FOLHAS {
         return Err(invalido("precisa de 1 a 8 folhas"));
@@ -169,6 +254,9 @@ pub fn validar(v: &Value) -> HubResult<Value> {
             if let Some(f) = c.get("fonte") {
                 caixa["fonte"] = validar_fonte(f)?;
             }
+            if let Some(v) = c.get("visual") {
+                caixa["visual"] = validar_visual(v)?;
+            }
             if let Some(r) = c.get("rotulo") {
                 match r.as_str() {
                     Some(t) if !t.trim().is_empty() && t.chars().count() <= MAX_ROTULO => caixa["rotulo"] = json!(t),
@@ -184,6 +272,9 @@ pub fn validar(v: &Value) -> HubResult<Value> {
     out.insert("nome".into(), json!(nome));
     if let Some(f) = fonte {
         out.insert("fonte".into(), f);
+    }
+    if let Some(v) = visual {
+        out.insert("visual".into(), v);
     }
     out.insert("folhas".into(), Value::Array(limpas));
     Ok(Value::Object(out))

@@ -2,7 +2,18 @@
 // `.hub/rpg.json`. Funções puras (testadas com node --test); quem grava é o Home, pelo src/api.js.
 
 /** Mesmos limites do Rust (`src-tauri/src/commands/rpgs.rs`). */
-export const LIMITES = { texto: 200, descricao: 2000, jogadores: 30 };
+export const LIMITES = { texto: 200, descricao: 2000, jogadores: 30, capa: 800 };
+
+/**
+ * Caminho de capa aceito (mesma regra do `capa_valida` em `rpgs.rs`): relativo ao RPG, sem `..`,
+ * sem barra no começo, sem `:` (letra de unidade, fluxo alternativo) e sem trecho terminado em ponto ou espaço.
+ */
+export function capaValida(caminho) {
+  if (typeof caminho !== "string" || !caminho || Array.from(caminho).length > LIMITES.capa) return false;
+  if (/^[\\/]/.test(caminho) || caminho.includes(":")) return false;
+  // trecho terminado em ponto ou espaço (".. ", "...") o Windows lê como outro nome: recusa
+  return !caminho.split(/[\\/]/).some((parte) => parte === ".." || /[. ]$/.test(parte));
+}
 
 const TEXTOS = ["nome", "descricao", "sistema", "mestre"];
 
@@ -48,6 +59,13 @@ export function montarInfo(atual, campos) {
   const jogadores = limparJogadores(campos.jogadores);
   if (jogadores.length) novo.jogadores = jogadores;
   else delete novo.jogadores;
+  // capa: só mexe se o formulário trouxer a chave; "" tira; caminho fora da regra não grava nada
+  if ("capa" in campos) {
+    const capa = typeof campos.capa === "string" ? campos.capa.trim() : "";
+    if (!capa) delete novo.capa;
+    else if (capaValida(capa)) novo.capa = capa;
+    else throw new Error("a capa precisa ser uma imagem de dentro do RPG; nada foi gravado");
+  }
   // papel: só "jogador" grava a chave; mestre (o padrão) tira, pra RPG de mestre não ganhar chave nova
   if (campos.papel === "jogador") novo.papel = "jogador";
   else delete novo.papel;

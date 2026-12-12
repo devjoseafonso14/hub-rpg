@@ -20,6 +20,7 @@ import Icone from "../components/Icone";
 import AvisoVazio from "../components/Vazio";
 import EscolherArquivos from "./EscolherArquivos";
 import BaixarAudio from "./BaixarAudio";
+import BuscaMesa from "./BuscaMesa";
 import { temYtDlp } from "../api";
 import { chave, completar, fimDaAbertura, grupoDe, linkDeMidia, nomeDaChave, normalizarAbertura, normalizarTroca, primeiroFundo, trocaDoItem, vizinha } from "./fila";
 import Imagens from "./Imagens";
@@ -343,6 +344,64 @@ function MesaDoRpg({ rpg }) {
   };
   const variasNoGrupo = Boolean(mesa) && grupoDe(mesa.fila, mesa.fundo).length > 1;
 
+  // Ctrl+K: ações da mesa. Só abre com a mesa carregada, sem outro diálogo e fora de campo de texto
+  useEffect(() => {
+    const tecla = (e) => {
+      if (e.defaultPrevented || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      if (!mesa || dialogo || e.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      setDialogo({ tipo: "acoes" });
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [mesa, dialogo]);
+
+  // montadas só com a caixinha aberta (fechada não trabalha); nada que apague
+  function acoesDaMesa() {
+    const tocando = new Set(live.tocando.map((s) => s.id));
+    const fixas = [
+      live.aberta
+        ? { id: "live", nome: "Live aberta", palavras: ["live", "tela"], icone: "live", desabilitada: true, fazer: () => {} }
+        : { id: "live", nome: "Abrir tela da live", palavras: ["live", "tela", "transmissão"], icone: "live", fazer: live.abrir },
+      ...(mesa.abertura
+        ? [
+            live.emAbertura
+              ? { id: "abertura", nome: "Pular abertura", palavras: ["abertura", "pular"], icone: "proxima", fazer: () => live.enviar({ t: "pularAbertura" }) }
+              : { id: "abertura", nome: "Começar a live", palavras: ["abertura", "começar", "live"], icone: "tocar", fazer: comecarAbertura },
+          ]
+        : []),
+      {
+        id: "parar",
+        nome: "Parar tudo",
+        palavras: ["parar tudo", "silêncio", "som", "música", "calar"],
+        icone: "parar",
+        desabilitada: !live.tocando.length && !live.emAbertura,
+        fazer: () => live.enviar({ t: "pararTudo" }),
+      },
+      { id: "imagens", nome: "Imagens da live", palavras: ["imagem", "fundo", "fila"], icone: "imagem", fazer: abrirImagens },
+      ...(variasNoGrupo
+        ? [
+            { id: "anterior", nome: "Imagem anterior", palavras: ["imagem", "voltar", "fundo"], icone: "anterior", fazer: () => mostrarVizinha(-1) },
+            { id: "proxima", nome: "Próxima imagem", palavras: ["imagem", "avançar", "fundo"], icone: "proxima", fazer: () => mostrarVizinha(1) },
+          ]
+        : []),
+      ...(mesa.fundo
+        ? [{ id: "tirar-fundo", nome: "Tirar a imagem da live", palavras: ["imagem", "fundo", "limpar"], icone: "fechar", fazer: () => mostrar(null) }]
+        : []),
+      { id: "portraits", nome: "Portraits", palavras: ["câmera", "jogadores", "retrato"], icone: "pessoa", fazer: abrirPortraits },
+      ...mesa.listas.map((l) => ({ id: `lista-${l.id}`, nome: `Abrir a lista ${l.nome}`, palavras: ["lista"], icone: "musica", fazer: () => abrirLista(l) })),
+      { id: "nova-lista", nome: "Nova lista", palavras: ["lista", "criar"], icone: "mais", fazer: () => setDialogo({ tipo: "nova" }) },
+    ];
+    const sons = mesa.listas.flatMap((l) =>
+      l.sons.map((s) =>
+        tocando.has(s.id)
+          ? { id: `som-${l.id}-${s.id}`, nome: `Parar: ${s.nome}`, palavras: [l.nome, "parar"], icone: "parar", fazer: () => live.enviar({ t: "parar", id: s.id }) }
+          : { id: `som-${l.id}-${s.id}`, nome: `Tocar: ${s.nome}`, palavras: [l.nome, "tocar"], icone: "tocar", fazer: () => contexto.tocar(s) },
+      ),
+    );
+    return { fixas, sons };
+  }
+
   return (
     <div className="mesa">
       <header className="barra mesa-barra">
@@ -468,6 +527,8 @@ function MesaDoRpg({ rpg }) {
       </footer>
 
       {mesa && <Dicas tela="mesa" passos={DICAS} />}
+
+      {dialogo?.tipo === "acoes" && mesa && <BuscaMesa {...acoesDaMesa()} aoFechar={fechar} />}
 
       {dialogo?.tipo === "nova" && (
         <PedirNome

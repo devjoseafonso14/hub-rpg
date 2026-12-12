@@ -3,10 +3,12 @@ import { listMoldes, loadMolde } from "../api";
 import BotaoIcone from "../components/BotaoIcone";
 import { acharCaixas, escalaParaAchar, semRepetir } from "./acharCaixas.js";
 import { ArvoreContexto } from "./arvoreContexto.js";
-import { FundoDaFolha } from "./FichaNoMolde.jsx";
+import { FundoDaFolha, lugarComLetra, TextoDaCaixa } from "./FichaNoMolde.jsx";
+import { usarHistorico } from "./historico.js";
+import { Perguntar } from "../components/Dialogo";
 import { normalizar } from "./campos.js";
 import {
-  LIM, LIM_D, LIM_E, aprenderDe, caixaDoArrasto, comFonte, dividir, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar, rotuloDaCaixa, sugerirCampo,
+  LIM, LIM_D, LIM_E, aprenderDe, aplicarTema, caixaDoArrasto, caixasComEstilo, caixasComFonte, comFonte, comVisual, LIM_V, TEMAS, dividir, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar, rotuloDaCaixa, semFonteNasCaixas, sugerirCampo,
 } from "./moldes.js";
 
 /**
@@ -130,8 +132,13 @@ const lugar = (c) => ({ left: `${c.x}%`, top: `${c.y}%`, width: `${c.l}%`, heigh
  * no Salvar da faixa. Arrastar no vazio cria uma caixa; arrastar a caixa move; o canto muda o tamanho;
  * setas movem 0,5% e Delete tira. Os ouvintes de ponteiro só existem durante o arrasto.
  */
-export default function EditorMolde({ rpg, molde, setMolde, campos }) {
+export default function EditorMolde({ rpg, molde, setMolde: trocarMolde, campos }) {
+  // T2: toda mudança passa pelo histórico (Ctrl+Z / Ctrl+Y); fechar o editor descarta o histórico
+  const hist = usarHistorico(molde, trocarMolde);
+  const setMolde = hist.mudar;
   const [sel, setSel] = useState(null); // { f, k } da caixa escolhida
+  const [tema, setTema] = useState(null); // T2: tema esperando a confirmação
+  const [caixaAberta, setCaixaAberta] = useState(false); // T2: "Caixa…" aberto na barra
   const [nova, setNova] = useState(null); // { f, caixa } esperando o campo
   const [folhaNova, setFolhaNova] = useState("");
   const [paginaNova, setPaginaNova] = useState(1);
@@ -139,6 +146,8 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
   const [procurando, setProcurando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [textos, setTextos] = useState({}); // fase E2: rótulos do PDF por folha (índice)
+  const [letraCopiada, setLetraCopiada] = useState(null); // T1: { fonte } copiada (só na memória)
+  const [todasDoMolde, setTodasDoMolde] = useState(false); // T1: confirmando "Todas usam a do molde"
   const aprendidos = useAprendidos(rpg);
   const rotulosDa = (f) => textos[f] ?? [];
   /** Caixa (sem campo) → com o rótulo do PDF ao lado e o campo sugerido, se houver. */
@@ -188,9 +197,25 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
   const mudarPagina = (f, pagina) => setMolde({ ...molde, folhas: molde.folhas.map((x, i) => (i === f ? { ...x, pagina } : x)) });
   const opcoes = useMemo(() => campos.lista.filter((n) => n.tipo !== "grupo").map((n) => n.caminho), [campos]);
 
-  const mudarCaixas = (f, fn) => setMolde({ ...molde, folhas: molde.folhas.map((x, i) => (i === f ? { ...x, caixas: fn(x.caixas) } : x)) });
+  const mudarCaixas = (f, fn, chave) => setMolde({ ...molde, folhas: molde.folhas.map((x, i) => (i === f ? { ...x, caixas: fn(x.caixas) } : x)) }, chave);
   const caixaSel = sel && molde.folhas[sel.f]?.caixas[sel.k];
-  const mudarSel = (fn) => mudarCaixas(sel.f, (cs) => cs.map((x, i) => (i === sel.k ? fn(x) : x)));
+  // `chave`: mudanças seguidas na mesma coisa (arrastar a cor) viram um passo só no desfazer
+  const mudarSel = (fn, chave) => mudarCaixas(sel.f, (cs) => cs.map((x, i) => (i === sel.k ? fn(x) : x)), chave && `c${sel.f}.${sel.k}.${chave}`);
+  const mudarMolde = (fn, chave) => setMolde(fn(molde), chave && `m.${chave}`);
+  function escolherTema(t) {
+    if (caixasComEstilo(molde) > 0) setTema(t);
+    else setMolde(aplicarTema(molde, t));
+  }
+  // T2: Ctrl+Z / Ctrl+Y (e Ctrl+Shift+Z) no editor, menos em campo de texto ou com pergunta aberta
+  function atalhos(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || tema || todasDoMolde) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) hist.desfazer();
+    else if (k === "y" || (k === "z" && e.shiftKey)) hist.refazer();
+    else return;
+    e.preventDefault();
+  }
   const usados = useMemo(() => new Set(molde.folhas.flatMap((f) => f.caixas.map((c) => c.campo))), [molde]);
   // o que pode ser somado num dado da caixa: números, valores, contas e saldos
   const numeros = useMemo(() => campos.lista.filter((n) => ["numero", "valor", "formula", "recurso"].includes(n.tipo)).map((n) => n.caminho), [campos]);
@@ -202,10 +227,19 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
   }
 
   return (
-    <div className="molde-editor">
-      <p className="apagado">
-        Arraste na imagem pra criar uma caixa e escolha o campo. Arraste a caixa pra mover, o canto pra mudar o tamanho; setas movem e Delete tira.
-      </p>
+    // soltar o mouse ou sair de um campo fecha o gesto: a cor arrastada depois vira um passo novo
+    <div className="molde-editor" tabIndex={-1} onKeyDown={atalhos} onPointerUpCapture={hist.soltar} onBlurCapture={hist.soltar}>
+      <div className="ficha-adicionar">
+        <span className="apagado">
+          Arraste na imagem pra criar uma caixa e escolha o campo. Arraste a caixa pra mover, o canto pra mudar o tamanho; setas movem e Delete tira.
+        </span>
+        <button className="botao botao-pequeno" disabled={!hist.podeDesfazer} onMouseDown={(e) => e.preventDefault()} onClick={hist.desfazer} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
+          ↶
+        </button>
+        <button className="botao botao-pequeno" disabled={!hist.podeRefazer} onMouseDown={(e) => e.preventDefault()} onClick={hist.refazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">
+          ↷
+        </button>
+      </div>
       <div className="molde-editor-corpo">
         <div className="molde">
       {molde.folhas.map((folha, f) => (
@@ -254,6 +288,18 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
             sugestoes={sugestoes?.f === f ? sugestoes.lista : null}
             aoTirarSugestao={(i) => setSugestoes((s0) => (s0.lista.length > 1 ? { ...s0, lista: s0.lista.filter((_, k) => k !== i) } : null))}
             aoTexto={ehPdf(folha.arquivo) ? (rs) => setTextos((t) => ({ ...t, [f]: rs })) : undefined}
+            fonte={molde.fonte}
+            visual={molde.visual}
+            barra={
+              caixaSel && sel.f === f ? (
+                <BarraDaCaixa
+                  caixa={caixaSel}
+                  aberta={caixaAberta}
+                  aoAbrir={() => setCaixaAberta((a) => !a)}
+                  aoMudar={mudarSel}
+                />
+              ) : null
+            }
           />
         </div>
       ))}
@@ -292,7 +338,25 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
                 valor={caixaSel.campo}
                 sugerido={caixaSel.rotulo ? sugerirCampo(caixaSel.rotulo, campos, aprendidos) : null}
                 aoMudar={(campo) => mudarSel((x) => ({ ...x, campo }))} />
-              <EscolherFonte dono={caixaSel} herdada rotulo="Letra desta caixa" aoMudar={(ch, v) => mudarSel((x) => comFonte(x, ch, v))} />
+              <EscolherFonte dono={caixaSel} herdada rotulo="Letra desta caixa" aoMudar={mudarSel} />
+              <EscolherVisual dono={caixaSel} herdada rotulo="Visual desta caixa" aoMudar={mudarSel} />
+              <div className="ficha-adicionar">
+                <button
+                  className="botao botao-pequeno"
+                  onClick={() => setLetraCopiada({ fonte: caixaSel.fonte, visual: caixaSel.visual })}
+                  title="Guarda a letra e o visual desta caixa pra colar em outras"
+                >
+                  Copiar letra e visual
+                </button>
+                <button
+                  className="botao botao-pequeno"
+                  disabled={!letraCopiada}
+                  title="Põe nesta caixa a letra e o visual copiados"
+                  onClick={() => mudarSel((x) => colarEstilo(x, letraCopiada))}
+                >
+                  Colar letra e visual
+                </button>
+              </div>
               <EscolherRolar rolar={caixaSel.rolar} numeros={numeros} aoMudar={(r) => mudarSel((x) => comRolar(x, r))} />
               <Dividir aoDividir={dividirSel} />
               <BotaoIcone icone="lixeira" rotulo="Tirar a caixa" onClick={tirarSel} />
@@ -300,7 +364,21 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
           ) : (
             <>
               <span className="apagado">Clique numa caixa pra escolher o campo, a letra e o dado dela.</span>
-              <EscolherFonte dono={molde} rotulo="Letra do molde todo" aoMudar={(ch, v) => setMolde(comFonte(molde, ch, v))} />
+              <fieldset className="ficha-adicionar">
+                <legend>Tema da ficha toda</legend>
+                {TEMAS.map((t) => (
+                  <button key={t.nome} className="botao botao-pequeno" onClick={() => escolherTema(t)}>
+                    {t.nome}
+                  </button>
+                ))}
+              </fieldset>
+              <EscolherFonte dono={molde} rotulo="Letra do molde todo" aoMudar={mudarMolde} />
+              <EscolherVisual dono={molde} rotulo="Visual das caixas (molde todo)" aoMudar={mudarMolde} />
+              {caixasComFonte(molde) > 0 && (
+                <button className="botao botao-pequeno" onClick={() => setTodasDoMolde(true)} title="Tira a letra própria de cada caixa">
+                  Todas usam a do molde ({caixasComFonte(molde)})
+                </button>
+              )}
             </>
           )}
         </aside>
@@ -317,6 +395,22 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
             + folha
           </button>
         </div>
+      )}
+      {tema && (
+        <Perguntar
+          titulo={`Usar o tema "${tema.nome}"?`}
+          texto={`${caixasComEstilo(molde)} caixa(s) com letra ou visual próprio voltam ao do tema. Dá pra desfazer com Ctrl+Z; só vale depois do Salvar.`}
+          aoCancelar={() => setTema(null)}
+          opcoes={[{ rotulo: "Usar o tema", principal: true, acao: () => (setTema(null), setMolde(aplicarTema(molde, tema))) }]}
+        />
+      )}
+      {todasDoMolde && (
+        <Perguntar
+          titulo="Todas as caixas usam a letra do molde?"
+          texto={`${caixasComFonte(molde)} caixa(s) perdem a letra própria (tamanho, posição, giro e cor). Só vale depois do Salvar.`}
+          aoCancelar={() => setTodasDoMolde(false)}
+          opcoes={[{ rotulo: "Usar a do molde", principal: true, acao: () => (setTodasDoMolde(false), setMolde(semFonteNasCaixas(molde))) }]}
+        />
       )}
     </div>
   );
@@ -391,35 +485,232 @@ function ListaCampos({ opcoes, usados, valor, sugerido, aoMudar }) {
   );
 }
 
-/** Tamanho (automático ou % da altura da caixa) e peso da letra. `herdada`: "do molde" no lugar de automático. */
-function EscolherFonte({ dono, rotulo, herdada, aoMudar }) {
-  const t = dono.fonte?.tamanho;
-  const p = dono.fonte?.peso;
-  const vazio = herdada ? "do molde" : "automático";
+/** Põe na caixa a letra e o visual copiados (o que não veio volta ao do molde). */
+function colarEstilo(c, copiado) {
+  const { fonte: _f, visual: _v, ...resto } = c;
+  return { ...resto, ...(copiado.fonte ? { fonte: copiado.fonte } : {}), ...(copiado.visual ? { visual: copiado.visual } : {}) };
+}
+
+const PCT = [30, 45, 60, 75, 90];
+const PTS = [8, 10, 12, 14, 18, 24, 36];
+const semTamanho = (d) => comFonte(comFonte(d, "tamanho", undefined), "pt", undefined);
+
+/**
+ * A letra (T1): tamanho máximo (automático, % da altura da caixa ou pontos; o texto encolhe até
+ * caber), peso, posição, giro e cor. `herdada`: "do molde" no lugar do padrão. `aoMudar(fn)` recebe
+ * o dono → dono novo.
+ */
+function EscolherFonte({ dono, rotulo, herdada, aoMudar, compacto }) {
+  const f = dono.fonte ?? {};
+  const tam = typeof f.pt === "number" ? `t${f.pt}` : f.tamanho === "auto" ? "auto" : typeof f.tamanho === "number" ? `p${f.tamanho}` : "";
+  const herda = (padrao) => (herdada ? "do molde" : padrao);
+  const pôr = (chave) => (e) => {
+    const v = e.target.value;
+    aoMudar((d) => comFonte(d, chave, v === "" ? undefined : chave === "giro" || chave === "peso" ? Number(v) : v));
+  };
+  function mudarTamanho(e) {
+    const v = e.target.value;
+    if (v === "") aoMudar(semTamanho);
+    else if (v === "auto") aoMudar((d) => comFonte(d, "tamanho", "auto"));
+    else aoMudar((d) => comFonte(d, v[0] === "t" ? "pt" : "tamanho", Number(v.slice(1))));
+  }
   return (
-    <fieldset className="ficha-adicionar">
-      <legend>{rotulo}</legend>
-      <select
-        className="campo campo-pequeno"
-        aria-label="Tamanho da letra"
-        value={t === undefined ? "" : String(t)}
-        onChange={(e) => aoMudar("tamanho", e.target.value === "" ? undefined : e.target.value === "auto" ? "auto" : Number(e.target.value))}
-      >
-        <option value="">{vazio}</option>
+    <Grupo compacto={compacto} rotulo={rotulo}>
+      <select className="campo campo-pequeno" aria-label="Tamanho da letra (o máximo; texto longo encolhe)" title="Tamanho máximo: texto longo encolhe até caber" value={tam} onChange={mudarTamanho}>
+        <option value="">{herda("automático")}</option>
         {herdada && <option value="auto">automático</option>}
-        {[30, 45, 60, 75, 90].map((n) => (
-          <option key={n} value={n}>
+        {PTS.map((n) => (
+          <option key={`t${n}`} value={`t${n}`}>
+            {n} pt
+          </option>
+        ))}
+        {typeof f.pt === "number" && !PTS.includes(f.pt) && <option value={tam}>{f.pt} pt</option>}
+        {PCT.map((n) => (
+          <option key={`p${n}`} value={`p${n}`}>
             {n}% da caixa
           </option>
         ))}
-        {typeof t === "number" && ![30, 45, 60, 75, 90].includes(t) && <option value={t}>{t}% da caixa</option>}
+        {typeof f.tamanho === "number" && !PCT.includes(f.tamanho) && <option value={tam}>{f.tamanho}% da caixa</option>}
       </select>
-      <select className="campo campo-pequeno" aria-label="Peso da letra" value={p === undefined ? "" : String(p)} onChange={(e) => aoMudar("peso", e.target.value === "" ? undefined : Number(e.target.value))}>
-        <option value="">{herdada ? "do molde" : "normal"}</option>
-        <option value="400">normal</option>
-        <option value="700">negrito</option>
+      {compacto ? (
+        <button
+          className="botao botao-pequeno molde-barra-b"
+          aria-pressed={f.peso === 700}
+          aria-label="Negrito"
+          title="Negrito"
+          onClick={() => aoMudar((d) => comFonte(d, "peso", f.peso === 700 ? undefined : 700))}
+        >
+          B
+        </button>
+      ) : (
+        <select className="campo campo-pequeno" aria-label="Peso da letra" value={f.peso === undefined ? "" : String(f.peso)} onChange={pôr("peso")}>
+          <option value="">{herda("normal")}</option>
+          <option value="400">normal</option>
+          <option value="700">negrito</option>
+        </select>
+      )}
+      <select className="campo campo-pequeno" aria-label="Texto na horizontal" value={f.alinhar ?? ""} onChange={pôr("alinhar")}>
+        <option value="">{herda("no centro")}</option>
+        <option value="esquerda">à esquerda</option>
+        <option value="centro">no centro</option>
+        <option value="direita">à direita</option>
+      </select>
+      <select className="campo campo-pequeno" aria-label="Texto na vertical" value={f.vertical ?? ""} onChange={pôr("vertical")}>
+        <option value="">{herda("no meio")}</option>
+        <option value="cima">em cima</option>
+        <option value="meio">no meio</option>
+        <option value="baixo">embaixo</option>
+      </select>
+      <select className="campo campo-pequeno" aria-label="Direção do texto" value={f.giro === undefined ? "" : String(f.giro)} onChange={pôr("giro")}>
+        <option value="">{herda("normal")}</option>
+        <option value="0">normal</option>
+        <option value="90">girado pra baixo</option>
+        <option value="270">girado pra cima</option>
+      </select>
+      <input type="color" className="campo-cor" aria-label="Cor da letra" title="Cor da letra" value={f.cor ?? "#111111"} onChange={(e) => aoMudar((d) => comFonte(d, "cor", e.target.value), "cor")} />
+      {f.cor && !compacto && (
+        <button className="botao botao-pequeno" onClick={() => aoMudar((d) => comFonte(d, "cor", undefined))}>
+          {herdada ? "cor do molde" : "sem cor"}
+        </button>
+      )}
+    </Grupo>
+  );
+}
+
+/** Um grupo de opções: com título no painel; sem nada na barra da caixa. */
+function Grupo({ compacto, rotulo, children }) {
+  if (compacto) return children;
+  return (
+    <fieldset className="ficha-adicionar">
+      <legend>{rotulo}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+const NOMES_BORDA = ["nenhuma", "fina", "média", "grossa"];
+const NOMES_CANTOS = ["retos", "pouco arredondados", "arredondados", "pílula"];
+const NOMES_ESPACO = ["nenhum", "pouco", "médio"];
+
+/**
+ * T2: o visual da caixa (fundo e transparência, borda e cor, cantos, sombra, espaço por dentro).
+ * `herdada`: "do molde" no lugar do padrão. `aoMudar(fn, chave?)`: a chave junta o arrastar da cor
+ * e da transparência num passo só do desfazer.
+ */
+function EscolherVisual({ dono, rotulo, herdada, aoMudar }) {
+  const v = dono.visual ?? {};
+  const herda = (padrao) => (herdada ? "do molde" : padrao);
+  const pôr = (chave, valor, junta) => aoMudar((d) => comVisual(d, chave, valor), junta);
+  const numero = (chave) => (e) => pôr(chave, e.target.value === "" ? undefined : Number(e.target.value));
+  const opcoes = (nomes) => nomes.map((n, i) => (
+    <option key={i} value={i}>
+      {n}
+    </option>
+  ));
+  return (
+    <fieldset className="ficha-adicionar">
+      <legend>{rotulo}</legend>
+      <label className="apagado">
+        fundo{" "}
+        <input type="color" className="campo-cor" aria-label="Cor do fundo da caixa" value={v.fundo ?? "#ffffff"} onChange={(e) => pôr("fundo", e.target.value, "fundo")} />
+      </label>
+      {v.fundo && (
+        <>
+          <input
+            type="range"
+            min={LIM_V.opacoMin}
+            max={LIM_V.opacoMax}
+            step={5}
+            aria-label="Quanto o fundo cobre (0 = transparente)"
+            title={`Fundo: ${v.opaco ?? 100}%`}
+            value={v.opaco ?? 100}
+            onChange={(e) => pôr("opaco", Number(e.target.value), "opaco")}
+          />
+          <button className="botao botao-pequeno" onClick={() => aoMudar((d) => comVisual(comVisual(d, "fundo", undefined), "opaco", undefined))}>
+            {herdada ? "fundo do molde" : "sem fundo"}
+          </button>
+        </>
+      )}
+      <select className="campo campo-pequeno" aria-label="Borda da caixa" value={v.borda === undefined ? "" : String(v.borda)} onChange={numero("borda")}>
+        <option value="">{herda("sem borda")}</option>
+        {opcoes(NOMES_BORDA.map((n) => `borda ${n}`))}
+      </select>
+      {!!v.borda && (
+        <input type="color" className="campo-cor" aria-label="Cor da borda" title="Cor da borda" value={v.corBorda ?? "#333333"} onChange={(e) => pôr("corBorda", e.target.value, "corBorda")} />
+      )}
+      <select className="campo campo-pequeno" aria-label="Cantos da caixa" value={v.cantos === undefined ? "" : String(v.cantos)} onChange={numero("cantos")}>
+        <option value="">{herda("cantos retos")}</option>
+        {opcoes(NOMES_CANTOS.map((n) => `cantos ${n}`))}
+      </select>
+      <select
+        className="campo campo-pequeno"
+        aria-label="Sombra da caixa"
+        value={v.sombra === undefined ? "" : v.sombra ? "1" : "0"}
+        onChange={(e) => pôr("sombra", e.target.value === "" ? undefined : e.target.value === "1")}
+      >
+        <option value="">{herda("sem sombra")}</option>
+        <option value="0">sem sombra</option>
+        <option value="1">sombra suave</option>
+      </select>
+      <select className="campo campo-pequeno" aria-label="Espaço por dentro da caixa" value={v.espaco === undefined ? "" : String(v.espaco)} onChange={numero("espaco")}>
+        <option value="">{herda("sem espaço por dentro")}</option>
+        {opcoes(NOMES_ESPACO.map((n) => `espaço ${n}`))}
       </select>
     </fieldset>
+  );
+}
+
+/**
+ * T2: onde a barra fica: colada em cima da caixa (embaixo, se a caixa está no topo da folha), presa
+ * dentro da folha também na horizontal. Só pelas % da caixa, sem medir a tela.
+ */
+function LugarDaBarra({ caixa, children }) {
+  const embaixo = caixa.y < 12;
+  const pelaDireita = caixa.x + caixa.l / 2 > 50;
+  // presa na folha no eixo X: a barra nunca passa da borda (quebra em mais linhas se precisar)
+  const direita = Math.max(0, 100 - caixa.x - caixa.l);
+  const style = {
+    ...(embaixo ? { top: `${caixa.y + caixa.a}%` } : { bottom: `${100 - caixa.y}%` }),
+    ...(pelaDireita ? { right: `${direita}%`, maxWidth: `${100 - direita}%` } : { left: `${caixa.x}%`, maxWidth: `${100 - caixa.x}%` }),
+  };
+  return (
+    <div className="molde-barra-lugar" style={style}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * T2: a barra da caixa escolhida: tamanho, negrito, posição, giro, cor e "Caixa…" (o visual). Não
+ * pega o foco ao aparecer; setas andam entre os botões; Esc volta o foco à caixa. Clicar nela não
+ * cria nem tira a escolha da caixa.
+ */
+function BarraDaCaixa({ caixa, aberta, aoAbrir, aoMudar }) {
+  function teclas(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.currentTarget.closest(".molde-folha")?.querySelector(".molde-escolhida")?.focus();
+      return;
+    }
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.target.tagName !== "BUTTON") return;
+    const itens = [...e.currentTarget.querySelectorAll(".molde-barra-linha > button, .molde-barra-linha > select, .molde-barra-linha > input")];
+    const i = itens.indexOf(e.target);
+    const prox = itens[(i + (e.key === "ArrowRight" ? 1 : -1) + itens.length) % itens.length];
+    if (prox) {
+      e.preventDefault();
+      prox.focus();
+    }
+  }
+  return (
+    <div className="molde-barra" role="toolbar" aria-label="Letra e visual da caixa" onPointerDown={(e) => e.stopPropagation()} onKeyDown={teclas}>
+      <div className="molde-barra-linha">
+        <EscolherFonte dono={caixa} herdada compacto aoMudar={aoMudar} />
+        <button className="botao botao-pequeno" aria-pressed={aberta} aria-expanded={aberta} onClick={aoAbrir} title="Fundo, borda, cantos, sombra e espaço da caixa">
+          Caixa…
+        </button>
+      </div>
+      {aberta && <EscolherVisual dono={caixa} herdada rotulo="Visual desta caixa" aoMudar={aoMudar} />}
+    </div>
   );
 }
 
@@ -488,7 +779,7 @@ function EscolherRolar({ rolar, numeros, aoMudar }) {
 }
 
 /** Uma folha no editor: o arrasto mexe no estilo direto (ref) e só grava no rascunho ao soltar. */
-function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa, aoTirar, sugestoes, aoTirarSugestao, aoTexto }) {
+function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa, aoTirar, sugestoes, aoTirarSugestao, aoTexto, fonte, visual, barra }) {
   const fantasma = useRef(null);
 
   function arrastar(e, modo, k) {
@@ -546,7 +837,7 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
         <div
           key={k}
           className={k === sel ? "molde-caixa molde-caixa-editar molde-escolhida" : "molde-caixa molde-caixa-editar"}
-          style={lugar(c)}
+          style={lugarComLetra(fonte, visual, c)}
           tabIndex={0}
           role="button"
           aria-label={`Caixa ${c.campo}`}
@@ -555,7 +846,7 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
           onFocus={() => aoEscolher(k)}
           onKeyDown={(e) => teclas(e, k)}
         >
-          <span className="molde-texto">{c.campo ? c.campo.split(".").at(-1) : "?"}</span>
+          <TextoDaCaixa fonte={fonte} visual={visual} caixa={c} textos={c.campo ? c.campo.split(".").at(-1) : "?"} />
           {k === sel && <span className="molde-canto" onPointerDown={(e) => arrastar(e, "tamanho", k)} />}
         </div>
       ))}
@@ -573,6 +864,7 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
         </button>
       ))}
       <div ref={fantasma} className="molde-caixa molde-caixa-editar molde-fantasma" hidden />
+      {sel !== null && folha.caixas[sel] && barra && <LugarDaBarra caixa={folha.caixas[sel]}>{barra}</LugarDaBarra>}
     </FundoDaFolha>
   );
 }

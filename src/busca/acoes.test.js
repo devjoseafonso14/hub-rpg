@@ -68,3 +68,10 @@ test("Enter no campo nunca faz ação sem \">\"", () => {
   assert.equal(alvoDoEnter(">salvar", true), "acao");
   assert.equal(alvoDoEnter(" > parar", false), "acao");
 });
+
+test("procurarAcoes aceita outro limite (mesa)", () => {
+  const muitas = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, nome: `Tocar: som ${i}`, palavras: [] }));
+  assert.equal(procurarAcoes(muitas, "tocar").length, 5);
+  assert.equal(procurarAcoes(muitas, "tocar", 8).length, 8);
+  assert.equal(procurarAcoes(muitas, ">tocar", 8).length, 12);
+});

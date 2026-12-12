@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import BotaoIcone from "../components/BotaoIcone";
 import { extensao } from "../viewers/caminhos";
 import { useUrlArquivo } from "../viewers/arquivos";
@@ -6,7 +6,7 @@ import { rotuloCurto } from "./CartoesFicha.jsx";
 import { formatar } from "./campos.js";
 import { rotuloDoEfeito } from "./efeitos.js";
 import { mexer } from "./estado.js";
-import { ehPdf, estiloDaFonte, rolagemDaCaixa } from "./moldes.js";
+import { ehPdf, estiloDaCaixa, estiloDoVisual, numeroDaRazao, posicaoDoTexto, rolagemDaCaixa, visualDaCaixa } from "./moldes.js";
 import PaginaPdf from "./PaginaPdf.jsx";
 
 /**
@@ -14,6 +14,9 @@ import PaginaPdf from "./PaginaPdf.jsx";
  * Dá a proporção da folha pro wrapper, pra caixas em % caírem no lugar certo. Falha = aviso +
  * `aoErro` (a faixa cai nos cartões); nada é gravado.
  */
+/** T1: a proporção (largura / altura) da folha, pras caixas acharem a letra que cabe. */
+export const RazaoDaFolha = createContext(0.7);
+
 export function FundoDaFolha({ rpg, folha, children, aoErro, aoTexto, ...resto }) {
   const [razao, setRazao] = useState(null);
   const [falha, setFalha] = useState(null);
@@ -26,7 +29,7 @@ export function FundoDaFolha({ rpg, folha, children, aoErro, aoTexto, ...resto }
   return (
     <div className="molde-folha" style={razao ? { aspectRatio: razao } : undefined} {...resto}>
       <Fundo rpg={rpg} folha={folha} aoRazao={setRazao} aoFalha={setFalha} aoTexto={aoTexto} />
-      {razao && children}
+      {razao && <RazaoDaFolha.Provider value={numeroDaRazao(razao)}>{children}</RazaoDaFolha.Provider>}
     </div>
   );
 }
@@ -54,6 +57,26 @@ function FundoImagem({ rpg, folha, aoRazao, aoFalha }) {
 const lugar = (c) => ({ left: `${c.x}%`, top: `${c.y}%`, width: `${c.l}%`, height: `${c.a}%` });
 
 /**
+ * T1: o texto de uma caixa com a letra do molde e da caixa, encolhendo até caber. `textos` = jeitos
+ * de escrever (lista: um por linha ou com vírgula; fica o que der a letra maior).
+ */
+export function TextoDaCaixa({ fonte, visual, caixa, textos, children }) {
+  const razao = useContext(RazaoDaFolha);
+  const espaco = visualDaCaixa(visual, caixa.visual).espaco ?? 0;
+  const e = estiloDaCaixa(fonte, caixa.fonte, caixa, razao, textos, espaco);
+  // T3: `children(estilo)` desenha outra coisa (campo de digitar, etiquetas) com a mesma letra
+  if (typeof children === "function") return children(e.texto);
+  return (
+    <span className="molde-texto" style={e.texto}>
+      {e.conteudo}
+    </span>
+  );
+}
+
+/** T1/T2: o lugar da caixa, a posição do texto dentro dela e o visual (fundo, borda, cantos, sombra). */
+export const lugarComLetra = (fonte, visual, caixa) => ({ ...lugar(caixa), ...posicaoDoTexto(fonte, caixa.fonte), ...estiloDoVisual(visual, caixa.visual) });
+
+/**
  * A ficha desenhada em cima do molde (fase B, modo Usar): cada caixa mostra o campo dela, com − e +
  * que aparecem só ao passar o mouse (CSS) e dado que rola no clique. Folhas uma embaixo da outra.
  */
@@ -63,7 +86,7 @@ export default function FichaNoMolde({ rpg, molde, campos, calc, travado, mudar,
       {molde.folhas.map((f, i) => (
         <FundoDaFolha key={`${i}:${f.arquivo}:${f.pagina}`} rpg={rpg} folha={f} aoErro={aoErro}>
           {f.caixas.map((c, k) => (
-            <Caixa key={k} caixa={c} fonte={molde.fonte} campos={campos} calc={calc} travado={travado} mudar={mudar} aoRolar={aoRolar} aoRolarPartes={aoRolarPartes} />
+            <Caixa key={k} caixa={c} fonte={molde.fonte} visual={molde.visual} campos={campos} calc={calc} travado={travado} mudar={mudar} aoRolar={aoRolar} aoRolarPartes={aoRolarPartes} />
           ))}
         </FundoDaFolha>
       ))}
@@ -71,12 +94,13 @@ export default function FichaNoMolde({ rpg, molde, campos, calc, travado, mudar,
   );
 }
 
-function Caixa({ caixa, fonte, campos, calc, travado, mudar, aoRolar, aoRolarPartes }) {
+function Caixa({ caixa, fonte, visual, campos, calc, travado, mudar, aoRolar, aoRolarPartes }) {
   const no = campos.porCaminho.get(caixa.campo);
   const r = no && calc.get(caixa.campo);
   if (!r) return null; // campo que esta ficha não tem: a faixa avisa quantas
   const c = caixa.campo;
-  const letra = estiloDaFonte(fonte, caixa.fonte);
+  const onde = lugarComLetra(fonte, visual, caixa);
+  const escrever = (textos) => <TextoDaCaixa fonte={fonte} visual={visual} caixa={caixa} textos={textos} />;
   // fase F: de onde vem o efeito de habilidade (o valor na caixa já vem com ele)
   const hab = r.deEfeitos?.length ? `\nEfeito de habilidade: ${r.deEfeitos.map(rotuloDoEfeito).join("; ")}` : "";
   // fase D: a caixa rola o dado dela (+ o campo somado), sem mudar nada na ficha
@@ -86,21 +110,32 @@ function Caixa({ caixa, fonte, campos, calc, travado, mudar, aoRolar, aoRolarPar
     return (
       <button
         className="molde-caixa molde-dado"
-        style={lugar(caixa)}
+        style={onde}
         disabled={!!rol.aviso}
         title={rol.aviso ? `Não rola: ${rol.aviso}` : `Rolar ${rol.texto}${hab}`}
         onClick={() => aoRolarPartes?.(`${rotuloCurto(campos, no)} (${rol.texto})`, rol.partes)}
       >
-        <span className="molde-texto" style={letra}>
-          {rol.aviso ? "⚠" : valor}
-        </span>
+        {escrever(rol.aviso ? "⚠" : valor)}
       </button>
     );
   }
   let texto;
+  let textos = null;
   let acoes = null;
   if (r.tipo === "numero" || r.tipo === "recurso") {
     texto = r.tipo === "recurso" ? `${formatar(r.atual)}/${formatar(r.max)}` : formatar(r.valor);
+    // T3: com a caixa clicada, a roda do mouse também mexe (só no estado em jogo, como o − e o +)
+    if (!travado) {
+      return (
+        <CaixaComRoda className="molde-caixa" style={onde} title={`${no.nome}: ${texto}${hab}`} aoGirar={(d) => mudar((e) => mexer(e, c, r.ficha, d))}>
+          {escrever(texto)}
+          <span className="molde-acoes">
+            <BotaoIcone icone="menos" rotulo={`Menos 1 em ${no.nome}`} onClick={() => mudar((d) => mexer(d, c, r.ficha, -1))} />
+            <BotaoIcone icone="mais" rotulo={`Mais 1 em ${no.nome}`} onClick={() => mudar((d) => mexer(d, c, r.ficha, 1))} />
+          </span>
+        </CaixaComRoda>
+      );
+    }
     acoes = (
       <span className="molde-acoes">
         <BotaoIcone icone="menos" rotulo={`Menos 1 em ${no.nome}`} disabled={travado} onClick={() => mudar((d) => mexer(d, c, r.ficha, -1))} />
@@ -110,16 +145,45 @@ function Caixa({ caixa, fonte, campos, calc, travado, mudar, aoRolar, aoRolarPar
   } else if (r.tipo === "formula" || r.tipo === "valor") texto = formatar(r.valor);
   else if (r.tipo === "dados") {
     return (
-      <button className="molde-caixa molde-dado" style={lugar(caixa)} title={`Rolar ${no.nome}: ${r.texto}${hab}`} onClick={() => aoRolar(rotuloCurto(campos, no), c)}>
-        <span className="molde-texto" style={letra}>{r.texto}</span>
+      <button className="molde-caixa molde-dado" style={onde} title={`Rolar ${no.nome}: ${r.texto}${hab}`} onClick={() => aoRolar(rotuloCurto(campos, no), c)}>
+        {escrever(r.texto)}
       </button>
     );
-  } else if (r.tipo === "lista") texto = r.itens.join(", ");
+  } else if (r.tipo === "lista") {
+    texto = r.itens.join(", ");
+    textos = [r.itens.join("\n"), texto]; // um por linha ou com vírgula: fica o que der a letra maior
+  }
   else texto = r.texto ?? "";
   return (
-    <div className="molde-caixa" style={lugar(caixa)} title={`${no.nome}: ${texto}${hab}`}>
-      <span className="molde-texto" style={letra}>{texto}</span>
+    <div className="molde-caixa" style={onde} title={`${no.nome}: ${texto}${hab}`}>
+      {escrever(textos ?? texto)}
       {acoes}
+    </div>
+  );
+}
+
+/**
+ * T3: caixa que aceita a roda do mouse só enquanto está em foco (clicada): o ouvinte não é passivo,
+ * pra segurar a rolagem da página, e só existe nesse tempo.
+ */
+function CaixaComRoda({ aoGirar, children, ...resto }) {
+  const ref = useRef(null);
+  const [foco, setFoco] = useState(false);
+  const girar = useRef(aoGirar);
+  girar.current = aoGirar;
+  useEffect(() => {
+    const el = ref.current;
+    if (!foco || !el) return;
+    const roda = (e) => {
+      e.preventDefault();
+      girar.current(e.deltaY < 0 ? 1 : -1);
+    };
+    el.addEventListener("wheel", roda, { passive: false });
+    return () => el.removeEventListener("wheel", roda);
+  }, [foco]);
+  return (
+    <div ref={ref} tabIndex={0} onFocus={() => setFoco(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFoco(false)} {...resto}>
+      {children}
     </div>
   );
 }

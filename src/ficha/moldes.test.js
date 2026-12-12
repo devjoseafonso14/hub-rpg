@@ -92,7 +92,7 @@ test("PDF como fundo (fase C): aceito, medido antes de ler e erros com texto cur
 });
 
 test("fase D: rolar da caixa soma o campo em jogo e avisa se ele não existe", async () => {
-  const { rolagemDaCaixa, estiloDaFonte, comFonte } = await import("./moldes.js");
+  const { rolagemDaCaixa, comFonte } = await import("./moldes.js");
   const { calcular } = await import("./campos.js");
   const campos = lerCampos({ força: 3, nome: "Lia", valores: ["força"] });
   const calc = calcular(campos, null);
@@ -102,8 +102,6 @@ test("fase D: rolar da caixa soma o campo em jogo e avisa se ele não existe", a
   assert.ok(rolagemDaCaixa({ qtd: 1, lados: 20, soma: "sumiu" }, campos, calc).aviso);
   assert.ok(rolagemDaCaixa({ qtd: 1, lados: 20, soma: "nome" }, campos, calc).aviso);
   assert.deepEqual(rolagemDaCaixa({ qtd: 2, lados: 6, soma: null }, campos, calc).partes, [{ sinal: 1, dado: { n: 2, m: 6 } }]);
-  assert.deepEqual(estiloDaFonte({ tamanho: 50, peso: 700 }, { peso: 400 }), { fontSize: "50cqh", fontWeight: 400 });
-  assert.deepEqual(estiloDaFonte(undefined, { tamanho: "auto" }), {});
   // sem chave vazia: tirar a última propriedade tira a fonte
   assert.deepEqual(comFonte(comFonte({ campo: "x" }, "peso", 700), "peso", undefined), { campo: "x" });
 });
@@ -159,4 +157,208 @@ test("fase E2: rótulo ao lado ou em cima, empate fixo e sugestão sem chute", a
   const itens = [{ str: "FORÇA", transform: [10, 0, 0, 10, 50, 100], width: 40 }, { str: "12", transform: [10, 0, 0, 10, 0, 0], width: 5 }];
   const rs = rotulosDosItens(itens, (m) => m, 200, 200);
   assert.deepEqual(rs, [{ texto: "FORÇA", x: 25, y: 45, l: 20, a: 5 }]);
+});
+
+test("T1: a letra da caixa vence a do molde chave a chave; % e pontos contam como uma só", async () => {
+  const { fonteDaCaixa, comFonte, posicaoDoTexto, semFonteNasCaixas, caixasComFonte } = await import("./moldes.js");
+  assert.deepEqual(fonteDaCaixa({ tamanho: 50, peso: 700, cor: "#112233" }, { pt: 12, peso: 400 }), { pt: 12, peso: 400, cor: "#112233" });
+  assert.deepEqual(fonteDaCaixa({ pt: 12, alinhar: "esquerda" }, { tamanho: "auto" }), { tamanho: "auto", alinhar: "esquerda" });
+  assert.deepEqual(fonteDaCaixa({ pt: 12 }, { giro: 90 }), { pt: 12, giro: 90 });
+  assert.deepEqual(fonteDaCaixa(undefined, undefined), {});
+  // pôr pontos tira o %, e o contrário
+  assert.deepEqual(comFonte({ fonte: { tamanho: 50, peso: 700 } }, "pt", 12), { fonte: { peso: 700, pt: 12 } });
+  assert.deepEqual(comFonte({ fonte: { pt: 12 } }, "tamanho", "auto"), { fonte: { tamanho: "auto" } });
+  assert.deepEqual(posicaoDoTexto({ alinhar: "esquerda" }, { vertical: "baixo" }), { justifyContent: "flex-start", alignItems: "flex-end" });
+  assert.deepEqual(posicaoDoTexto(undefined, undefined), {});
+  const m = { versao: 1, nome: "M", folhas: [{ arquivo: "a.png", pagina: 1, caixas: [{ campo: "a", x: 0, y: 0, l: 5, a: 5, fonte: { pt: 9 }, rolar: { qtd: 1, lados: 6 } }, { campo: "b", x: 0, y: 0, l: 5, a: 5 }] }] };
+  assert.equal(caixasComFonte(m), 1);
+  const sem = semFonteNasCaixas(m);
+  assert.equal(caixasComFonte(sem), 0);
+  assert.deepEqual(sem.folhas[0].caixas[0], { campo: "a", x: 0, y: 0, l: 5, a: 5, rolar: { qtd: 1, lados: 6 } });
+  assert.equal(sem.folhas[0].caixas[1], m.folhas[0].caixas[1]);
+});
+
+test("T1: o texto encolhe até caber, nunca passa do máximo e o automático tem teto", async () => {
+  const { letraQueCabe, estiloDaCaixa, numeroDaRazao } = await import("./moldes.js");
+  // texto curto em caixa larga: fica no máximo
+  assert.equal(letraQueCabe("12", 10, 0.7), 0.7);
+  // texto vazio: o máximo (nada a caber)
+  assert.equal(letraQueCabe("", 2, 0.5), 0.5);
+  // texto longo em caixa larga e baixa: encolhe
+  const longo = "Motorista de aplicativo nas horas vagas";
+  const s = letraQueCabe(longo, 8, 0.7);
+  assert.ok(s < 0.7 && s > 0.05, `encolheu: ${s}`);
+  // e cabe de verdade na conta (largura 0,6 por letra, folga 15%)
+  assert.ok(letraQueCabe(longo, 8, s) === s);
+  // mais texto, letra menor
+  assert.ok(letraQueCabe(longo + " " + longo, 8, 0.7) < s);
+  // palavra única maior que a linha quebra no meio e ainda cabe
+  assert.ok(letraQueCabe("a".repeat(80), 1, 0.7) > 0);
+  assert.equal(numeroDaRazao("1000 / 500"), 2);
+  assert.equal(numeroDaRazao("quebrado"), 0.7);
+  // caixa enorme (meia folha A4 de pé) com texto curto: o automático para em 14 pt
+  const grande = { l: 50, a: 50 };
+  const razao = 595 / 842;
+  const alturaNaFolha = 0.5 / razao; // em larguras da folha
+  const auto = estiloDaCaixa(undefined, undefined, grande, razao, "Oi");
+  assert.equal(auto.texto.fontSize, `${Math.round((14 / 595 / alturaNaFolha) * 10000) / 100}cqh`);
+  // pontos: o mesmo tamanho na folha em caixas de alturas diferentes
+  const em = (c) => (parseFloat(estiloDaCaixa({ pt: 12 }, undefined, c, razao, "Oi").texto.fontSize) / 100) * (c.a / 100 / razao);
+  assert.ok(Math.abs(em({ l: 30, a: 5 }) - em({ l: 30, a: 20 })) < 1e-4);
+  assert.ok(Math.abs(em({ l: 30, a: 5 }) - 12 / 595) < 1e-4);
+  // %: fração da altura da caixa
+  assert.equal(estiloDaCaixa({ tamanho: 50 }, undefined, { l: 30, a: 10 }, razao, "Oi").texto.fontSize, "50cqh");
+  // giro: mede pela largura (cqw) e escreve de lado
+  const deLado = estiloDaCaixa({ giro: 270, peso: 700, cor: "#123456" }, undefined, { l: 3, a: 40 }, razao, "Força");
+  assert.match(deLado.texto.fontSize, /cqw$/);
+  assert.equal(deLado.texto.writingMode, "vertical-rl");
+  assert.equal(deLado.texto.transform, "rotate(180deg)");
+  assert.equal(deLado.texto.fontWeight, 700);
+  assert.equal(deLado.texto.color, "#123456");
+  assert.equal(estiloDaCaixa({ giro: 90 }, undefined, { l: 3, a: 40 }, razao, "x").texto.transform, undefined);
+});
+
+test("T1: lista um item por linha em caixa alta, com vírgula em caixa de uma linha", async () => {
+  const { estiloDaCaixa } = await import("./moldes.js");
+  const itens = ["Furtividade", "Atletismo", "Intuição", "Medicina"];
+  const textos = [itens.join("\n"), itens.join(", ")];
+  const razao = 595 / 842;
+  assert.equal(estiloDaCaixa(undefined, undefined, { l: 40, a: 30 }, razao, textos).conteudo, textos[0]);
+  assert.equal(estiloDaCaixa(undefined, undefined, { l: 80, a: 2 }, razao, textos).conteudo, textos[1]);
+});
+
+test("T2: o visual da caixa vence o do molde chave a chave e vira CSS sem texto livre", async () => {
+  const { estiloDoVisual, comVisual, rgba, visualDaCaixa } = await import("./moldes.js");
+  assert.equal(rgba("#ff8000", 50), "rgba(255, 128, 0, 0.5)");
+  assert.equal(rgba("#000000"), "rgba(0, 0, 0, 1)");
+  assert.deepEqual(estiloDoVisual(undefined, undefined), {});
+  const m = { fundo: "#ffffff", opaco: 85, borda: 1, corBorda: "#9a9a9a", cantos: 2, sombra: true };
+  assert.deepEqual(estiloDoVisual(m, undefined), {
+    background: "rgba(255, 255, 255, 0.85)",
+    border: "1px solid rgba(154, 154, 154, 1)",
+    borderRadius: "10px",
+    boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
+  });
+  // a caixa desliga o que o molde tem (opaco 0, borda 0, cantos 0, sem sombra)
+  assert.deepEqual(estiloDoVisual(m, { opaco: 0, borda: 0, cantos: 0, sombra: false }), { background: "rgba(255, 255, 255, 0)" });
+  assert.deepEqual(visualDaCaixa({ fundo: "#000000", espaco: 1 }, { espaco: 2 }), { fundo: "#000000", espaco: 2 });
+  // sem chave vazia
+  assert.deepEqual(comVisual(comVisual({ campo: "x" }, "borda", 2), "borda", undefined), { campo: "x" });
+});
+
+test("T2: temas passam na validação, têm contraste e aplicar tira o estilo das caixas", async () => {
+  const { TEMAS, aplicarTema, caixasComEstilo, validarMolde } = await import("./moldes.js");
+  const luz = (hex) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  // o fundo do tema sobre papel branco
+  const sobreBranco = (hex, opaco) => {
+    const a = (opaco ?? 100) / 100;
+    return "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + 255 * (1 - a)).toString(16).padStart(2, "0")).join("");
+  };
+  const base = { versao: 1, nome: "M", folhas: [{ arquivo: "a.png", pagina: 1, caixas: [{ campo: "a", x: 0, y: 0, l: 5, a: 5, fonte: { pt: 9 }, visual: { borda: 1 }, rolar: { qtd: 1, lados: 6 } }, { campo: "b", x: 0, y: 0, l: 5, a: 5 }] }] };
+  for (const t of TEMAS) {
+    const m = aplicarTema(base, t);
+    assert.equal(validarMolde(m), null, t.nome);
+    assert.equal(caixasComEstilo(m), 0, t.nome);
+    // o resto da caixa (rolar, lugar) fica igual
+    assert.deepEqual(m.folhas[0].caixas[0], { campo: "a", x: 0, y: 0, l: 5, a: 5, rolar: { qtd: 1, lados: 6 } });
+    assert.equal(m.folhas[0].caixas[1], base.folhas[0].caixas[1]);
+    if (t.fonte?.cor && t.visual?.fundo) {
+      const [a, b] = [luz(t.fonte.cor), luz(sobreBranco(t.visual.fundo, t.visual.opaco))].sort((x, y) => y - x);
+      assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `contraste do tema ${t.nome}`);
+    }
+  }
+  const limpo = aplicarTema({ ...base, fonte: { pt: 12 }, visual: { sombra: true } }, TEMAS[0]);
+  assert.equal(limpo.fonte, undefined);
+  assert.equal(limpo.visual, undefined);
+  assert.equal(caixasComEstilo(base), 1);
+});
+
+test("T2: espaço por dentro diminui a área útil da letra", async () => {
+  const { estiloDaCaixa } = await import("./moldes.js");
+  const razao = 595 / 842;
+  const longo = "um texto bem comprido que precisa quebrar em linhas";
+  const sem = parseFloat(estiloDaCaixa(undefined, undefined, { l: 30, a: 6 }, razao, longo, 0).texto.fontSize);
+  const com = estiloDaCaixa(undefined, undefined, { l: 30, a: 6 }, razao, longo, 2);
+  assert.ok(parseFloat(com.texto.fontSize) < sem);
+  assert.equal(com.texto.margin, "8cqmin");
+  // % continua medindo a caixa inteira
+  assert.equal(estiloDaCaixa({ tamanho: 50 }, undefined, { l: 30, a: 10 }, razao, "Oi", 1).texto.fontSize, "50cqh");
+});
+
+test("T2: desfazer e refazer (limite, juntar arrasto, passo novo apaga o refazer)", async () => {
+  const { historicoVazio, empilhar, desfazer, refazer } = await import("./historico.js");
+  let h = historicoVazio();
+  assert.equal(desfazer(h, "a"), null);
+  h = empilhar(h, "a");
+  h = empilhar(h, "b");
+  let r = desfazer(h, "c");
+  assert.equal(r.valor, "b");
+  r = desfazer(r.h, "b");
+  assert.equal(r.valor, "a");
+  const volta = refazer(r.h, "a");
+  assert.equal(volta.valor, "b");
+  // passo novo apaga o refazer
+  assert.deepEqual(empilhar(volta.h, "b").futuro, []);
+  // arrastar a cor: a mesma chave vira um passo só
+  let j = empilhar(historicoVazio(), "x0", "cor");
+  j = empilhar(j, "x1", "cor");
+  j = empilhar(j, "x2", "cor");
+  assert.deepEqual(j.passado, ["x0"]);
+  j = empilhar(j, "x3");
+  assert.deepEqual(j.passado, ["x0", "x3"]);
+  // depois de desfazer, a chave não junta mais
+  const d = desfazer(empilhar(historicoVazio(), "y0", "cor"), "y1");
+  assert.equal(empilhar(d.h, "y0", "cor").passado.length, 1);
+  // limite
+  let l = historicoVazio();
+  for (let i = 0; i < 150; i++) l = empilhar(l, i);
+  assert.equal(l.passado.length, 100);
+  assert.equal(l.passado[0], 50);
+  // guarda a referência, não cópia
+  const o = { grande: true };
+  assert.equal(empilhar(historicoVazio(), o).passado[0], o);
+});
+
+test("T2: soltar fecha o gesto (a mesma chave depois vira passo novo)", async () => {
+  const { historicoVazio, empilhar, soltar } = await import("./historico.js");
+  let h = empilhar(historicoVazio(), "a", "cor");
+  h = soltar(h);
+  h = empilhar(h, "b", "cor");
+  assert.deepEqual(h.passado, ["a", "b"]);
+  const sem = historicoVazio();
+  assert.equal(soltar(sem), sem);
+});
+
+test("T3: caixa acha o nó do rascunho sem criar nada; número e mover item", async () => {
+  const { criarRascunho, noPorCaminho, mudarItens, mudarValor } = await import("./editarCabecalho.js");
+  const { comoNumeroDaCaixa, moverItem } = await import("./moldes.js");
+  const cab = { Atributos: { Força: 3 }, nome: "Lia", habilidades: ["A", "B", "C"] };
+  const r = criarRascunho("---\nAtributos:\n  Força: 3\nnome: Lia\nhabilidades:\n  - A\n  - B\n  - C\n---\n", cab, ["Atributos", "Atributos.Força", "nome", "habilidades"]);
+  // acento e maiúscula diferentes acham o mesmo nó
+  const f = noPorCaminho(r, "atributos.forca");
+  assert.equal(f.no.valor, "3");
+  assert.equal(f.caminho, "Atributos.Força");
+  // não achou: null, e o rascunho fica igual
+  const antes = JSON.stringify(r);
+  assert.equal(noPorCaminho(r, "sumiu"), null);
+  assert.equal(noPorCaminho(r, ""), null);
+  assert.equal(JSON.stringify(r), antes);
+  // mudar pela caixa é o mesmo caminho do formulário
+  const r2 = mudarValor(r, f.no.id, "4");
+  assert.equal(noPorCaminho(r2, "Atributos.Força").no.valor, "4");
+  assert.equal(noPorCaminho(r, "Atributos.Força").no.valor, "3");
+  const h = noPorCaminho(r, "habilidades");
+  const r3 = mudarItens(r, h.no.id, moverItem(h.no.itens, 0, 2));
+  assert.deepEqual(noPorCaminho(r3, "habilidades").no.itens, ["B", "C", "A"]);
+  assert.equal(comoNumeroDaCaixa(" 12 "), 12);
+  assert.equal(comoNumeroDaCaixa("-1,5"), -1.5);
+  assert.equal(comoNumeroDaCaixa("9/16"), null);
+  assert.equal(comoNumeroDaCaixa("3+força"), null);
+  assert.equal(comoNumeroDaCaixa(""), null);
+  const l = ["a", "b"];
+  assert.equal(moverItem(l, 0, 5), l);
+  assert.deepEqual(moverItem(l, 1, 0), ["b", "a"]);
 });

@@ -11,8 +11,9 @@ export const soAcoes = (termo) => termo.trimStart().startsWith(">");
  * Ações que batem com `termo`, da melhor pra pior. Cada palavra do termo precisa bater no nome
  * ou numa palavra-chave (sem acento, tolerando erro de digitação). Com ">", sem limite;
  * ">" sozinho devolve todas, na ordem da lista. Ação desabilitada aparece igual (quem mostra decide).
+ * `max`: quantas no máximo sem ">" (a lateral usa 5; a mesa, mais).
  */
-export function procurarAcoes(acoes, termo) {
+export function procurarAcoes(acoes, termo, max = MAX_MISTURADAS) {
   const comPrefixo = soAcoes(termo);
   const q = normalizar(comPrefixo ? termo.trimStart().slice(1) : termo);
   if (!q) return comPrefixo ? [...acoes] : [];
@@ -46,7 +47,7 @@ export function procurarAcoes(acoes, termo) {
   }
   achadas.sort((a, b) => a.nota - b.nota); // estável: empate fica na ordem da lista
   const lista = achadas.map((a) => a.acao);
-  return comPrefixo ? lista : lista.slice(0, MAX_MISTURADAS);
+  return comPrefixo ? lista : lista.slice(0, max);
 }
 
 /**

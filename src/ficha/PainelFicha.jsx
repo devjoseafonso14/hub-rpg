@@ -8,6 +8,8 @@ import { linhaDaRolagem, noHistorico, rolar } from "./dados.js";
 import EditorFicha from "./EditorFicha.jsx";
 import { criarRascunho, definirMolde, emBranco, moldeDe, paraObjeto, planejar, resumo, salvarRascunho } from "./editarCabecalho.js";
 import FichaNoMolde from "./FichaNoMolde.jsx";
+import { usarHistorico } from "./historico.js";
+import MoldeEditarFicha from "./MoldeEditarFicha.jsx";
 import ModoMolde, { useMolde, useRascunhoMolde } from "./ModoMolde.jsx";
 import { caixasOrfas } from "./moldes.js";
 import { CartaoEfeitos, QuadroPadroes, useEfeitos } from "./EfeitosFicha.jsx";
@@ -89,10 +91,24 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
     rascunhos.set(chave, novo);
     setRascunho(novo);
   };
+  // T3: desfazer/refazer da ficha no molde (Editar). Mudança por fora (formulário, Cancelar, Salvar)
+  // zera o histórico; nada disso grava: o arquivo só muda no Salvar do Editar.
+  const histR = usarHistorico(rascunho, setR);
+  const [noMolde, setNoMolde] = useState(false);
+  function atalhosR(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || pedirSalvar || descartar) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) histR.desfazer();
+    else if (k === "y" || (k === "z" && e.shiftKey)) histR.refazer();
+    else return;
+    e.preventDefault();
+  }
 
   useEffect(() => {
     setRascunho(rascunhos.get(chave) ?? null);
     setErroEditar(null);
+    setNoMolde(false);
   }, [chave]);
 
   // a tela de texto do mesmo arquivo fica desligada enquanto há rascunho (os dois nunca disputam)
@@ -139,6 +155,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
   function largarRascunho() {
     rascunhos.delete(chave);
     setRascunho(null);
+    setNoMolde(false); // o próximo Editar abre no formulário
     setModo("usar");
   }
 
@@ -418,7 +435,32 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
           {erroEditar && <p className="aviso-erro">{erroEditar}</p>}
           {res?.erro && <p className="aviso-erro">{res.erro}</p>}
           {!rascunho && !erroEditar && <p className="apagado">carregando…</p>}
-          {rascunho && <EditorFicha rpg={rpg} ficha={ficha} r={rascunho} setR={setR} />}
+          {rascunho && m.molde && (
+            <div className="ficha-adicionar">
+              <button className="botao botao-pequeno" aria-pressed={noMolde} onClick={() => setNoMolde(!noMolde)} title="Mudar os valores direto nas caixas do molde">
+                {noMolde ? "Ver o formulário" : "Ver no molde"}
+              </button>
+              {noMolde && (
+                <>
+                  <button className="botao botao-pequeno" disabled={!histR.podeDesfazer} onMouseDown={(e) => e.preventDefault()} onClick={histR.desfazer} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
+                    ↶
+                  </button>
+                  <button className="botao botao-pequeno" disabled={!histR.podeRefazer} onMouseDown={(e) => e.preventDefault()} onClick={histR.refazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">
+                    ↷
+                  </button>
+                  <span className="apagado">Clique numa caixa pra mudar. Conta e dado ficam no formulário. Nada vai pro arquivo até o Salvar.</span>
+                </>
+              )}
+            </div>
+          )}
+          {rascunho &&
+            (noMolde && m.molde ? (
+              <div tabIndex={-1} className="molde-editor" onKeyDown={atalhosR} onPointerUpCapture={histR.soltar} onBlurCapture={histR.soltar}>
+                <MoldeEditarFicha rpg={rpg} molde={m.molde} r={rascunho} aoMudar={histR.mudar} />
+              </div>
+            ) : (
+              <EditorFicha rpg={rpg} ficha={ficha} r={rascunho} setR={setR} />
+            ))}
         </>
       )}
       {modo === "usar" && historico.length > 0 && (

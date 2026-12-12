@@ -58,6 +58,12 @@ fn texto(v: &Value, campo: &str, max: usize) -> Option<String> {
     Some(if s.chars().count() > max { s.chars().take(max).collect::<String>().trim_end().to_string() } else { s })
 }
 
+/// Capa aceita (mesma regra do `capaValida` em `src/rpgInfo.js`): relativa ao RPG, sem `..`,
+/// sem barra no começo, sem `:` e sem trecho terminado em ponto ou espaço (o Windows corta). Fora disso vira ausente (o card mostra a inicial).
+fn capa_valida(c: &str) -> bool {
+    !c.starts_with(['/', '\\']) && !c.contains(':') && !c.split(['/', '\\']).any(|p| p == ".." || p.ends_with(['.', ' ']))
+}
+
 fn jogadores(v: &Value) -> Vec<Jogador> {
     let Some(lista) = v.get("jogadores").and_then(Value::as_array) else {
         return Vec::new();
@@ -92,7 +98,7 @@ fn montar(pasta: String, info: &Value) -> Rpg {
         nome: texto(info, "nome", MAX_TEXTO).unwrap_or_else(|| pasta.clone()),
         pasta,
         descricao: texto(info, "descricao", MAX_DESCRICAO),
-        capa: texto(info, "capa", MAX_TEXTO * 4),
+        capa: texto(info, "capa", MAX_TEXTO * 4).filter(|c| capa_valida(c)),
         cor: texto(info, "cor", MAX_TEXTO),
         sistema: texto(info, "sistema", MAX_TEXTO),
         mestre: texto(info, "mestre", MAX_TEXTO),
@@ -228,6 +234,16 @@ mod tests {
         assert_eq!(r.jogadores, vec![Jogador { jogador: None, personagem: Some("Lyra".into()) }]);
         assert_eq!(rpg_com(r#"{ "jogadores": "Ana", "capa": 3 }"#).jogadores, vec![]);
         assert_eq!(rpg_com(r#"{ "capa": 3 }"#).capa, None);
+    }
+
+    #[test]
+    fn capa_fora_da_regra_some() {
+        assert_eq!(rpg_com(r#"{ "capa": "midia/capa.png" }"#).capa.as_deref(), Some("midia/capa.png"));
+        assert_eq!(rpg_com(r#"{ "capa": "pasta\\img.png" }"#).capa.as_deref(), Some("pasta\\img.png"));
+        for c in ["../fora.png", "a/../../b.png", "/abs.png", "\\abs.png", "C:/x.png", "a.png:oculto", ".. /x.png", "a/.../x.png", "pasta./x.png", "pasta /x.png"] {
+            let json = serde_json::json!({ "capa": c }).to_string();
+            assert_eq!(rpg_com(&json).capa, None, "capa: {c}");
+        }
     }
 
     #[test]

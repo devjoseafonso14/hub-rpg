@@ -8,7 +8,7 @@ import BotaoCor from "../components/BotaoCor";
 import { afeta, useVersao } from "../mudancas";
 import { Perguntar } from "../components/Dialogo";
 import BotaoSites from "../components/Sites";
-import Icone from "../components/Icone";
+import Icone, { Escudo } from "../components/Icone";
 import Pacote from "../components/Pacote";
 import ImportarFicha from "../components/ImportarFicha";
 import BotaoConfig from "../components/Configuracoes";
@@ -114,7 +114,11 @@ export default function Layouts() {
 
       {vazio && (
         <section className="vazio">
+          <div className="vazio-escudo" aria-hidden="true">
+            <Escudo />
+          </div>
           <h2>Nenhum layout ainda</h2>
+          <span className="divisoria" aria-hidden="true" />
           <p className="apagado">
             Um layout é um arranjo de painéis (fichas, mapas, regras) que você monta uma vez e
             abre de uma vez na sessão.

@@ -20,7 +20,7 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  font-size: 0.875rem;
+  font-size: var(--letra);
   color: var(--apagado);
   background: none;
   border: 1px solid var(--borda);
@@ -42,7 +42,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  font-size: 0.9rem;
+  font-size: var(--letra);
 }
 
 .guia-corpo {
@@ -147,7 +147,7 @@ kbd {
   display: grid;
   justify-items: center;
   gap: 10px;
-  font-size: 0.9rem;
+  font-size: var(--letra);
   color: var(--apagado);
 }
 

@@ -1,7 +1,7 @@
 // Testes do card da tela inicial (src/rpgInfo.js), node --test.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deslocamento, ehJogador, juntarPortraits, LIMITES, montarInfo } from "./rpgInfo.js";
+import { capaValida, deslocamento, ehJogador, juntarPortraits, LIMITES, montarInfo } from "./rpgInfo.js";
 
 const campos = (extra = {}) => ({ nome: "", descricao: "", sistema: "", mestre: "", jogadores: [], ...extra });
 
@@ -77,4 +77,20 @@ test("ehJogador só com papel jogador exato", () => {
   for (const r of [{}, null, undefined, { papel: "Jogador" }, { papel: "mestre" }, { papel: 5 }]) {
     assert.equal(ehJogador(r), false);
   }
+});
+
+test("capa: grava, tira com vazio e preserva quando não vem", () => {
+  assert.deepEqual(montarInfo({ cor: "azul" }, campos({ capa: " midia/capa.png " })), { cor: "azul", capa: "midia/capa.png" });
+  assert.deepEqual(montarInfo({ capa: "a.png", cor: "azul" }, campos({ capa: "" })), { cor: "azul" });
+  assert.deepEqual(montarInfo({ capa: "a.png" }, campos()), { capa: "a.png" });
+});
+
+test("capa fora da regra não grava nada", () => {
+  for (const capa of ["../fora.png", "a/../../b.png", "/abs.png", "\\abs.png", "C:/x.png", "c:x.png", "a.png:oculto", ".. /x.png", "a/.../x.png", "pasta./x.png", "a".repeat(801)]) {
+    assert.throws(() => montarInfo({}, campos({ capa })), /capa/, capa);
+  }
+  assert.ok(capaValida("pasta\\sub\\img.webp"));
+  assert.ok(!capaValida(""));
+  assert.ok(!capaValida("img.png "));
+  assert.ok(capaValida(".pasta/img.png"));
 });
