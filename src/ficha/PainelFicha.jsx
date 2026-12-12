@@ -82,6 +82,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
   const [erroEditar, setErroEditar] = useState(null);
   const [pedirSalvar, setPedirSalvar] = useState(false);
   const [descartar, setDescartar] = useState(null); // null | "cancelar" | "fechar"
+  const [exportar, setExportar] = useState(null); // fase G: { branco } enquanto escolhe (antes do `if (!f) return`)
   const res = useMemo(() => (rascunho ? resumo(rascunho) : null), [rascunho]);
   const sujo = !!res && !res.vazio;
   const setR = (novo) => {
@@ -218,8 +219,6 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
     if (r?.tipo !== "dados") return;
     setHistorico((h) => noHistorico(h, linhaDaRolagem(titulo, rolar(r.partes))));
   }
-
-  const [exportar, setExportar] = useState(null); // fase G: { branco } enquanto escolhe
 
   /** Fase G: exporta o pacote (ficha em branco ou como está + molde + fundos). Só lê; o Rust pergunta onde salvar. */
   async function exportarPacote() {
