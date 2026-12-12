@@ -8,6 +8,14 @@ import {
   apagarArranjo,
   apagarPortrait,
   arranjoAtual,
+  comEncaixe,
+  encaixar,
+  encaixarToken,
+  proporcaoDoQuadro,
+  tokenNovo,
+  mudarArte,
+  vagaDoSoltar,
+  linhasDeEncaixe,
   criarLinks,
   ehFicha,
   fichasLigadas,
@@ -163,10 +171,11 @@ test("cadastrar, ligar, mover e apagar", () => {
   assert.deepEqual(Object.keys(arranjoAtual(arq).molduras), ["p1"]);
 });
 
-test("no máximo 6 ligadas", () => {
+test("no máximo 8 ligadas", () => {
+  assert.equal(MAX_LIGADAS, 8);
   let arq = vazio();
-  for (let i = 0; i < 8; i++) arq = salvarPortrait(arq, { id: `p${i}`, personagem: `P${i}` });
-  for (let i = 0; i < 8; i++) arq = ligar(arq, `p${i}`, true);
+  for (let i = 0; i < 10; i++) arq = salvarPortrait(arq, { id: `p${i}`, personagem: `P${i}` });
+  for (let i = 0; i < 10; i++) arq = ligar(arq, `p${i}`, true);
   assert.equal(Object.keys(arranjoAtual(arq).molduras).length, MAX_LIGADAS);
   arq = ligar(arq, "p0", false);
   assert.equal(Object.keys(arranjoAtual(arq).molduras).length, MAX_LIGADAS - 1);
@@ -338,4 +347,127 @@ test("ficha modular: portrait antigo com pv continua igual; atual/máximo e grup
   assert.deepEqual(live.molduras[0].ficha.numeros, [{ nome: "pv", atual: 7, original: 9, max: 20 }]);
   assert.equal(avisoValido({ rpg: "R", ficha: "a.md", dados: { versao: 2, campos: {}, condicoes: [] } }), true);
   assert.equal(avisoValido({ rpg: "R", ficha: "a.md", dados: { campos: [] } }), false);
+});
+
+// ---------- portraits 2 (versão 2, encaixe, borda) ----------
+
+const casosV2 = JSON.parse(readFileSync(new URL("./casos-portraits.json", import.meta.url), "utf8"));
+
+test("versão 2: a mesma tabela do Rust (limpar_portraits)", () => {
+  for (const c of casosV2.casos) {
+    assert.deepEqual(normalizar(c.entrada), c.saida, c.nome);
+    // normalizar de novo não muda nada
+    assert.deepEqual(normalizar(JSON.parse(JSON.stringify(c.saida))), c.saida, c.nome);
+  }
+});
+
+test("versão 2: salvar portrait e arranjo não perdem token, borda e arte", () => {
+  let arq = normalizar(casosV2.casos[1].entrada);
+  const lia = arq.portraits[0];
+  arq = salvarPortrait(arq, { ...lia, personagem: "Lia 2" });
+  assert.deepEqual(arq.portraits[0], { ...lia, personagem: "Lia 2" });
+  arq = salvarArranjo(arq, "Cópia");
+  assert.deepEqual(arranjoAtual(arq).arte, arq.arranjos[0].arte);
+  assert.equal(comEncaixe(arq, true).encaixe, undefined);
+  assert.equal(comEncaixe(comEncaixe(arq, true), false).encaixe, false);
+  const live = moldurasParaLive(arq, "R", "#fff");
+  assert.equal(live.molduras[0].borda, "#aabbcc");
+  assert.equal(live.molduras[0].semNome, true);
+});
+
+test("encaixe: borda, outra moldura, grade, Alt e tamanho", () => {
+  const linhas = linhasDeEncaixe([{ x: 50, y: 50, l: 20, a: 20 }]);
+  const tol = 1;
+  // 0,5% da borda esquerda: cola em 0 e mostra a guia
+  let r = encaixar({ x: 0.5, y: 30.3, l: 10, a: 10 }, "mover", linhas, tol);
+  assert.deepEqual(r.m, { x: 0, y: 30, l: 10, a: 10 });
+  assert.deepEqual(r.guias, { x: 0 }); // y foi pra grade: sem guia
+  // 3% longe de tudo e fora da grade: fica solto
+  r = encaixar({ x: 21.2, y: 31.2, l: 10, a: 10 }, "mover", linhas, tol);
+  assert.deepEqual(r.m, { x: 21.2, y: 31.2, l: 10, a: 10 });
+  // lado direito encosta no lado esquerdo da outra (50): x = 40
+  r = encaixar({ x: 39.6, y: 10.3, l: 10, a: 10 }, "mover", linhas, tol);
+  assert.equal(r.m.x, 40);
+  assert.equal(r.guias.x, 50);
+  // a moldura vizinha ganha da grade mesmo mais longe: em 50,4, a grade (50) está a 0,4 e a moldura (51) a 0,6
+  r = encaixar({ x: 50.4, y: 10.3, l: 10, a: 10 }, "mover", linhasDeEncaixe([{ x: 51, y: 70, l: 10, a: 10 }]), tol);
+  assert.equal(r.m.x, 51);
+  assert.equal(r.guias.x, 51);
+  // tolerância 0 (Alt): nada muda, sem guia
+  r = encaixar({ x: 0.5, y: 0.5, l: 10, a: 10 }, "mover", linhas, 0);
+  assert.deepEqual(r, { m: { x: 0.5, y: 0.5, l: 10, a: 10 }, guias: {} });
+  // tamanho: x/y não mudam; lado direito cola em 50; nunca abaixo do mínimo nem passando de 100
+  r = encaixar({ x: 30, y: 30, l: 19.6, a: 10 }, "tamanho", linhas, tol);
+  assert.deepEqual(r.m, { x: 30, y: 30, l: 20, a: 10 });
+  assert.equal(r.guias.x, 50);
+  r = encaixar({ x: 49.5, y: 30, l: 5, a: 5 }, "tamanho", linhasDeEncaixe([]), 1);
+  assert.ok(r.m.l >= 5 && r.m.x + r.m.l <= 100);
+  r = encaixar({ x: 80, y: 80, l: 19.5, a: 19.5 }, "tamanho", linhasDeEncaixe([]), 1);
+  assert.deepEqual(r.m, { x: 80, y: 80, l: 20, a: 20 });
+  // tolerância por eixo (miniatura mais larga que alta)
+  r = encaixar({ x: 0.5, y: 0.5, l: 10, a: 10 }, "mover", linhasDeEncaixe([]), 1, 0.2);
+  assert.deepEqual(r.m, { x: 0, y: 0.5, l: 10, a: 10 });
+});
+
+test("encaixe: guia só quando a moldura ficou mesmo na linha", () => {
+  // moldura larga: o meio quer ir pra 50 (x = 20), mas pela direita a linha 100 prende... aqui a borda da tela prende x
+  const r = encaixar({ x: 0, y: 0, l: 60, a: 10 }, "mover", { v: [0, 100, 99.5], h: [0, 100] }, 1);
+  assert.equal(r.m.x, 0);
+  assert.equal(r.guias.x, 0);
+  const preso = encaixar({ x: 39.6, y: 0, l: 60, a: 10 }, "mover", { v: [100.4, 0], h: [] }, 1);
+  assert.equal(preso.m.x, 40);
+  assert.equal(preso.guias.x, undefined); // a linha 100,4 não é onde a moldura ficou
+});
+
+test("token: novo, encaixe nos cantos e meios, faixa e moldurasParaLive", () => {
+  const t = tokenNovo("tokens/lia.png");
+  assert.deepEqual(t, { imagem: "tokens/lia.png", x: 70, y: 50, l: 30 });
+  assert.equal(tokenNovo("lia.svg"), null);
+  // perto do canto de baixo à direita (h = 40): x+l → 100, y+h → 100
+  let r = encaixarToken({ ...t, x: 69.5, y: 59.4 }, 40, "mover", 1);
+  assert.deepEqual(r.t, { ...t, x: 70, y: 60 });
+  assert.deepEqual(r.guias, { x: 100, y: 100 });
+  // meio: x+l/2 → 50
+  r = encaixarToken({ ...t, x: 35.6, y: 20 }, 40, "mover", 1);
+  assert.equal(r.t.x, 35);
+  assert.equal(r.guias.x, 50);
+  // Alt (tol 0): solto, mas preso na faixa
+  r = encaixarToken({ ...t, x: -3, y: 120, l: 2 }, 10, "mover", 0);
+  assert.deepEqual(r.t, { ...t, x: 0, y: 95, l: 5 });
+  assert.deepEqual(r.guias, {});
+  // tamanho: lado direito → 100, x e y não mudam
+  r = encaixarToken({ ...t, x: 50, y: 10, l: 49.4 }, 30, "tamanho", 1);
+  assert.deepEqual(r.t, { ...t, x: 50, y: 10, l: 50 });
+  // na live: token bom vai; o quadro padrão tem a proporção 16×16 / 28×9
+  let arq = normalizar({ portraits: [{ id: "a", personagem: "Lia", token: t }, { id: "b", personagem: "Bo", token: { imagem: "x.svg" } }] });
+  arq = ligar(ligar(arq, "a", true), "b", true);
+  const live = moldurasParaLive(arq, "R", "#fff");
+  assert.deepEqual(live.molduras[0].token, t);
+  assert.equal(live.molduras[1].token, undefined);
+  assert.equal(proporcaoDoQuadro(arq, "zz"), (16 * 16) / (28 * 9));
+  assert.equal(proporcaoDoQuadro(moverMoldura(arq, "a", { x: 0, y: 0, l: 32, a: 28 }), "a"), (32 * 16) / (28 * 9));
+});
+
+test("arte: pôr, trocar, tirar, soltar no espaço e na live", () => {
+  let arq = ligar(normalizar({ portraits: [{ id: "a", personagem: "Lia" }] }), "a", true);
+  const arte = { imagem: "artes/tela.png", fundo: "#00FF00", vagas: [{ x: 10, y: 10, l: 30, a: 40 }, { x: 15, y: 15, l: 10, a: 10 }] };
+  arq = mudarArte(arq, arte);
+  assert.deepEqual(arranjoAtual(arq).arte, { imagem: "artes/tela.png", tolerancia: 12, fundo: "#00ff00", vagas: arte.vagas });
+  assert.equal(mudarArte(arq, arte), arq); // igual: sem mudança
+  const live = moldurasParaLive(arq, "R", "#fff");
+  assert.equal(live.arte.imagem, "artes/tela.png");
+  assert.equal(live.arte.rpg, "R");
+  // soltar: meio dentro de dois espaços = o menor; fora = nada; sem espaços = nada
+  assert.deepEqual(vagaDoSoltar({ x: 12, y: 12, l: 6, a: 6 }, arte.vagas), { x: 15, y: 15, l: 10, a: 10 });
+  assert.deepEqual(vagaDoSoltar({ x: 30, y: 30, l: 6, a: 6 }, arte.vagas), { x: 10, y: 10, l: 30, a: 40 });
+  assert.equal(vagaDoSoltar({ x: 60, y: 60, l: 6, a: 6 }, arte.vagas), null);
+  assert.equal(vagaDoSoltar({ x: 60, y: 60, l: 6, a: 6 }, undefined), null);
+  // salvar como leva a arte; tirar a arte só do atual
+  arq = salvarArranjo(arq, "Combate");
+  arq = mudarArte(arq, null);
+  assert.equal(arranjoAtual(arq).arte, undefined);
+  assert.equal(arq.arranjos[0].arte.imagem, "artes/tela.png");
+  assert.equal(moldurasParaLive(arq, "R", "#fff").arte, undefined);
+  // arte ruim não entra
+  assert.equal(arranjoAtual(mudarArte(arq, { imagem: "x.svg" })).arte, undefined);
 });

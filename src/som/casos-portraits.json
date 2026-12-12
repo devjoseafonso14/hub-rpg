@@ -1,0 +1,712 @@
+{
+ "sobre": "Mesma tabela no JS (normalizar, portraits.test.js) e no Rust (limpar_portraits, pacote.rs).",
+ "casos": [
+  {
+   "nome": "versão 1 sem chaves novas: igual, só vira versão 2",
+   "entrada": {
+    "versao": 1,
+    "privacidade": false,
+    "atual": "Combate",
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "Lia",
+      "jogador": "Ana",
+      "imagem": "img/lia.png",
+      "ficha": "fichas/Lia.md",
+      "numeros": [
+       "pv",
+       "pv",
+       "mana"
+      ]
+     },
+     {
+      "id": "b",
+      "personagem": "Bo"
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "Todos",
+      "molduras": {
+       "a": {
+        "x": 1,
+        "y": 70,
+        "l": 16,
+        "a": 28
+       },
+       "b": {
+        "x": 17.5,
+        "y": 70,
+        "l": 16,
+        "a": 28
+       }
+      }
+     },
+     {
+      "nome": "Combate",
+      "molduras": {}
+     }
+    ]
+   },
+   "saida": {
+    "versao": 2,
+    "privacidade": false,
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "Lia",
+      "jogador": "Ana",
+      "imagem": "img/lia.png",
+      "ficha": "fichas/Lia.md",
+      "numeros": [
+       "pv",
+       "mana"
+      ]
+     },
+     {
+      "id": "b",
+      "personagem": "Bo"
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "Todos",
+      "molduras": {
+       "a": {
+        "x": 1,
+        "y": 70,
+        "l": 16,
+        "a": 28
+       },
+       "b": {
+        "x": 17.5,
+        "y": 70,
+        "l": 16,
+        "a": 28
+       }
+      }
+     },
+     {
+      "nome": "Combate",
+      "molduras": {}
+     }
+    ],
+    "atual": "Combate"
+   }
+  },
+  {
+   "nome": "chaves novas boas (cor maiúscula vira minúscula)",
+   "entrada": {
+    "versao": 2,
+    "privacidade": true,
+    "encaixe": false,
+    "atual": "Todos",
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "Lia",
+      "token": {
+       "imagem": "tokens/Ação & Cia #1.png",
+       "x": 10,
+       "y": 20.5,
+       "l": 40
+      },
+      "borda": "#AABBCC",
+      "semNome": true
+     },
+     {
+      "id": "b",
+      "personagem": "Bo",
+      "borda": "nenhuma"
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "Todos",
+      "molduras": {
+       "a": {
+        "x": 0,
+        "y": 0,
+        "l": 20,
+        "a": 30
+       }
+      },
+      "arte": {
+       "imagem": "artes/tela.webp",
+       "fundo": "#00FF00",
+       "vagaCor": "#ff00aa",
+       "tolerancia": 20,
+       "vagas": [
+        {
+         "x": 10,
+         "y": 10,
+         "l": 20,
+         "a": 30
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "saida": {
+    "versao": 2,
+    "privacidade": true,
+    "encaixe": false,
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "Lia",
+      "token": {
+       "imagem": "tokens/Ação & Cia #1.png",
+       "x": 10,
+       "y": 20.5,
+       "l": 40
+      },
+      "borda": "#aabbcc",
+      "semNome": true
+     },
+     {
+      "id": "b",
+      "personagem": "Bo",
+      "borda": "nenhuma"
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "Todos",
+      "molduras": {
+       "a": {
+        "x": 0,
+        "y": 0,
+        "l": 20,
+        "a": 30
+       }
+      },
+      "arte": {
+       "imagem": "artes/tela.webp",
+       "tolerancia": 20,
+       "fundo": "#00ff00",
+       "vagaCor": "#ff00aa",
+       "vagas": [
+        {
+         "x": 10,
+         "y": 10,
+         "l": 20,
+         "a": 30
+        }
+       ]
+      }
+     }
+    ],
+    "atual": "Todos"
+   }
+  },
+  {
+   "nome": "chaves novas ruins: objeto sem imagem boa sai inteiro, campo opcional ruim sai sozinho, número é preso; token com x/y acima de 95 fica em 95",
+   "entrada": {
+    "versao": "x",
+    "encaixe": "nao",
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "A",
+      "token": {
+       "imagem": "../x.png"
+      },
+      "borda": "#fff",
+      "semNome": "sim"
+     },
+     {
+      "id": "b",
+      "personagem": "B",
+      "token": {
+       "imagem": "t.docx",
+       "x": 1
+      }
+     },
+     {
+      "id": "c",
+      "personagem": "C",
+      "token": {
+       "imagem": "C:/t.png"
+      }
+     },
+     {
+      "id": "d",
+      "personagem": "D",
+      "token": {
+       "imagem": "/t.png"
+      },
+      "borda": "#GGGGGG"
+     },
+     {
+      "id": "e",
+      "personagem": "E",
+      "token": {
+       "imagem": "t.png",
+       "x": -5,
+       "y": 150,
+       "l": 4
+      },
+      "borda": "nenhuma"
+     },
+     {
+      "id": "f",
+      "personagem": "F",
+      "token": {
+       "imagem": "t.svg"
+      }
+     },
+     {
+      "id": "g",
+      "personagem": "G",
+      "token": {
+       "imagem": "t.PNG",
+       "x": "abc",
+       "l": 101
+      }
+     },
+     {
+      "id": "h",
+      "personagem": "H",
+      "ficha": "../f.md",
+      "numeros": [
+       "pv"
+      ]
+     },
+     {
+      "id": "i",
+      "personagem": "I",
+      "ficha": "f.txt",
+      "numeros": [
+       "pv"
+      ]
+     },
+     {
+      "id": "j",
+      "personagem": "J",
+      "token": {
+       "imagem": ".oculta/t.png"
+      }
+     },
+     {
+      "id": "k",
+      "personagem": "K",
+      "token": "t.png"
+     },
+     {
+      "id": "l",
+      "personagem": "L",
+      "token": {
+       "imagem": "t.png",
+       "x": 100,
+       "y": 96,
+       "l": 50
+      }
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "A1",
+      "molduras": {},
+      "arte": {
+       "fundo": "#00ff00"
+      }
+     },
+     {
+      "nome": "A2",
+      "molduras": {},
+      "arte": {
+       "imagem": "a.png",
+       "fundo": "verde",
+       "vagaCor": "#12345",
+       "tolerancia": 61,
+       "vagas": [
+        {
+         "x": 0,
+         "y": 0,
+         "l": 0,
+         "a": 10
+        },
+        {
+         "x": "1",
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 95,
+         "y": 95,
+         "l": 20,
+         "a": 20
+        },
+        "lixo"
+       ]
+      }
+     },
+     {
+      "nome": "A3",
+      "molduras": {},
+      "arte": {
+       "imagem": "a.png",
+       "tolerancia": -1,
+       "vagas": [
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "saida": {
+    "versao": 2,
+    "privacidade": true,
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "A"
+     },
+     {
+      "id": "b",
+      "personagem": "B"
+     },
+     {
+      "id": "c",
+      "personagem": "C"
+     },
+     {
+      "id": "d",
+      "personagem": "D"
+     },
+     {
+      "id": "e",
+      "personagem": "E",
+      "token": {
+       "imagem": "t.png",
+       "x": 0,
+       "y": 95,
+       "l": 5
+      },
+      "borda": "nenhuma"
+     },
+     {
+      "id": "f",
+      "personagem": "F"
+     },
+     {
+      "id": "g",
+      "personagem": "G",
+      "token": {
+       "imagem": "t.PNG",
+       "x": 70,
+       "y": 50,
+       "l": 100
+      }
+     },
+     {
+      "id": "h",
+      "personagem": "H"
+     },
+     {
+      "id": "i",
+      "personagem": "I"
+     },
+     {
+      "id": "j",
+      "personagem": "J"
+     },
+     {
+      "id": "k",
+      "personagem": "K"
+     },
+     {
+      "id": "l",
+      "personagem": "L",
+      "token": {
+       "imagem": "t.png",
+       "x": 95,
+       "y": 95,
+       "l": 50
+      }
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "A1",
+      "molduras": {}
+     },
+     {
+      "nome": "A2",
+      "molduras": {},
+      "arte": {
+       "imagem": "a.png",
+       "tolerancia": 60,
+       "vagas": [
+        {
+         "x": 80,
+         "y": 80,
+         "l": 20,
+         "a": 20
+        }
+       ]
+      }
+     },
+     {
+      "nome": "A3",
+      "molduras": {},
+      "arte": {
+       "imagem": "a.png",
+       "tolerancia": 0,
+       "vagas": [
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        },
+        {
+         "x": 0,
+         "y": 0,
+         "l": 10,
+         "a": 10
+        }
+       ]
+      }
+     }
+    ],
+    "atual": "A1"
+   }
+  },
+  {
+   "nome": "caminhos esquisitos na imagem e na ficha: barra invertida, pasta oculta, // e barra no começo saem",
+   "entrada": {
+    "versao": 2,
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "A",
+      "imagem": "img\\lia.png",
+      "ficha": "fichas\\Lia.md",
+      "numeros": [
+       "pv"
+      ]
+     },
+     {
+      "id": "b",
+      "personagem": "B",
+      "imagem": ".obsidian/x.png",
+      "ficha": ".obsidian/x.md"
+     },
+     {
+      "id": "c",
+      "personagem": "C",
+      "imagem": "a//b.png",
+      "ficha": "a//b.md",
+      "token": {
+       "imagem": "a//t.png"
+      }
+     },
+     {
+      "id": "d",
+      "personagem": "D",
+      "imagem": "/abs.png",
+      "ficha": "pasta/./x.md"
+     },
+     {
+      "id": "e",
+      "personagem": "E",
+      "imagem": "Ação & Cia #1/lia.png",
+      "ficha": "fichas/Lia v2.MD",
+      "numeros": [
+       "pv"
+      ]
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "Todos",
+      "molduras": {},
+      "arte": {
+       "imagem": "artes\\tela.png"
+      }
+     }
+    ]
+   },
+   "saida": {
+    "versao": 2,
+    "privacidade": true,
+    "portraits": [
+     {
+      "id": "a",
+      "personagem": "A"
+     },
+     {
+      "id": "b",
+      "personagem": "B"
+     },
+     {
+      "id": "c",
+      "personagem": "C"
+     },
+     {
+      "id": "d",
+      "personagem": "D"
+     },
+     {
+      "id": "e",
+      "personagem": "E",
+      "imagem": "Ação & Cia #1/lia.png",
+      "ficha": "fichas/Lia v2.MD",
+      "numeros": [
+       "pv"
+      ]
+     }
+    ],
+    "arranjos": [
+     {
+      "nome": "Todos",
+      "molduras": {}
+     }
+    ],
+    "atual": "Todos"
+   }
+  }
+ ]
+}

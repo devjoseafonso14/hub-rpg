@@ -29,10 +29,22 @@ export function acharCaixas(rgba, w, h) {
       if (escuro[i] || (x > 0 && escuro[i - 1]) || (x < w - 1 && escuro[i + 1]) || (y > 0 && escuro[i - w]) || (y < h - 1 && escuro[i + w])) parede[i] = 1;
     }
   }
+  return regioes(parede, w, h, { aceitaBorda: false, cheio: LIM_ACHAR.cheio, lado: LIM_ACHAR.lado, areaMax: LIM_ACHAR.areaMax, folga: 1 }).slice(0, LIM_ACHAR.sugestoes);
+}
+
+/**
+ * O miolo do achar: cada região ligada (4 vizinhos) de pixels com `parede[i] === 0` vira o retângulo
+ * que a contém. Fica a que enche ≥ `cheio` do próprio retângulo, tem lado ≥ `lado`% e área ≤ `areaMax`
+ * da imagem; com `aceitaBorda` falso, a que encosta na borda (o fundo) sai. `folga` = pixels devolvidos
+ * em cada lado (1 no molde: o que o engrossar comeu). `parede` é usado como "visto" (muda).
+ * → [{ x, y, l, a }] em %, de cima pra baixo.
+ */
+export function regioes(parede, w, h, { aceitaBorda, cheio, lado, areaMax, folga }) {
+  const n = w * h;
   const fila = new Int32Array(n);
   const visto = parede; // 1 = parede ou já visitado
-  const minL = (LIM_ACHAR.lado / 100) * w;
-  const minA = (LIM_ACHAR.lado / 100) * h;
+  const minL = (lado / 100) * w;
+  const minA = (lado / 100) * h;
   const out = [];
   for (let s = 0; s < n; s++) {
     if (visto[s]) continue;
@@ -56,15 +68,14 @@ export function acharCaixas(rgba, w, h) {
       if (y > 0 && !visto[i - w]) (visto[i - w] = 1), (fila[fim++] = i - w);
       if (y < h - 1 && !visto[i + w]) (visto[i + w] = 1), (fila[fim++] = i + w);
     }
-    if (borda) continue;
-    // devolve o 1 px que o engrossar comeu
-    const bx0 = x0 - 1, by0 = y0 - 1, bl = x1 - x0 + 3, ba = y1 - y0 + 3;
+    if (borda && !aceitaBorda) continue;
+    const bx0 = x0 - folga, by0 = y0 - folga, bl = x1 - x0 + 1 + 2 * folga, ba = y1 - y0 + 1 + 2 * folga;
     const area = (x1 - x0 + 1) * (y1 - y0 + 1);
-    if (conta < LIM_ACHAR.cheio * area || bl < minL || ba < minA || bl * ba > LIM_ACHAR.areaMax * n) continue;
+    if (conta < cheio * area || bl < minL || ba < minA || bl * ba > areaMax * n) continue;
     out.push({ x: arred((bx0 / w) * 100), y: arred((by0 / h) * 100), l: arred((bl / w) * 100), a: arred((ba / h) * 100) });
   }
   out.sort((a, b) => a.y - b.y || a.x - b.x);
-  return out.slice(0, LIM_ACHAR.sugestoes);
+  return out;
 }
 
 /** Tamanho do canvas pra caber em 2 Mpx (mesma proporção). */

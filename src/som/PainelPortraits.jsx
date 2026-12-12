@@ -12,6 +12,7 @@ import { afeta, escutarMudancas } from "../mudancas";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "../viewers/arquivos";
 import { extensao, nomeBase } from "../viewers/caminhos";
 import { abrirCanal, escutarRecarga } from "./canal";
+import { ArteDaLive, ArteMiniatura, EditarArte } from "./ArteDaTela";
 import EscolherArquivos from "./EscolherArquivos";
 import { MesaContexto } from "./Lista";
 import {
@@ -20,22 +21,32 @@ import {
   apagarArranjo,
   apagarPortrait,
   arranjoAtual,
+  comEncaixe,
+  corOk,
   criarLinks,
+  EXTENSOES_TOKEN,
+  encaixar,
+  encaixarToken,
   fichasLigadas,
   ligar,
+  linhasDeEncaixe,
   linkDeCamera,
   linkRepetido,
   moldurasParaLive,
+  mudarArte,
   motivoDoLink,
   mover,
   moverMoldura,
   normalizar,
+  proporcaoDoQuadro,
   redimensionar,
   salvarArranjo,
   salvarPortrait,
   srcDaCamera,
   textoCurto,
+  tokenNovo,
   trocarArranjo,
+  vagaDoSoltar,
 } from "./portraits";
 
 // ---------- mesa: o arquivo e a conversa com a live ----------
@@ -237,7 +248,7 @@ const formatar = (n) => String(n).replace(".", ",");
 function Moldura({ m, privacidade }) {
   const src = m.link ? srcDaCamera(m.link, privacidade) : null;
   return (
-    <figure className="portrait" style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.l}%`, height: `${m.a}%` }}>
+    <figure className={m.borda === "nenhuma" ? "portrait sem-borda" : "portrait"} style={estiloDaMoldura(m)}>
       <div className="portrait-quadro">
         {src ? (
           <iframe
@@ -254,36 +265,82 @@ function Moldura({ m, privacidade }) {
           <span className="portrait-inicial">{Array.from(m.personagem)[0]}</span>
         )}
       </div>
-      <figcaption className="portrait-nome">
-        <strong>{m.personagem}</strong>
-        {m.jogador && <small>{m.jogador}</small>}
-        {m.ficha?.numeros.length > 0 && (
-          <span className="portrait-numeros">
-            {m.ficha.numeros.map((n) => (
-              <span key={n.nome}>
-                {n.nome.replaceAll(".", " › ")} {formatar(n.atual)}/{formatar(n.max ?? n.original)}
-              </span>
-            ))}
-          </span>
-        )}
-        {m.ficha?.condicoes.length > 0 && (
-          <span className="portrait-condicoes">
-            {m.ficha.condicoes.join(" · ")}
-            {m.ficha.mais > 0 && ` +${m.ficha.mais}`}
-          </span>
-        )}
-      </figcaption>
+      {(!m.semNome || m.ficha?.numeros.length > 0 || m.ficha?.condicoes.length > 0) && (
+        <figcaption className="portrait-nome">
+          {!m.semNome && <strong>{m.personagem}</strong>}
+          {!m.semNome && m.jogador && <small>{m.jogador}</small>}
+          {m.ficha?.numeros.length > 0 && (
+            <span className="portrait-numeros">
+              {m.ficha.numeros.map((n) => (
+                <span key={n.nome}>
+                  {n.nome.replaceAll(".", " › ")} {formatar(n.atual)}/{formatar(n.max ?? n.original)}
+                </span>
+              ))}
+            </span>
+          )}
+          {m.ficha?.condicoes.length > 0 && (
+            <span className="portrait-condicoes">
+              {m.ficha.condicoes.join(" · ")}
+              {m.ficha.mais > 0 && ` +${m.ficha.mais}`}
+            </span>
+          )}
+        </figcaption>
+      )}
     </figure>
   );
 }
 
-/** Camada dos portraits na tela da live (`portraits` = mensagem da mesa, ou null). */
+/** Lugar da moldura na tela e a cor da borda (sem a chave = cor do RPG; vale também pra faixa do nome). */
+function estiloDaMoldura(m) {
+  const estilo = { left: `${m.x}%`, top: `${m.y}%`, width: `${m.l}%`, height: `${m.a}%` };
+  if (m.borda && m.borda !== "nenhuma") estilo["--cor-portrait"] = m.borda;
+  return estilo;
+}
+
+/** O token do personagem, em % do quadro: `l` = largura; a altura segue a imagem. */
+function Token({ rpg, token, ...resto }) {
+  const { url } = useUrlArquivo(rpg, token.imagem, extensao(token.imagem));
+  if (!url) return null;
+  return (
+    <img
+      className="portrait-token"
+      src={url}
+      alt=""
+      decoding="async"
+      draggable={false}
+      style={{ left: `${token.x}%`, top: `${token.y}%`, width: `${token.l}%` }}
+      {...resto}
+    />
+  );
+}
+
+/** Por cima da câmera (e da arte, na fase 3): o token e a borda, no mesmo lugar da moldura. */
+function Topo({ m }) {
+  const semBorda = m.borda === "nenhuma";
+  if (semBorda && !m.token) return null;
+  return (
+    <div className={semBorda ? "portrait-topo sem-borda" : "portrait-topo"} style={estiloDaMoldura(m)}>
+      {m.token && <Token rpg={m.rpg} token={m.token} />}
+      {!semBorda && <div className="portrait-borda" />}
+    </div>
+  );
+}
+
+/**
+ * Camada dos portraits na tela da live (`portraits` = mensagem da mesa, ou null). De baixo pra cima
+ * (o fundo da live fica embaixo de tudo): as molduras (câmera/imagem e nome), a arte do arranjo e, por
+ * cima, o token e a borda de cada uma. Sem molduras e sem arte, nada monta.
+ */
 export function CamadaPortraits({ portraits }) {
-  if (!portraits?.molduras.length) return null;
+  if (!portraits?.molduras.length && !portraits?.arte) return null;
   return (
     <div className="live-portraits" style={{ "--cor-portrait": portraits.cor }}>
       {portraits.molduras.map((m) => (
         <Moldura key={m.id} m={m} privacidade={portraits.privacidade} />
+      ))}
+      {portraits.arte && <ArteDaLive arte={portraits.arte} />}
+      {portraits.molduras.map((m) => (
+        <Topo key={m.id} m={m} />
       ))}
     </div>
   );
@@ -291,21 +348,29 @@ export function CamadaPortraits({ portraits }) {
 
 // ---------- painel da mesa ----------
 
-/** A tela da live em miniatura: arrastar move, o canto muda o tamanho. */
-function Miniatura({ arq, moverAoVivo, soltar }) {
+/** Distância de encaixe na miniatura, em pixels. */
+const ENCAIXE_PX = 8;
+
+/**
+ * A tela da live em miniatura: arrastar move, o canto muda o tamanho. Com o encaixe ligado, a
+ * moldura gruda nas bordas, nas outras molduras e na grade (Alt = solta) e uma linha mostra onde.
+ */
+function Miniatura({ arq, pasta, moverAoVivo, soltar }) {
   const tela = useRef(null);
-  const [arrasto, setArrasto] = useState(null); // { id, modo, x0, y0, inicio, mol }
+  const [arrasto, setArrasto] = useState(null); // { id, modo, x0, y0, inicio, mol, linhas, guias }
   const vivo = useRef(null);
   vivo.current = arrasto;
-  const molduras = arranjoAtual(arq).molduras;
+  const { molduras, arte } = arranjoAtual(arq);
 
   const acabar = useCallback(() => {
     const a = vivo.current;
     if (!a) return;
     vivo.current = null;
     setArrasto(null);
-    soltar(a.id, a.mol);
-  }, [soltar]);
+    // soltou com o meio num espaço da arte: a moldura vira o espaço (Alt ou encaixe desligado: não)
+    const vaga = a.modo === "mover" && !a.solto ? vagaDoSoltar(a.mol, arte?.vagas) : null;
+    soltar(a.id, vaga ?? a.mol);
+  }, [soltar, arte]);
 
   // Esc no meio do arrasto: fica onde está e grava (só escuta enquanto arrasta)
   const arrastando = Boolean(arrasto);
@@ -322,7 +387,9 @@ function Miniatura({ arq, moverAoVivo, soltar }) {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     const inicio = molduras[id];
-    vivo.current = { id, modo, x0: e.clientX, y0: e.clientY, inicio, mol: inicio };
+    const outras = Object.entries(molduras).filter(([k]) => k !== id).map(([, m]) => m);
+    const linhas = linhasDeEncaixe(outras, arranjoAtual(arq).arte?.vagas);
+    vivo.current = { id, modo, x0: e.clientX, y0: e.clientY, inicio, mol: inicio, linhas, guias: {} };
     setArrasto(vivo.current);
   };
   const andar = (e) => {
@@ -331,8 +398,10 @@ function Miniatura({ arq, moverAoVivo, soltar }) {
     const r = tela.current.getBoundingClientRect();
     const dx = ((e.clientX - a.x0) / r.width) * 100;
     const dy = ((e.clientY - a.y0) / r.height) * 100;
-    const mol = a.modo === "mover" ? mover(a.inicio, dx, dy) : redimensionar(a.inicio, dx, dy);
-    const novo = { ...a, mol };
+    const solto = a.modo === "mover" ? mover(a.inicio, dx, dy) : redimensionar(a.inicio, dx, dy);
+    const sem = arq.encaixe === false || e.altKey;
+    const { m: mol, guias } = sem ? { m: solto, guias: {} } : encaixar(solto, a.modo, a.linhas, (ENCAIXE_PX / r.width) * 100, (ENCAIXE_PX / r.height) * 100);
+    const novo = { ...a, mol, guias, solto: sem };
     vivo.current = novo;
     setArrasto(novo);
     moverAoVivo(a.id, mol);
@@ -341,6 +410,10 @@ function Miniatura({ arq, moverAoVivo, soltar }) {
 
   return (
     <div className="portraits-tela" ref={tela} aria-label="A tela da live em miniatura">
+      {arte && <ArteMiniatura pasta={pasta} arte={arte} />}
+      {arte?.vagas?.map((v, i) => (
+        <span key={`vaga:${i}`} className="portraits-vaga" style={{ left: `${v.x}%`, top: `${v.y}%`, width: `${v.l}%`, height: `${v.a}%` }} />
+      ))}
       {arq.portraits
         .filter((p) => molduras[p.id])
         .map((p) => {
@@ -365,13 +438,91 @@ function Miniatura({ arq, moverAoVivo, soltar }) {
             </div>
           );
         })}
+      {arrasto?.guias.x !== undefined && <span className="portraits-guia vertical" style={{ left: `${arrasto.guias.x}%` }} />}
+      {arrasto?.guias.y !== undefined && <span className="portraits-guia horizontal" style={{ top: `${arrasto.guias.y}%` }} />}
       {Object.keys(molduras).length === 0 && <span className="portraits-tela-vazia apagado">Ligue um portrait no olhinho pra ele aparecer aqui.</span>}
     </div>
   );
 }
 
-/** Cadastrar ou mudar um portrait. */
-function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, aoCancelar }) {
+/**
+ * O quadro do portrait no Editar, com o token: arrastar move, o canto muda o tamanho (a altura segue a
+ * imagem). Gruda nos cantos, nos meios e nas bordas do quadro (Alt = solto). Setas movem 1% (Shift: 5%);
+ * + e − mudam o tamanho. Nada grava antes do Salvar do Editar.
+ */
+function EditarToken({ pasta, token, imagem, proporcao, aoMudar }) {
+  const caixa = useRef(null);
+  const pedaco = useRef(null);
+  const vivo = useRef(null); // { modo, x0, y0, inicio, h, r }
+  const [guias, setGuias] = useState({});
+  const { url, erro } = useUrlArquivo(pasta, token.imagem, extensao(token.imagem));
+
+  const comecar = (e, modo) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pedaco.current?.focus(); // o preventDefault tira o foco do clique: assim as setas já funcionam
+    const r = caixa.current.getBoundingClientRect();
+    const h = ((pedaco.current?.getBoundingClientRect().height ?? 0) / r.height) * 100;
+    vivo.current = { modo, x0: e.clientX, y0: e.clientY, inicio: token, h, r };
+  };
+  const andar = (e) => {
+    const a = vivo.current;
+    if (!a) return;
+    const dx = ((e.clientX - a.x0) / a.r.width) * 100;
+    const dy = ((e.clientY - a.y0) / a.r.height) * 100;
+    const solto = a.modo === "mover" ? { ...a.inicio, x: a.inicio.x + dx, y: a.inicio.y + dy } : { ...a.inicio, l: a.inicio.l + dx };
+    const h = a.modo === "mover" ? a.h : (a.h * solto.l) / a.inicio.l;
+    // altura ainda desconhecida (imagem carregando): não gruda em cima/embaixo
+    const tol = e.altKey ? [0, 0] : [(ENCAIXE_PX / a.r.width) * 100, a.h < 1 ? 0 : (ENCAIXE_PX / a.r.height) * 100];
+    const r = encaixarToken(solto, h, a.modo, ...tol);
+    setGuias(r.guias);
+    aoMudar(r.t);
+  };
+  const acabar = () => {
+    vivo.current = null;
+    setGuias({});
+  };
+  const eventos = { onPointerMove: andar, onPointerUp: acabar, onPointerCancel: acabar, onLostPointerCapture: acabar };
+  const tecla = (e) => {
+    const passo = e.shiftKey ? 5 : 1;
+    const muda = { ArrowLeft: { x: -passo }, ArrowRight: { x: passo }, ArrowUp: { y: -passo }, ArrowDown: { y: passo }, "+": { l: passo }, "=": { l: passo }, "-": { l: -passo } }[e.key];
+    if (!muda) return;
+    e.preventDefault();
+    const [k, d] = Object.entries(muda)[0];
+    aoMudar(encaixarToken({ ...token, [k]: token[k] + d }, 0, "mover", 0).t);
+  };
+
+  return (
+    <div className="portraits-token-quadro" ref={caixa} style={{ aspectRatio: String(proporcao) }}>
+      {imagem && EXTENSOES_IMAGEM.includes(extensao(imagem)) && <ImagemDoPortrait rpg={pasta} arquivo={imagem} />}
+      <div
+        ref={pedaco}
+        className="portraits-token"
+        style={{ left: `${token.x}%`, top: `${token.y}%`, width: `${token.l}%` }}
+        tabIndex={0}
+        role="group"
+        aria-label="Token: arraste pra mover; setas movem, + e − mudam o tamanho"
+        title="Arraste pra mover (Alt: sem grudar)"
+        onKeyDown={tecla}
+        onPointerDown={(e) => comecar(e, "mover")}
+        {...eventos}
+      >
+        {url ? <img src={url} alt="" draggable={false} /> : <span className="apagado">{erro ? "arquivo não encontrado" : "…"}</span>}
+        <span className="portraits-canto" title="Puxe pra mudar o tamanho" onPointerDown={(e) => comecar(e, "tamanho")} />
+      </div>
+      {guias.x !== undefined && <span className="portraits-guia vertical" style={{ left: `${guias.x}%` }} />}
+      {guias.y !== undefined && <span className="portraits-guia horizontal" style={{ top: `${guias.y}%` }} />}
+    </div>
+  );
+}
+
+/**
+ * Cadastrar ou mudar um portrait: nome, jogador, link da câmera, imagem, token (com o quadro),
+ * borda, nome na live e ficha. Nada grava antes do Salvar.
+ */
+function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, corPadrao, aoSalvar, aoCancelar }) {
   const [campos, setCampos] = useState({
     personagem: portrait?.personagem ?? "",
     jogador: portrait?.jogador ?? "",
@@ -379,6 +530,9 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
     imagem: portrait?.imagem ?? "",
     ficha: portrait?.ficha ?? "",
     numeros: portrait?.numeros ?? [],
+    borda: portrait?.borda ?? "", // "" = cor do RPG | "nenhuma" | "#rrggbb"
+    semNome: portrait?.semNome === true,
+    token: portrait?.token ?? null,
   });
   const [numerosDaFicha, setNumerosDaFicha] = useState(null); // null = sem ficha ou lendo; { lista } | { erro }
   const [convite, setConvite] = useState(null);
@@ -418,6 +572,21 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
   const marcar = (nome, sim) =>
     setCampos((c) => ({ ...c, numeros: sim ? [...(c.numeros ?? []), nome].slice(0, MAX_NUMEROS) : (c.numeros ?? []).filter((n) => n !== nome) }));
 
+  if (escolhendo === "token")
+    return (
+      <EscolherArquivos
+        titulo="Token do personagem (imagem sem fundo)"
+        arvore={arvore}
+        extensoes={EXTENSOES_TOKEN}
+        vazio="Nenhuma imagem PNG, JPG, WEBP, GIF, AVIF ou BMP neste RPG."
+        aoCancelar={() => setEscolhendo(null)}
+        aoConfirmar={([a]) => {
+          setEscolhendo(null);
+          // trocar a imagem mantém o lugar e o tamanho
+          if (a) setCampos({ ...campos, token: campos.token ? { ...campos.token, imagem: a.caminho } : tokenNovo(a.caminho) });
+        }}
+      />
+    );
   if (escolhendo === "imagem")
     return (
       <EscolherArquivos
@@ -467,6 +636,9 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
             imagem: campos.imagem || undefined,
             ficha: campos.ficha || undefined,
             numeros: campos.ficha ? numeros : undefined,
+            borda: campos.borda || undefined,
+            semNome: campos.semNome || undefined,
+            token: campos.token ?? undefined,
           });
         }}
       >
@@ -524,6 +696,52 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
             </button>
           )}
         </div>
+        <div className="portraits-imagem">
+          <span>Token (por cima da câmera):</span>
+          <span className="apagado">{campos.token ? nomeBase(campos.token.imagem) : "nenhum"}</span>
+          <button type="button" className="botao botao-pequeno" onClick={() => setEscolhendo("token")}>
+            Escolher
+          </button>
+          {campos.token && (
+            <button type="button" className="som-opcao" onClick={() => setCampos({ ...campos, token: null })} aria-label="Tirar o token" title="Tirar o token">
+              <Icone nome="fechar" />
+            </button>
+          )}
+        </div>
+        {campos.token && (
+          <EditarToken
+            pasta={pasta}
+            token={campos.token}
+            imagem={campos.imagem}
+            proporcao={proporcaoDoQuadro(arq, portrait?.id)}
+            aoMudar={(token) => setCampos((c) => ({ ...c, token }))}
+          />
+        )}
+        <fieldset className="portraits-borda">
+          <legend>Borda na live:</legend>
+          <label>
+            <input type="radio" name="borda" checked={!campos.borda} onChange={() => setCampos({ ...campos, borda: "" })} /> Cor do RPG
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="borda"
+              checked={Boolean(corOk(campos.borda))}
+              onChange={() => setCampos({ ...campos, borda: corPadrao })}
+            />{" "}
+            Outra cor
+          </label>
+          {corOk(campos.borda) && (
+            <input type="color" value={campos.borda} onChange={mudar("borda")} aria-label="Cor da borda" title="Cor da borda e da faixa do nome" />
+          )}
+          <label>
+            <input type="radio" name="borda" checked={campos.borda === "nenhuma"} onChange={() => setCampos({ ...campos, borda: "nenhuma" })} /> Sem borda
+          </label>
+        </fieldset>
+        <label className="portraits-checar">
+          <input type="checkbox" checked={!campos.semNome} onChange={(e) => setCampos({ ...campos, semNome: !e.target.checked })} />
+          Mostrar o nome embaixo
+        </label>
         <div className="portraits-imagem">
           <span>Ficha (números e condições na live):</span>
           <span className="apagado">{campos.ficha ? nomeBase(campos.ficha) : "nenhuma"}</span>
@@ -603,6 +821,12 @@ export default function PainelPortraits() {
           </select>
         </label>
         <BotaoIcone icone="salvar" rotulo="Salvar o arranjo com um nome" dica="Salvar como…: guarda o jeito atual com um nome" onClick={() => setDialogo({ tipo: "arranjo" })} />
+        <BotaoIcone
+          icone="imagem"
+          rotulo="Arte da tela deste arranjo"
+          dica="Arte da tela…: uma imagem da tela inteira por cima das câmeras (as cores escolhidas somem)"
+          onClick={() => setDialogo({ tipo: "arte" })}
+        />
         {arq.arranjos.length > 1 && (
           <button className="som-opcao" onClick={() => setDialogo({ tipo: "apagarArranjo" })} aria-label="Apagar este arranjo" title="Apagar este arranjo">
             <Icone nome="lixeira" />
@@ -611,6 +835,10 @@ export default function PainelPortraits() {
         <label className="portraits-privacidade" title="A imagem passa por um servidor do VDO.Ninja: esconde o seu endereço de internet do jogador. Pode deixar a imagem um pouco pior.">
           <input type="checkbox" checked={arq.privacidade} onChange={(e) => mudar((a) => ({ ...a, privacidade: e.target.checked }))} />
           Privacidade
+        </label>
+        <label className="portraits-privacidade" title="Ao arrastar, a moldura gruda nas bordas, nas outras molduras e numa grade de 2,5%. Segure Alt pra soltar.">
+          <input type="checkbox" checked={arq.encaixe !== false} onChange={(e) => mudar((a) => comEncaixe(a, e.target.checked))} />
+          Encaixar
         </label>
       </header>
       {erro && (
@@ -622,7 +850,7 @@ export default function PainelPortraits() {
         </p>
       )}
 
-      <Miniatura arq={arq} moverAoVivo={moverAoVivo} soltar={soltar} />
+      <Miniatura arq={arq} pasta={rpg.pasta} moverAoVivo={moverAoVivo} soltar={soltar} />
       <p className="apagado">
         {quantas}/{MAX_LIGADAS} ligados. As câmeras entram sem som (a voz fica no Discord). Desligado, a câmera desconecta.
       </p>
@@ -677,6 +905,7 @@ export default function PainelPortraits() {
           arvore={arvore}
           pasta={rpg.pasta}
           privacidade={arq.privacidade}
+          corPadrao={corOk(corDe(rpg)) ?? "#d9a75a"}
           aoCancelar={fechar}
           aoSalvar={(campos) => {
             fechar();
@@ -698,6 +927,18 @@ export default function PainelPortraits() {
           inicial={arq.atual}
           aoCancelar={fechar}
           aoConfirmar={(nome) => (fechar(), mudar((a) => salvarArranjo(a, nome)))}
+        />
+      )}
+      {dialogo?.tipo === "arte" && (
+        <EditarArte
+          pasta={rpg.pasta}
+          arvore={arvore}
+          arte={arranjoAtual(arq).arte}
+          aoCancelar={fechar}
+          aoSalvar={(arte) => {
+            fechar();
+            mudar((a) => mudarArte(a, arte));
+          }}
         />
       )}
       {dialogo?.tipo === "apagarArranjo" && (

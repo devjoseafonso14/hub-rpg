@@ -27,9 +27,13 @@ const MAX_URL: usize = 2000;
 /// Até quantos portraits e arranjos (o mesmo limite de `src/som/portraits.js`).
 const MAX_PORTRAITS: usize = 50;
 /// Molduras ligadas ao mesmo tempo num arranjo.
-const MAX_LIGADAS: usize = 6;
+const MAX_LIGADAS: usize = 8;
 /// Menor largura/altura de uma moldura, em % da tela da live.
 const MINIMO: f64 = 5.0;
+/// Espaços de câmera achados numa arte de tela (por arranjo).
+const MAX_VAGAS: usize = 12;
+/// Números da ficha mostrados na moldura (o mesmo `MAX_NUMEROS` do `portraits.js`).
+const MAX_NUMEROS: usize = 3;
 
 /// Estados de ficha no pacote: até quantos e quanto espaço somados (folga pro resto caber em `MAX_BYTES`).
 const MAX_ESTADOS: usize = MAX_ITENS;
@@ -330,6 +334,87 @@ fn limpar_moldura(m: &Value) -> Value {
     json!({ "x": numero(x), "y": numero(y), "l": numero(l), "a": numero(a) })
 }
 
+/// Número com duas casas, preso entre `min` e `max`; o que não é número vira `padrao`.
+fn preso(v: Option<&Value>, padrao: f64, min: f64, max: f64) -> Value {
+    let n = v.and_then(Value::as_f64).filter(|n| n.is_finite()).unwrap_or(padrao);
+    numero((n.clamp(min, max) * 100.0).round() / 100.0)
+}
+
+/// Caminho de imagem do RPG pro token e a arte (espelho de `imagemOk` em `portraits.js`): caminho
+/// relativo bom, até 1000 caracteres, PNG, JPG, WEBP, GIF, AVIF ou BMP (sem SVG).
+fn imagem_ok(c: &str) -> bool {
+    let ext = c.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    paths::relativo_valido(c) && c.chars().count() <= 1000 && ["png", "jpg", "jpeg", "webp", "gif", "avif", "bmp"].contains(&ext.as_str())
+}
+
+/// Cor `#rrggbb` em minúscula (espelho de `corOk`).
+fn cor_ok(v: Option<&Value>) -> Option<String> {
+    let c = v?.as_str()?;
+    (c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).then(|| c.to_ascii_lowercase())
+}
+
+/// Token do personagem (espelho de `limparToken`): sem imagem boa = `None`; x e y até 95 (não some do quadro).
+fn limpar_token(t: Option<&Value>) -> Option<Value> {
+    let t = t?.as_object()?;
+    let imagem = t.get("imagem")?.as_str().filter(|c| imagem_ok(c))?;
+    Some(json!({
+        "imagem": imagem,
+        "x": preso(t.get("x"), 70.0, 0.0, 95.0),
+        "y": preso(t.get("y"), 50.0, 0.0, 95.0),
+        "l": preso(t.get("l"), 30.0, 5.0, 100.0),
+    }))
+}
+
+/// Arte da tela de um arranjo (espelho de `limparArte`): sem imagem boa = `None`; cor ruim sai;
+/// vaga ruim sai (até 12, presas na tela).
+fn limpar_arte(a: Option<&Value>) -> Option<Value> {
+    let a = a?.as_object()?;
+    let imagem = a.get("imagem")?.as_str().filter(|c| imagem_ok(c))?;
+    let mut arte = Map::new();
+    arte.insert("imagem".into(), imagem.into());
+    arte.insert("tolerancia".into(), preso(a.get("tolerancia"), 12.0, 0.0, 60.0));
+    for k in ["fundo", "vagaCor"] {
+        if let Some(c) = cor_ok(a.get(k)) {
+            arte.insert(k.into(), c.into());
+        }
+    }
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).filter(|n| n.is_finite());
+    let vagas: Vec<Value> = a
+        .get("vagas")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|v| num(v, "x").is_some() && num(v, "y").is_some() && num(v, "l").is_some_and(|n| n > 0.0) && num(v, "a").is_some_and(|n| n > 0.0))
+        .take(MAX_VAGAS)
+        .map(limpar_moldura)
+        .collect();
+    if !vagas.is_empty() {
+        arte.insert("vagas".into(), vagas.into());
+    }
+    Some(arte.into())
+}
+
+/// Caminho de ficha do portrait: caminho relativo bom terminado em `.md` (como `ehFicha`).
+fn ficha_ok(c: &str) -> bool {
+    paths::relativo_valido(c) && c.chars().count() <= 1000 && c.to_ascii_lowercase().ends_with(".md")
+}
+
+/// Números escolhidos (espelho de `limparNumeros`): textos não vazios, sem repetir, até 200 caracteres, no máximo 3.
+fn limpar_numeros(v: Option<&Value>) -> Vec<Value> {
+    let mut saida: Vec<&str> = Vec::new();
+    for n in v.and_then(Value::as_array).map_or(&[][..], Vec::as_slice) {
+        let Some(n) = n.as_str() else { continue };
+        if n.trim().is_empty() || n.chars().count() > 200 || saida.contains(&n) {
+            continue;
+        }
+        saida.push(n);
+        if saida.len() == MAX_NUMEROS {
+            break;
+        }
+    }
+    saida.into_iter().map(Value::from).collect()
+}
+
 /// O que identifica um item da fila: o `arquivo` ou o `url`.
 fn chave(item: &Value) -> Option<&str> {
     item.get("arquivo").or_else(|| item.get("url")).and_then(Value::as_str)
@@ -467,9 +552,28 @@ impl Pacote {
             {
                 limpo.insert("link".into(), l.into());
             }
-            if let Some(c) = p.get("imagem").and_then(Value::as_str).filter(|c| paths::relativo_valido(c)) {
+            if let Some(c) = p.get("imagem").and_then(Value::as_str).filter(|c| paths::relativo_valido(c) && c.chars().count() <= 1000) {
                 self.arquivos.insert(c.to_string());
                 limpo.insert("imagem".into(), c.into());
+            }
+            if let Some(f) = p.get("ficha").and_then(Value::as_str).filter(|c| ficha_ok(c)) {
+                self.arquivos.insert(f.to_string());
+                limpo.insert("ficha".into(), f.into());
+                let numeros = limpar_numeros(p.get("numeros"));
+                if !numeros.is_empty() {
+                    limpo.insert("numeros".into(), numeros.into());
+                }
+            }
+            if let Some(t) = limpar_token(p.get("token")) {
+                self.arquivos.insert(t["imagem"].as_str().unwrap_or_default().to_string());
+                limpo.insert("token".into(), t);
+            }
+            let borda = p.get("borda").filter(|b| b.as_str() == Some("nenhuma")).map(|_| "nenhuma".to_string()).or_else(|| cor_ok(p.get("borda")));
+            if let Some(b) = borda {
+                limpo.insert("borda".into(), b.into());
+            }
+            if p.get("semNome") == Some(&Value::Bool(true)) {
+                limpo.insert("semNome".into(), true.into());
             }
             ids.push(id.to_string());
             portraits.push(Value::from(limpo));
@@ -489,7 +593,12 @@ impl Pacote {
                 }
             }
             nomes_vistos.push(nome.clone());
-            arranjos.push(json!({ "nome": nome, "molduras": molduras }));
+            let mut arranjo = json!({ "nome": nome, "molduras": molduras });
+            if let Some(arte) = limpar_arte(a.get("arte")) {
+                self.arquivos.insert(arte["imagem"].as_str().unwrap_or_default().to_string());
+                arranjo["arte"] = arte;
+            }
+            arranjos.push(arranjo);
         }
         if arranjos.is_empty() {
             nomes_vistos.push("Todos".into());
@@ -502,7 +611,11 @@ impl Pacote {
             .unwrap_or(&nomes_vistos[0])
             .to_string();
         let privacidade = v.get("privacidade") != Some(&Value::Bool(false));
-        Ok(json!({ "versao": 1, "privacidade": privacidade, "portraits": portraits, "arranjos": arranjos, "atual": atual }))
+        let mut saida = json!({ "versao": 2, "privacidade": privacidade, "portraits": portraits, "arranjos": arranjos, "atual": atual });
+        if v.get("encaixe") == Some(&Value::Bool(false)) {
+            saida["encaixe"] = false.into();
+        }
+        Ok(saida)
     }
 
     /// Um som: só campos simples, com os números sendo números.
@@ -862,13 +975,13 @@ fn decidir_estado(raiz: &Path, rpg: &str, ficha: &str, dados: &Value) -> Destino
     }
 }
 
-/// Id do portrait igual em `arq` (mesmo personagem, jogador e imagem, e o mesmo link se `q` tiver um).
+/// Id do portrait igual em `arq` (mesmo personagem, jogador, imagem, token e borda, e o mesmo link se `q` tiver um).
 fn portrait_igual(arq: Option<&Value>, q: &Value) -> Option<String> {
     let lista = arq?.get("portraits")?.as_array()?;
     lista
         .iter()
         .find(|e| {
-            ["personagem", "jogador", "imagem"].iter().all(|k| e.get(k) == q.get(k))
+            ["personagem", "jogador", "imagem", "token", "borda"].iter().all(|k| e.get(k) == q.get(k))
                 && (q.get("link").is_none() || e.get("link") == q.get("link"))
         })
         .and_then(|e| e.get("id")?.as_str().map(String::from))
@@ -1030,7 +1143,11 @@ pub fn importar(raiz: &Path, rpg: &str, conteudo: &str, partes: Partes) -> HubRe
 /// A privacidade e o arranjo atual do pacote só valem se o RPG ainda não tinha portraits.
 fn importar_portraits(raiz: &Path, rpg: &str, existentes: Option<Value>, novo: &Value, com_links: bool, entrou: &mut Entrou) -> HubResult<()> {
     let mut arq = existentes.unwrap_or_else(|| {
-        json!({ "versao": 1, "privacidade": novo["privacidade"], "portraits": [], "arranjos": [], "atual": novo["atual"] })
+        let mut arq = json!({ "versao": 2, "privacidade": novo["privacidade"], "portraits": [], "arranjos": [], "atual": novo["atual"] });
+        if novo.get("encaixe") == Some(&Value::Bool(false)) {
+            arq["encaixe"] = false.into();
+        }
+        arq
     });
     let mut ids: HashMap<String, String> = HashMap::new(); // id no pacote → id aqui
     let mut n = 0;
@@ -1064,13 +1181,20 @@ fn importar_portraits(raiz: &Path, rpg: &str, existentes: Option<Value>, novo: &
             }
         }
         let molduras = Value::from(molduras);
+        let arte = a.get("arte");
         let arranjos = arq["arranjos"].as_array_mut().ok_or_else(|| HubError::Leitura("portraits.json".into()))?;
-        let mesmo = |x: &Value| sem_numero(x.get("nome").and_then(Value::as_str).unwrap_or_default()) == sem_numero(nome) && x.get("molduras") == Some(&molduras);
+        let mesmo = |x: &Value| {
+            sem_numero(x.get("nome").and_then(Value::as_str).unwrap_or_default()) == sem_numero(nome) && x.get("molduras") == Some(&molduras) && x.get("arte") == arte
+        };
         if arranjos.iter().any(mesmo) || arranjos.len() >= MAX_PORTRAITS {
             continue;
         }
         let livre = nomes::livre(nome, |n| arranjos.iter().any(|x| x.get("nome").and_then(Value::as_str) == Some(n)));
-        arranjos.push(json!({ "nome": livre, "molduras": molduras }));
+        let mut arranjo = json!({ "nome": livre, "molduras": molduras });
+        if let Some(arte) = arte {
+            arranjo["arte"] = arte.clone();
+        }
+        arranjos.push(arranjo);
         entrou.arranjos += 1;
     }
     if entrou.portraits + entrou.arranjos == 0 {
@@ -1773,5 +1897,70 @@ y.png", "https://localhost/",
         let json = montar(d.path(), "A", Partes { sites: true, ..NOVO }).unwrap().to_string();
         assert!(importar(d.path(), "B", &json, NOVO).is_err());
         assert_eq!(estado::ler(d.path(), "B", "personagens/lyra.md").unwrap(), None);
+    }
+
+    // ---------- portraits 2 (formato versão 2) ----------
+
+    #[test]
+    fn limpar_portraits_mesma_tabela_do_front() {
+        let casos: Value = serde_json::from_str(include_str!("../../../src/som/casos-portraits.json")).unwrap();
+        for caso in casos["casos"].as_array().unwrap() {
+            let saida = Pacote::default().limpar_portraits(&caso["entrada"]).unwrap();
+            assert_eq!(saida, caso["saida"], "{}", caso["nome"]);
+        }
+    }
+
+    #[test]
+    fn importar_nao_apaga_a_ficha_dos_portraits_que_ja_existem() {
+        let d = com_portraits();
+        // B já tem um portrait com ficha ligada (o importar relimpa o arquivo todo antes de gravar)
+        let b = json!({ "versao": 1, "privacidade": true, "atual": "Todos",
+            "portraits": [{ "id": "z", "personagem": "Zé", "ficha": "fichas/Ze.md", "numeros": ["pv"] }],
+            "arranjos": [{ "nome": "Todos", "molduras": {} }] });
+        dados::gravar(d.path(), "B", "portraits", &b).unwrap();
+        let json = montar(d.path(), "A", PORTRAITS).unwrap().to_string();
+        assert!(importar(d.path(), "B", &json, PORTRAITS).unwrap().portraits > 0);
+        let b = dados::ler(d.path(), "B", "portraits").unwrap().unwrap();
+        assert_eq!(b["portraits"][0], json!({ "id": "z", "personagem": "Zé", "ficha": "fichas/Ze.md", "numeros": ["pv"] }));
+        assert_eq!(b["versao"], json!(2));
+    }
+
+    #[test]
+    fn exportar_e_importar_levam_ficha_token_borda_e_arte() {
+        let d = raiz();
+        let arq = json!({ "versao": 2, "privacidade": true, "encaixe": false, "atual": "Combate",
+            "portraits": [{ "id": "a", "personagem": "Lia", "ficha": "fichas/Lia.md", "numeros": ["pv", "mana"],
+                "token": { "imagem": "tokens/lia.png", "x": 60, "y": 40, "l": 35 }, "borda": "#112233", "semNome": true }],
+            "arranjos": [
+                { "nome": "Todos", "molduras": {} },
+                { "nome": "Combate", "molduras": { "a": { "x": 10, "y": 10, "l": 20, "a": 30 } },
+                  "arte": { "imagem": "artes/combate.png", "fundo": "#00ff00", "tolerancia": 12, "vagas": [{ "x": 10, "y": 10, "l": 20, "a": 30 }] } },
+            ] });
+        dados::gravar(d.path(), "A", "portraits", &arq).unwrap();
+        let ida = montar(d.path(), "A", PORTRAITS).unwrap();
+        assert_eq!(ida["portraits"], arq);
+        let json = ida.to_string();
+        // os arquivos que faltam no destino aparecem na prévia (a ficha pode não existir lá)
+        let faltando = previa(d.path(), "B", &json).unwrap().faltando;
+        for c in ["fichas/Lia.md", "tokens/lia.png", "artes/combate.png"] {
+            assert!(faltando.contains(&c.to_string()), "{c}");
+        }
+        importar(d.path(), "B", &json, PORTRAITS).unwrap();
+        assert_eq!(dados::ler(d.path(), "B", "portraits").unwrap().unwrap(), arq);
+        // de novo: nada entra (a arte conta na comparação do arranjo)
+        assert_eq!(importar(d.path(), "B", &json, PORTRAITS).unwrap(), Entrou::default());
+        // mesma moldura com outra arte: entra como arranjo novo
+        let mut outra = ida.clone();
+        outra["portraits"]["arranjos"][1]["arte"]["fundo"] = json!("#0000ff");
+        assert_eq!(importar(d.path(), "B", &outra.to_string(), PORTRAITS).unwrap().arranjos, 1);
+    }
+
+    #[test]
+    fn ate_8_molduras_ligadas_por_arranjo() {
+        let portraits: Vec<Value> = (0..9).map(|i| json!({ "id": format!("p{i}"), "personagem": "P" })).collect();
+        let molduras: Map<String, Value> = (0..9).map(|i| (format!("p{i}"), json!({ "x": 0, "y": 0, "l": 10, "a": 10 }))).collect();
+        let v = json!({ "portraits": portraits, "arranjos": [{ "nome": "Todos", "molduras": molduras }] });
+        let limpo = Pacote::default().limpar_portraits(&v).unwrap();
+        assert_eq!(limpo["arranjos"][0]["molduras"].as_object().unwrap().len(), 8);
     }
 }

@@ -1,8 +1,15 @@
 // Portraits com câmera na live (VDO.Ninja). Só contas, sem React: testável com `node --test`.
 // O arquivo fica em `.hub/portraits.json`:
-// { versao: 1, privacidade, portraits: [{ id, personagem, jogador?, link?, imagem?, ficha?, numeros? }],
-//   arranjos: [{ nome, molduras: { [id]: { x, y, l, a } } }], atual }
+// { versao: 2, privacidade, encaixe?: false,
+//   portraits: [{ id, personagem, jogador?, link?, imagem?, ficha?, numeros?,
+//                 token?: { imagem, x, y, l }, borda?: "#rrggbb" | "nenhuma", semNome?: true }],
+//   arranjos: [{ nome, molduras: { [id]: { x, y, l, a } },
+//                arte?: { imagem, fundo?, vagaCor?, tolerancia, vagas? } }], atual }
 // (x, y, l = largura, a = altura, em % da tela da live; moldura no arranjo = ligada)
+// Versão 1 é lida igual (as chaves novas são opcionais) e vira 2 só quando o painel grava uma mudança.
+// Espelho no Rust: `limpar_portraits` em `pacote.rs`, com a mesma tabela (`casos-portraits.json`).
+// Valor ruim: objeto com campo obrigatório ruim (token/arte sem imagem boa) sai inteiro; campo
+// opcional ruim sai sozinho; número fora da faixa é preso na faixa.
 // O link é o de VER do VDO.Ninja (`?view=`), guardado só com `view` e `password`. O endereço do iframe
 // é montado aqui (`srcDaCamera`), sempre com `noaudio` (a voz vem do Discord). Espelho no Rust:
 // `ler_url_camera` em `pacote.rs`, com a mesma tabela de casos (`casos-link-camera.json`).
@@ -15,7 +22,8 @@ import { LIMITES } from "../ficha/numeros.js";
 
 const MAX_URL = 2000;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-export const MAX_LIGADAS = 6;
+/** Molduras ligadas ao mesmo tempo (era 6 até a fase 3 dos portraits 2; um HUB antigo corta pra 6). */
+export const MAX_LIGADAS = 8;
 export const MAX_PORTRAITS = 50;
 export const MAX_ARRANJOS = 50;
 export const MAX_TEXTO = 80;
@@ -121,10 +129,137 @@ export function redimensionar(m, dl, da) {
   return limparMoldura({ ...m, l, a });
 }
 
-/** Lugar de uma moldura que acabou de ligar: em fila, na parte de baixo da tela. */
+// ---------- encaixe ----------
+
+/** Passo da grade, em % da tela. */
+export const GRADE = 2.5;
+
+/** Liga (sem a chave) ou desliga (`encaixe: false`) o encaixe. */
+export function comEncaixe(arq, sim) {
+  const { encaixe: _, ...resto } = arq;
+  return sim ? resto : { ...resto, encaixe: false };
+}
+
+/**
+ * Linhas onde uma moldura pode grudar: bordas da tela, lados e meios das `outras` molduras
+ * (`[{ x, y, l, a }]`, sem a que arrasta) e lados das `vagas`. → { v: [x...], h: [y...] }
+ */
+export function linhasDeEncaixe(outras, vagas = []) {
+  const v = [0, 100];
+  const h = [0, 100];
+  for (const o of outras) v.push(o.x, o.x + o.l / 2, o.x + o.l), h.push(o.y, o.y + o.a / 2, o.y + o.a);
+  for (const o of vagas) v.push(o.x, o.x + o.l), h.push(o.y, o.y + o.a);
+  return { v, h };
+}
+
+/**
+ * A linha mais perto (≤ tol) de algum dos `pontos`: { linha, desvio } ou null. Empate fica com a
+ * primeira; a grade só vale se nenhuma linha de verdade estiver perto (e não vira guia).
+ */
+function perto(pontos, linhas, tol) {
+  let melhor = null;
+  for (const linha of linhas) {
+    for (const [i, p] of pontos.entries()) {
+      const d = Math.abs(linha - p);
+      if (d <= tol && (!melhor || d < melhor.d)) melhor = { linha, d, i, guia: true };
+    }
+  }
+  if (melhor) return melhor;
+  for (const [i, p] of pontos.entries()) {
+    const linha = Math.round(p / GRADE) * GRADE;
+    const d = Math.abs(linha - p);
+    if (d <= tol && (!melhor || d < melhor.d)) melhor = { linha, d, i, guia: false };
+  }
+  return melhor;
+}
+
+/**
+ * Gruda a moldura `m` nas `linhas` (de `linhasDeEncaixe`) ou na grade. `modo` "mover": x/y andam
+ * (lado esquerdo, meio ou direito), o tamanho fica; "tamanho": só o lado direito e o de baixo.
+ * `tolX`/`tolY` em % (0 = sem encaixe). → { m, guias: { x?, y? } } (guias = linhas usadas, sem a grade).
+ */
+export function encaixar(m, modo, linhas, tolX, tolY = tolX) {
+  const guias = {};
+  if (!(tolX > 0 || tolY > 0)) return { m, guias };
+  const novo = { ...m };
+  if (modo === "mover") {
+    const px = perto([m.x, m.x + m.l / 2, m.x + m.l], linhas.v, tolX);
+    if (px) novo.x = px.linha - [0, m.l / 2, m.l][px.i];
+    const py = perto([m.y, m.y + m.a / 2, m.y + m.a], linhas.h, tolY);
+    if (py) novo.y = py.linha - [0, m.a / 2, m.a][py.i];
+    const limpo = limparMoldura(novo);
+    // guia só se a moldura ficou mesmo na linha (a borda da tela pode ter prendido antes)
+    if (px?.guia && limpo.x === duasCasas(novo.x)) guias.x = px.linha;
+    if (py?.guia && limpo.y === duasCasas(novo.y)) guias.y = py.linha;
+    return { m: limpo, guias };
+  }
+  const px = perto([m.x + m.l], linhas.v, tolX);
+  if (px && px.linha - m.x >= MINIMO) {
+    novo.l = px.linha - m.x;
+    if (px.guia) guias.x = px.linha;
+  }
+  const py = perto([m.y + m.a], linhas.h, tolY);
+  if (py && py.linha - m.y >= MINIMO) {
+    novo.a = py.linha - m.y;
+    if (py.guia) guias.y = py.linha;
+  }
+  return { m: limparMoldura(novo), guias };
+}
+
+/**
+ * Gruda o token (`{ x, y, l }`, em % do quadro) nos cantos, nos meios e nas bordas do quadro. `h` =
+ * altura do token em % do quadro (vem da proporção da imagem). "mover": lado esquerdo, meio ou
+ * direito em 0/50/100 (e o mesmo em cima/embaixo); "tamanho": o lado direito em 50 ou 100 (a altura
+ * segue a imagem). → { t, guias: { x?, y? } }; tol 0 = solto.
+ */
+export function encaixarToken(t, h, modo, tolX, tolY = tolX) {
+  const guias = {};
+  const linhas = [0, 50, 100];
+  const achar = (pontos, tol) => {
+    let melhor = null;
+    for (const linha of linhas)
+      for (const [i, p] of pontos.entries()) {
+        const d = Math.abs(linha - p);
+        if (d <= tol && (!melhor || d < melhor.d)) melhor = { linha, d, i };
+      }
+    return melhor;
+  };
+  const novo = { ...t };
+  if (tolX > 0 || tolY > 0) {
+    if (modo === "mover") {
+      const px = achar([t.x, t.x + t.l / 2, t.x + t.l], tolX);
+      if (px) (novo.x = px.linha - [0, t.l / 2, t.l][px.i]), (guias.x = px.linha);
+      const py = achar([t.y, t.y + h / 2, t.y + h], tolY);
+      if (py) (novo.y = py.linha - [0, h / 2, h][py.i]), (guias.y = py.linha);
+    } else {
+      const px = achar([t.x + t.l], tolX);
+      if (px && px.linha - t.x >= 5) (novo.l = px.linha - t.x), (guias.x = px.linha);
+    }
+  }
+  const limpo = limparToken(novo) ?? t;
+  // guia só se o token ficou mesmo na linha (a faixa 0..100 pode ter prendido)
+  if (guias.x !== undefined && limpo.x !== duasCasas(novo.x)) delete guias.x;
+  if (guias.y !== undefined && limpo.y !== duasCasas(novo.y)) delete guias.y;
+  return { t: limpo, guias };
+}
+
+/** Extensões que o token e a arte aceitam (a mesma lista do `imagemOk`). */
+export const EXTENSOES_TOKEN = ["png", "jpg", "jpeg", "webp", "gif", "avif", "bmp"];
+
+/** Token novo: no canto de baixo à direita do quadro. */
+export const tokenNovo = (imagem) => limparToken({ imagem, x: 70, y: 50, l: 30 });
+
+/** Largura ÷ altura do quadro do portrait na tela 16:9 (a moldura no arranjo atual, ou o tamanho padrão). */
+export function proporcaoDoQuadro(arq, id) {
+  const m = limparMoldura((id && arranjoAtual(arq).molduras[id]) || PADRAO);
+  return (m.l * 16) / (m.a * 9);
+}
+
+/** Lugar de uma moldura que acabou de ligar: em fila, na parte de baixo da tela (duas filas a partir da 7ª). */
 export function posicaoNova(quantas) {
+  // 6 cabem numa fila; a 7ª e a 8ª vão pra fila de cima
   const k = quantas % MAX_LIGADAS;
-  return limparMoldura({ x: 1 + k * (PADRAO.l + 0.5), y: 100 - PADRAO.a - 2, ...PADRAO });
+  return limparMoldura({ x: 1 + (k % 6) * (PADRAO.l + 0.5), y: 100 - PADRAO.a - 2 - Math.floor(k / 6) * (PADRAO.a + 1), ...PADRAO });
 }
 
 // ---------- o arquivo ----------
@@ -135,11 +270,57 @@ export function textoCurto(v) {
   return Array.from(v.replace(/\p{Cc}/gu, "").trim()).slice(0, MAX_TEXTO).join("").trim();
 }
 
-/** Caminho de arquivo do RPG: relativo e sem `..` (o Rust confere de novo ao ler). */
+/**
+ * Caminho de arquivo do RPG, como o Rust (`paths::partes`): relativo com `/`, cada parte não vazia
+ * (nada de `/` no começo nem `//`), sem começar com `.` (nem `..`, nem pasta oculta), sem `\\`, `:`
+ * nem controle; até 1000 caracteres. O Rust confere de novo ao ler.
+ */
 export const caminhoOk = (c) =>
-  typeof c === "string" && c.length > 0 && c.length <= 1000 && !/^[\\/]|:|(^|[\\/])\.\.([\\/]|$)/.test(c);
+  typeof c === "string" &&
+  Array.from(c).length <= 1000 &&
+  c.split("/").every((p) => p && !p.startsWith(".") && !/[\\:\p{Cc}]/u.test(p));
 
-export const vazio = () => ({ versao: 1, privacidade: true, portraits: [], arranjos: [{ nome: "Todos", molduras: {} }], atual: "Todos" });
+/** Imagem do token e da arte: caminho bom e PNG, JPG, WEBP, GIF, AVIF ou BMP (sem SVG: a arte passa por um canvas). */
+export const imagemOk = (c) => caminhoOk(c) && /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(c);
+
+/** Cor `#rrggbb` (maiúscula vira minúscula), ou null. */
+export const corOk = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null);
+
+/**
+ * Token do personagem: imagem boa e lugar em % do quadro (x, y 0..95, pra nunca sumir do quadro;
+ * l 5..100). Sem imagem boa = null.
+ */
+export function limparToken(t) {
+  if (!t || typeof t !== "object" || !imagemOk(t.imagem)) return null;
+  return {
+    imagem: t.imagem,
+    x: duasCasas(presa(numero(t.x, 70), 0, 95)),
+    y: duasCasas(presa(numero(t.y, 50), 0, 95)),
+    l: duasCasas(presa(numero(t.l, 30), 5, 100)),
+  };
+}
+
+export const MAX_VAGAS = 12;
+export const TOLERANCIA = 12;
+
+/** Arte da tela de um arranjo. Sem imagem boa = null; cores ruins saem; vagas ruins saem (até 12). */
+export function limparArte(a) {
+  if (!a || typeof a !== "object" || !imagemOk(a.imagem)) return null;
+  const arte = { imagem: a.imagem, tolerancia: duasCasas(presa(numero(a.tolerancia, TOLERANCIA), 0, 60)) };
+  const fundo = corOk(a.fundo);
+  if (fundo) arte.fundo = fundo;
+  const vagaCor = corOk(a.vagaCor);
+  if (vagaCor) arte.vagaCor = vagaCor;
+  const fin = (n) => typeof n === "number" && Number.isFinite(n);
+  const vagas = (Array.isArray(a.vagas) ? a.vagas : [])
+    .filter((v) => v && typeof v === "object" && fin(v.x) && fin(v.y) && fin(v.l) && fin(v.a) && v.l > 0 && v.a > 0)
+    .slice(0, MAX_VAGAS)
+    .map(limparMoldura);
+  if (vagas.length) arte.vagas = vagas;
+  return arte;
+}
+
+export const vazio = () => ({ versao: 2, privacidade: true, portraits: [], arranjos: [{ nome: "Todos", molduras: {} }], atual: "Todos" });
 
 /** Um portrait limpo, ou null. */
 function limparPortrait(p) {
@@ -157,6 +338,11 @@ function limparPortrait(p) {
     const numeros = limparNumeros(p.numeros);
     if (numeros.length) limpo.numeros = numeros;
   }
+  const token = limparToken(p.token);
+  if (token) limpo.token = token;
+  const borda = p.borda === "nenhuma" ? "nenhuma" : corOk(p.borda);
+  if (borda) limpo.borda = borda;
+  if (p.semNome === true) limpo.semNome = true;
   return limpo;
 }
 
@@ -233,11 +419,14 @@ export function normalizar(arq) {
     for (const p of portraits) {
       if (Object.hasOwn(dadas, p.id) && Object.keys(molduras).length < MAX_LIGADAS) molduras[p.id] = limparMoldura(dadas[p.id]);
     }
-    arranjos.push({ nome, molduras });
+    const arte = limparArte(a.arte);
+    arranjos.push(arte ? { nome, molduras, arte } : { nome, molduras });
   }
   if (!arranjos.length) arranjos.push({ nome: "Todos", molduras: {} });
   const atual = arranjos.some((a) => a.nome === arq.atual) ? arq.atual : arranjos[0].nome;
-  return { versao: 1, privacidade: arq.privacidade !== false, portraits, arranjos, atual };
+  const saida = { versao: 2, privacidade: arq.privacidade !== false, portraits, arranjos, atual };
+  if (arq.encaixe === false) saida.encaixe = false;
+  return saida;
 }
 
 export const arranjoAtual = (arq) => arq.arranjos.find((a) => a.nome === arq.atual) ?? arq.arranjos[0];
@@ -284,6 +473,36 @@ export function ligar(arq, id, sim) {
   });
 }
 
+/** Põe (ou tira, com null) a arte da tela no arranjo atual. Igual = sem mudança. */
+export function mudarArte(arq, arte) {
+  const atual = arranjoAtual(arq);
+  const limpa = limparArte(arte);
+  if (JSON.stringify(limpa) === JSON.stringify(atual.arte ?? null)) return arq;
+  return {
+    ...arq,
+    arranjos: arq.arranjos.map((a) => {
+      if (a.nome !== atual.nome) return a;
+      const { arte: _, ...resto } = a;
+      return limpa ? { ...resto, arte: limpa } : resto;
+    }),
+  };
+}
+
+/**
+ * Soltou a moldura: se o meio dela caiu dentro de um espaço da arte, ela vira o espaço (o menor, se
+ * houver dois). → a moldura nova, ou null (fica onde está).
+ */
+export function vagaDoSoltar(m, vagas) {
+  const cx = m.x + m.l / 2;
+  const cy = m.y + m.a / 2;
+  let melhor = null;
+  for (const v of Array.isArray(vagas) ? vagas : []) {
+    if (cx < v.x || cx > v.x + v.l || cy < v.y || cy > v.y + v.a) continue;
+    if (!melhor || v.l * v.a < melhor.l * melhor.a) melhor = v;
+  }
+  return melhor ? limparMoldura(melhor) : null;
+}
+
 /** Grava onde a moldura ficou (no arranjo atual). Igual ao que já estava = sem mudança. */
 export function moverMoldura(arq, id, moldura) {
   const antes = arranjoAtual(arq).molduras[id];
@@ -297,10 +516,11 @@ export function moverMoldura(arq, id, moldura) {
 export function salvarArranjo(arq, nome) {
   const n = textoCurto(nome);
   if (!n) return arq;
-  const molduras = { ...arranjoAtual(arq).molduras };
+  const { arte } = arranjoAtual(arq);
+  const novo = arte ? { nome: n, molduras: { ...arranjoAtual(arq).molduras }, arte } : { nome: n, molduras: { ...arranjoAtual(arq).molduras } };
   const existe = arq.arranjos.some((a) => a.nome === n);
   if (!existe && arq.arranjos.length >= MAX_ARRANJOS) return arq;
-  const arranjos = existe ? arq.arranjos.map((a) => (a.nome === n ? { nome: n, molduras } : a)) : [...arq.arranjos, { nome: n, molduras }];
+  const arranjos = existe ? arq.arranjos.map((a) => (a.nome === n ? novo : a)) : [...arq.arranjos, novo];
   return { ...arq, arranjos, atual: n };
 }
 
@@ -329,12 +549,19 @@ export function moldurasParaLive(arq, rpg, cor, fichas) {
       const link = linkDeCamera(p.link);
       if (link) m.link = link;
       if (caminhoOk(p.imagem)) m.imagem = p.imagem;
+      if (p.borda) m.borda = p.borda;
+      const token = limparToken(p.token);
+      if (token) m.token = token;
+      if (p.semNome) m.semNome = true;
       const f = p.ficha ? fichas?.get(p.ficha) : null;
       if (f?.campos) m.ficha = resumoDaFicha(numerosDaFicha(f.campos, f.estado?.campos ? f.estado : null), f.estado, p.numeros);
       else if (f?.lista) m.ficha = resumoDaFicha(f.lista, f.estado, p.numeros);
       return m;
     });
-  return { cor, privacidade: arq.privacidade !== false, molduras };
+  const saida = { cor, privacidade: arq.privacidade !== false, molduras };
+  const arte = limparArte(arranjoAtual(arq).arte);
+  if (arte) saida.arte = { ...arte, rpg };
+  return saida;
 }
 
 /** Na live: uma moldura sendo arrastada na mesa (`{ id, x, y, l, a }`), sem mexer nas outras. */
