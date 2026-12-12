@@ -7,8 +7,11 @@ import { acharEfeitos, compilar, lerPadroes, padroesDoTexto, rotuloDoEfeito } fr
 // memória; relidos só depois do "Salvar" do quadro. Sem timer.
 const cache = new Map(); // rpg → { padroes, erro }
 
+/** Fase F2: o importar acrescentou padrões neste RPG; a próxima ficha aberta relê. */
+export const esquecerEfeitos = (rpg) => cache.delete(rpg);
+
 /** → { padroes, erro, achados: { efeitos, avisos }, salvar(dados) } */
-export function useEfeitos(rpg, campos) {
+export function useEfeitos(rpg, campos, ficha) {
   const [info, setInfo] = useState(() => cache.get(rpg) ?? null);
   useEffect(() => {
     if (cache.has(rpg)) {
@@ -32,7 +35,8 @@ export function useEfeitos(rpg, campos) {
     return () => {
       vivo = false;
     };
-  }, [rpg]);
+    // trocar de ficha confere o cache de novo (o importar pode ter acrescentado padrões)
+  }, [rpg, ficha]);
   const padroes = info?.padroes;
   const compilados = useMemo(() => compilar(padroes ?? []), [padroes]);
   const achados = useMemo(() => acharEfeitos(campos, compilados), [campos, compilados]);

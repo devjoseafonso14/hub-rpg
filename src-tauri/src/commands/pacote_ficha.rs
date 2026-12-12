@@ -2,14 +2,16 @@
 //! PDF) num arquivo `.hubficha` só, pro mestre mandar pro jogador.
 //!
 //! Formato: `{ "app": "hub-rpg", "tipo": "ficha", "versao": 1, "ficha": { "caminho", "texto" },
-//! "molde": {...} | null, "fundos": [{ "caminho", "base64" }] }`.
+//! "molde": {...} | null, "fundos": [{ "caminho", "base64" }], "efeitos"?: [padrão] }`.
+//! Fase F2: `efeitos` (opcional) leva os padrões de efeito do RPG; ao importar, só as linhas que
+//! faltam entram no fim do `.hub/efeitos.json` do destino (nada sai nem muda).
 //!
 //! O arquivo pode vir de outra pessoa: tudo é conferido na prévia, antes de qualquer gravação
 //! (tamanho medido antes de ler, caminhos, extensões, base64, molde). Importar só grava no clique
 //! "Importar" da prévia, cria arquivos novos (`create_new`) e nunca sobrescreve nem apaga: arquivo
 //! igual byte a byte é reusado, nome ocupado ganha ` (1)`. O seletor de arquivo roda no Rust.
 
-use super::moldes;
+use super::{dados, moldes};
 use crate::error::{HubError, HubResult};
 use crate::{nomes, paths};
 use base64::Engine;
@@ -74,6 +76,8 @@ pub struct Pacote {
     pub texto: String,
     pub molde: Option<Value>,
     pub fundos: Vec<(String, Vec<u8>)>,
+    /// Fase F2: padrões de efeito (sem repetidos), na ordem do pacote.
+    pub efeitos: Vec<String>,
 }
 
 /// Confere tudo. Nada é gravado aqui.
@@ -146,7 +150,80 @@ pub fn conferir(conteudo: &str) -> HubResult<Pacote> {
             }
         }
     }
-    Ok(Pacote { ficha: ficha.to_string(), texto: texto.to_string(), molde, fundos })
+    let mut efeitos: Vec<String> = Vec::new();
+    match v.get("efeitos") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(a)) => {
+            if a.len() > dados::MAX_PADROES {
+                return Err(invalido("padrões de efeito demais"));
+            }
+            for x in a {
+                let t = x.as_str().map(str::trim).filter(|t| dados::padrao_ok(t)).ok_or_else(|| invalido("padrão de efeito"))?;
+                if !efeitos.iter().any(|e| chave(e) == chave(t)) {
+                    efeitos.push(t.to_string());
+                }
+            }
+        }
+        _ => return Err(invalido("padrões de efeito")),
+    }
+    Ok(Pacote { ficha: ficha.to_string(), texto: texto.to_string(), molde, fundos, efeitos })
+}
+
+/// Padrão pra comparar: sem diferença de maiúscula e com os espaços juntados (o texto gravado é o original).
+fn chave(p: &str) -> String {
+    p.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Fase F2: o que acontece com os padrões do pacote no RPG de destino.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct PlanoEfeitos {
+    /// Entram no fim da lista, nesta ordem.
+    pub novos: Vec<String>,
+    /// O destino já tem.
+    pub iguais: usize,
+    /// Não cabem (100 padrões ou 32 KB).
+    pub sobram: usize,
+    /// O `efeitos.json` do destino não pôde ser lido: nenhum padrão entra.
+    pub erro: Option<String>,
+}
+
+/// Lê os padrões do destino agora e junta os do pacote no fim → (plano, lista final se algo entra).
+fn juntar_padroes(raiz: &Path, rpg: &str, vindos: &[String]) -> (PlanoEfeitos, Option<Value>) {
+    let mut plano = PlanoEfeitos::default();
+    let atuais: Vec<Value> = match dados::ler(raiz, rpg, "efeitos") {
+        Ok(None) => Vec::new(),
+        Ok(Some(v)) => match v.get("padroes").and_then(Value::as_array) {
+            Some(a) if v.get("versao").and_then(Value::as_u64) == Some(1) => a.clone(),
+            _ => {
+                plano.erro = Some("efeitos.json (formato)".into());
+                return (plano, None);
+            }
+        },
+        Err(e) => {
+            plano.erro = Some(e.to_string());
+            return (plano, None);
+        }
+    };
+    let mut vistos: Vec<String> = atuais.iter().filter_map(Value::as_str).map(chave).collect();
+    let mut lista = atuais;
+    for p in vindos {
+        if vistos.contains(&chave(p)) {
+            plano.iguais += 1;
+            continue;
+        }
+        lista.push(json!(p));
+        let cabe = lista.len() <= dados::MAX_PADROES
+            && serde_json::to_string(&json!({ "versao": 1, "padroes": &lista })).map(|s| s.len()).unwrap_or(usize::MAX) <= dados::MAX_EFEITOS_BYTES;
+        if !cabe {
+            lista.pop();
+            plano.sobram += 1;
+            continue;
+        }
+        vistos.push(chave(p));
+        plano.novos.push(p.clone());
+    }
+    let final_ = (!plano.novos.is_empty()).then(|| json!({ "versao": 1, "padroes": lista }));
+    (plano, final_)
 }
 
 /// Os primeiros bytes batem com a extensão? (PNG, JPEG, WebP, PDF)
@@ -180,6 +257,8 @@ pub struct Plano {
     pub fundos: Vec<Destino>,
     /// { nome final, arquivo reusado (molde igual que já existe) }
     pub molde: Option<MoldeDestino>,
+    /// Fase F2: None = o pacote não traz padrões.
+    pub efeitos: Option<PlanoEfeitos>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -262,7 +341,8 @@ pub fn planejar(raiz: &Path, rpg: &str, p: &Pacote) -> HubResult<Plano> {
         }
     };
     let ficha = Destino { origem: p.ficha.clone(), destino: nome_livre(&pasta, &p.ficha, |_| false), reusa: false };
-    Ok(Plano { ficha, fundos, molde })
+    let efeitos = (!p.efeitos.is_empty()).then(|| juntar_padroes(raiz, rpg, &p.efeitos).0);
+    Ok(Plano { ficha, fundos, molde, efeitos })
 }
 
 // ---------------------------------------------------------------- a linha `molde:`
@@ -340,6 +420,9 @@ pub struct Entrou {
     pub fundos: Vec<String>,
     pub reusados: Vec<String>,
     pub erro: Option<String>,
+    /// Fase F2: quantos padrões de efeito entraram, e por que não entraram (se for o caso).
+    pub padroes: usize,
+    pub erro_padroes: Option<String>,
 }
 
 /// Cria as pastas que faltam dentro do RPG, recusando atalho/junction no caminho.
@@ -380,7 +463,14 @@ fn criar_arquivo(pasta: &Path, rel: &str, bytes: &[u8]) -> HubResult<String> {
 
 /// Grava o pacote no RPG: fundos → molde → ficha. Falha no meio: o que entrou fica (nada é apagado)
 /// e `erro` diz onde parou.
+/// O importar com a caixinha marcada (os testes usam).
+#[cfg(test)]
 pub fn importar(raiz: &Path, rpg: &str, p: &Pacote) -> HubResult<Entrou> {
+    importar_com(raiz, rpg, p, true)
+}
+
+/// `efeitos` = a caixinha "levar os padrões" da prévia.
+pub fn importar_com(raiz: &Path, rpg: &str, p: &Pacote, efeitos: bool) -> HubResult<Entrou> {
     let pasta = paths::pasta_rpg(raiz, rpg)?;
     let plano = planejar(raiz, rpg, p)?;
     let mut e = Entrou::default();
@@ -413,6 +503,16 @@ pub fn importar(raiz: &Path, rpg: &str, p: &Pacote) -> HubResult<Entrou> {
     })();
     if let Err(err) = passo {
         e.erro = Some(err.to_string());
+    } else if efeitos && !p.efeitos.is_empty() {
+        // relê o destino agora (a prévia pode ter ficado velha) e só acrescenta no fim
+        let (plano, lista) = juntar_padroes(raiz, rpg, &p.efeitos);
+        e.erro_padroes = plano.erro;
+        if let Some(lista) = lista {
+            match dados::gravar(raiz, rpg, "efeitos", &lista) {
+                Ok(()) => e.padroes = plano.novos.len(),
+                Err(err) => e.erro_padroes = Some(err.to_string()),
+            }
+        }
     }
     Ok(e)
 }
@@ -455,7 +555,23 @@ pub fn montar(raiz: &Path, rpg: &str, ficha: &str, texto: &str, molde: Option<&s
             m
         }
     };
-    let out = json!({ "app": "hub-rpg", "tipo": "ficha", "versao": VERSAO, "ficha": { "caminho": ficha, "texto": texto }, "molde": molde, "fundos": fundos });
+    let mut out = json!({ "app": "hub-rpg", "tipo": "ficha", "versao": VERSAO, "ficha": { "caminho": ficha, "texto": texto }, "molde": molde, "fundos": fundos });
+    // fase F2: os padrões de efeito do RPG (estragado recusa: nunca sai pacote pela metade)
+    let efeitos = dados::ler(raiz, rpg, "efeitos").map_err(|_| HubError::Leitura("os padrões de efeito (.hub/efeitos.json) não puderam ser lidos: arrume o arquivo".into()))?;
+    let padroes: Vec<&str> = efeitos
+        .as_ref()
+        .and_then(|v| v.get("padroes"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|t| dados::padrao_ok(t))
+        .take(dados::MAX_PADROES)
+        .collect();
+    if !padroes.is_empty() {
+        out["efeitos"] = json!(padroes);
+    }
     // conta o JSON inteiro: o que sai daqui tem que caber no importar
     if serde_json::to_string(&out).map(|t| t.len() as u64).unwrap_or(u64::MAX) > MAX_PACOTE {
         return Err(HubError::Leitura("o pacote passa de 80 MB".into()));
@@ -518,7 +634,7 @@ pub async fn preview_ficha(app: tauri::AppHandle, rpg: String) -> HubResult<Opti
 
 /// Importa o pacote da última prévia (o id é usado uma vez só).
 #[tauri::command]
-pub fn import_ficha(app: tauri::AppHandle, rpg: String, id: u64) -> HubResult<Entrou> {
+pub fn import_ficha(app: tauri::AppHandle, rpg: String, id: u64, efeitos: Option<bool>) -> HubResult<Entrou> {
     let pendente = {
         let mut trava = PENDENTE.lock().map_err(|_| invalido("ocupado"))?;
         // só tira se for a prévia certa: um id velho não apaga a de outra janela
@@ -528,7 +644,7 @@ pub fn import_ficha(app: tauri::AppHandle, rpg: String, id: u64) -> HubResult<En
         trava.take()
     };
     match pendente {
-        Some((_, _, pacote)) => importar(&super::raiz(&app)?, &rpg, &pacote),
+        Some((_, _, pacote)) => importar_com(&super::raiz(&app)?, &rpg, &pacote, efeitos.unwrap_or(true)),
         None => Err(invalido("já importado")),
     }
 }
@@ -574,6 +690,93 @@ mod tests {
         }
         out.sort();
         out
+    }
+
+    fn padroes(d: &Path, rpg: &str) -> Option<Value> {
+        dados::ler(d, rpg, "efeitos").unwrap().map(|v| v["padroes"].clone())
+    }
+
+    #[test]
+    fn padroes_de_efeito_vao_e_so_acrescentam() {
+        let d = rpg();
+        // sem padrões: o pacote não leva a chave e o plano não fala deles
+        let sem: Value = serde_json::from_str(&pacote(d.path())).unwrap();
+        assert!(sem.get("efeitos").is_none());
+        assert_eq!(planejar(d.path(), "J", &conferir(&sem.to_string()).unwrap()).unwrap().efeitos, None);
+        let a = "Aumenta {campo} em +{n}";
+        let b = "Aumenta o dano em +{dado} da {campo}";
+        let c = "Reduz {campo} em -{n}";
+        dados::gravar(d.path(), "M", "efeitos", &json!({ "versao": 1, "padroes": [a, b, c] })).unwrap();
+        let p = conferir(&pacote(d.path())).unwrap();
+        assert_eq!(p.efeitos, vec![a, b, c]);
+        // destino com um igual (outra maiúscula e espaços) e um seu
+        dados::gravar(d.path(), "J", "efeitos", &json!({ "versao": 1, "padroes": ["AUMENTA  {campo} em +{n}", "Meu {campo} +{n}"] })).unwrap();
+        let plano = planejar(d.path(), "J", &p).unwrap().efeitos.unwrap();
+        assert_eq!((plano.novos.len(), plano.iguais, plano.sobram, plano.erro), (2, 1, 0, None));
+        // a prévia ficou velha: o mestre salvou o `c` antes do Importar
+        dados::gravar(d.path(), "J", "efeitos", &json!({ "versao": 1, "padroes": ["AUMENTA  {campo} em +{n}", "Meu {campo} +{n}", c] })).unwrap();
+        let e = importar(d.path(), "J", &p).unwrap();
+        assert_eq!((e.erro, e.padroes, e.erro_padroes), (None, 1, None));
+        assert_eq!(padroes(d.path(), "J").unwrap(), json!(["AUMENTA  {campo} em +{n}", "Meu {campo} +{n}", c, b]));
+        // de novo: nada entra
+        let e = importar(d.path(), "J", &p).unwrap();
+        assert_eq!(e.padroes, 0);
+        // caixinha desmarcada: o arquivo não é tocado
+        let antes = fs::read(d.path().join("J/.hub/efeitos.json")).unwrap();
+        dados::gravar(d.path(), "J", "efeitos", &json!({ "versao": 1, "padroes": [] })).unwrap();
+        let vazio = fs::read(d.path().join("J/.hub/efeitos.json")).unwrap();
+        let e = importar_com(d.path(), "J", &p, false).unwrap();
+        assert_eq!((e.padroes, e.ficha.is_some()), (0, true));
+        assert_eq!(fs::read(d.path().join("J/.hub/efeitos.json")).unwrap(), vazio);
+        assert_ne!(antes, vazio);
+    }
+
+    #[test]
+    fn padroes_destino_estragado_ou_cheio() {
+        let d = rpg();
+        dados::gravar(d.path(), "M", "efeitos", &json!({ "versao": 1, "padroes": ["Aumenta {campo} em +{n}", "Nova {campo} +{n}"] })).unwrap();
+        let p = conferir(&pacote(d.path())).unwrap();
+        // destino estragado: os padrões não entram, os bytes ficam iguais e a ficha entra
+        fs::create_dir_all(d.path().join("J/.hub")).unwrap();
+        fs::write(d.path().join("J/.hub/efeitos.json"), "{ opa").unwrap();
+        assert!(planejar(d.path(), "J", &p).unwrap().efeitos.unwrap().erro.is_some());
+        let e = importar(d.path(), "J", &p).unwrap();
+        assert!(e.ficha.is_some() && e.erro.is_none() && e.erro_padroes.is_some() && e.padroes == 0);
+        assert_eq!(fs::read_to_string(d.path().join("J/.hub/efeitos.json")).unwrap(), "{ opa");
+        // destino com 99: entra 1, sobra 1
+        let cheios: Vec<String> = (0..99).map(|i| format!("P{i} {{campo}} +{{n}}")).collect();
+        dados::gravar(d.path(), "J", "efeitos", &json!({ "versao": 1, "padroes": cheios })).unwrap();
+        let plano = planejar(d.path(), "J", &p).unwrap().efeitos.unwrap();
+        assert_eq!((plano.novos.len(), plano.sobram), (1, 1));
+        assert_eq!(importar(d.path(), "J", &p).unwrap().padroes, 1);
+        assert_eq!(padroes(d.path(), "J").unwrap().as_array().unwrap().len(), 100);
+        // 32 KB: padrões longos param antes do teto de 100
+        let longos: Vec<String> = (0..100).map(|i| format!("{i:03} {{campo}} +{{n}} {}", "ç".repeat(180))).collect();
+        fs::create_dir_all(d.path().join("K")).unwrap();
+        dados::gravar(d.path(), "K", "efeitos", &json!({ "versao": 1, "padroes": [] })).unwrap();
+        let pk = Pacote { ficha: "F.md".into(), texto: "x".into(), molde: None, fundos: vec![], efeitos: longos };
+        let plano = planejar(d.path(), "K", &pk).unwrap().efeitos.unwrap();
+        assert!(plano.sobram > 0 && plano.novos.len() + plano.sobram == 100);
+        assert_eq!(importar(d.path(), "K", &pk).unwrap().padroes, plano.novos.len());
+    }
+
+    #[test]
+    fn exportar_recusa_padroes_estragados_e_conferir_recusa_padrao_ruim() {
+        let d = rpg();
+        fs::write(d.path().join("M/.hub/efeitos.json"), "{ opa").unwrap();
+        assert!(montar(d.path(), "M", "Fichas/Guerreiro.md", TEXTO, Some("Fortaleza.json")).is_err());
+        fs::remove_file(d.path().join("M/.hub/efeitos.json")).unwrap();
+        let base: Value = serde_json::from_str(&pacote(d.path())).unwrap();
+        let com = |e: Value| {
+            let mut v = base.clone();
+            v["efeitos"] = e;
+            conferir(&v.to_string())
+        };
+        assert_eq!(com(json!([])).unwrap().efeitos, Vec::<String>::new());
+        assert_eq!(com(json!(["A {campo} +{n}", " a  {campo} +{n} "])).unwrap().efeitos, vec!["A {campo} +{n}"]);
+        for ruim in [json!("x"), json!({}), json!([1]), json!(["sem campo {n}"]), json!(vec!["A {campo} +{n}"; 101])] {
+            assert!(com(ruim).is_err());
+        }
     }
 
     #[test]

@@ -56,13 +56,13 @@ pub fn ler(raiz: &Path, rpg: &str, nome: &str) -> HubResult<Option<Value>> {
         .map_err(|_| HubError::Leitura(format!("{arquivo} (JSON inválido)")))
 }
 
-const MAX_PADROES: usize = 100;
+pub(crate) const MAX_PADROES: usize = 100;
 const MAX_PADRAO: usize = 200;
-const MAX_EFEITOS_BYTES: usize = 32 * 1024;
+pub(crate) const MAX_EFEITOS_BYTES: usize = 32 * 1024;
 
 /// Fase F: um padrão de efeito tem um `{campo}`, um `{n}` ou um `{dado}`, nenhuma outra chave e
 /// alguma letra fixa (a mesma regra do `efeitos.js`).
-fn padrao_ok(p: &str) -> bool {
+pub(crate) fn padrao_ok(p: &str) -> bool {
     if p.trim().is_empty() || p.chars().count() > MAX_PADRAO {
         return false;
     }

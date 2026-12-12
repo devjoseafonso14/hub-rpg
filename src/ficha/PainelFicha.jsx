@@ -46,7 +46,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
   const campos = useMemo(() => lerCampos(cabecalho, caminhos, ordem), [cabecalho, caminhos, ordem]);
   const f = useEstados((s) => s.fichas[chaveDe(rpg, ficha)]);
   const dados = f?.dados;
-  const ef = useEfeitos(rpg, campos);
+  const ef = useEfeitos(rpg, campos, ficha);
   const desligados = dados?.desligados;
   const ativos = useMemo(() => ligados(ef.achados.efeitos, desligados), [ef.achados, desligados]);
   const calc = useMemo(() => calcular(campos, dados, ativos), [campos, dados, ativos]);

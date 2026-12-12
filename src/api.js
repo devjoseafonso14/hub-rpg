@@ -214,9 +214,12 @@ export function previewFicha(rpg) {
   return invoke("preview_ficha", { rpg });
 }
 
-/** Importa o pacote da prévia `id` (uma vez só). → { ficha, molde, fundos, reusados, erro } */
-export function importFicha(rpg, id) {
-  return invoke("import_ficha", { rpg, id });
+/**
+ * Importa o pacote da prévia `id` (uma vez só). `efeitos` = levar os padrões de efeito (fase F2).
+ * → { ficha, molde, fundos, reusados, erro, padroes, erro_padroes }
+ */
+export function importFicha(rpg, id, efeitos = true) {
+  return invoke("import_ficha", { rpg, id, efeitos });
 }
 
 /** Cancelou a prévia: o Rust solta o pacote. */

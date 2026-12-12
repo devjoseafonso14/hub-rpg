@@ -2,6 +2,7 @@
 // diz onde cada coisa vai ficar; só grava no "Importar" da prévia, sem sobrescrever nem apagar nada.
 import { useEffect, useRef, useState } from "react";
 import { cancelFicha, importFicha, previewFicha } from "../api";
+import { esquecerEfeitos } from "../ficha/EfeitosFicha.jsx";
 import Icone from "./Icone";
 import { Modal } from "./Dialogo";
 
@@ -25,6 +26,7 @@ function useImportarFicha(rpg, aoImportado) {
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [erro, setErro] = useState(null);
+  const [levarPadroes, setLevarPadroes] = useState(true); // fase F2: a caixinha da prévia
 
   async function escolher() {
     setOcupado(true);
@@ -32,7 +34,10 @@ function useImportarFicha(rpg, aoImportado) {
     setAviso(null);
     try {
       const r = await previewFicha(rpg);
-      if (r) setPrevia(r);
+      if (r) {
+        setLevarPadroes(true);
+        setPrevia(r);
+      }
       return !!r;
     } catch (e) {
       setErro(String(e));
@@ -54,9 +59,13 @@ function useImportarFicha(rpg, aoImportado) {
     importando.current = true;
     setPrevia(null);
     try {
-      const e = await importFicha(rpg, id);
+      const e = await importFicha(rpg, id, levarPadroes);
+      if (e.padroes > 0) esquecerEfeitos(rpg); // a ficha aberta relê os padrões
       const entrou = [e.ficha && `a ficha "${e.ficha}"`, e.molde && `o molde "${e.molde}"`, ...e.fundos.map((f) => `o fundo "${f}"`)].filter(Boolean);
-      const texto = `${entrou.length ? `Entrou: ${entrou.join(", ")}.` : "Nada novo entrou."}${e.reusados.length ? ` Já tinha: ${e.reusados.join(", ")}.` : ""}`;
+      if (e.padroes > 0) entrou.push(`${e.padroes} padrão(ões) de efeito`);
+      const texto = `${entrou.length ? `Entrou: ${entrou.join(", ")}.` : "Nada novo entrou."}${e.reusados.length ? ` Já tinha: ${e.reusados.join(", ")}.` : ""}${
+        e.erro_padroes ? ` Os padrões de efeito não entraram (${e.erro_padroes}).` : ""
+      }`;
       if (e.erro) setErro(`Parou no meio (${e.erro}). ${texto} Nada foi apagado.`);
       else setAviso(texto);
       if (e.ficha) aoImportado(e.ficha);
@@ -67,7 +76,27 @@ function useImportarFicha(rpg, aoImportado) {
       setOcupado(false);
     }
   }
-  return { previa, ocupado, aviso, erro, escolher, cancelar, importar };
+  return { previa, ocupado, aviso, erro, escolher, cancelar, importar, levarPadroes, setLevarPadroes };
+}
+
+/** Fase F2: o que acontece com os padrões de efeito do pacote (só entram as linhas que faltam). */
+function LinhaPadroes({ e, i }) {
+  if (e.erro) return <li className="aviso-erro">Padrões de efeito: os deste RPG não puderam ser lidos ({e.erro}); os do pacote não entram.</li>;
+  const partes = [];
+  if (e.novos.length) partes.push(`${e.novos.length} novo(s) entram no fim da sua lista`);
+  if (e.iguais) partes.push(`${e.iguais} você já tem`);
+  if (e.sobram) partes.push(`${e.sobram} não cabem (até 100)`);
+  return (
+    <li>
+      {e.novos.length > 0 ? (
+        <label title={e.novos.join("\n")}>
+          <input type="checkbox" checked={i.levarPadroes} onChange={(ev) => i.setLevarPadroes(ev.target.checked)} /> Padrões de efeito: {partes.join(", ")}.
+        </label>
+      ) : (
+        <>Padrões de efeito: {partes.join(", ")}.</>
+      )}
+    </li>
+  );
 }
 
 function Previa({ i }) {
@@ -95,6 +124,7 @@ function Previa({ i }) {
         {p.fundos.map((d) => (
           <li key={d.origem}>{linha(d, "Fundo")}</li>
         ))}
+        {p.efeitos && <LinhaPadroes e={p.efeitos} i={i} />}
       </ul>
       <div className="pacote-acoes">
         <button className="botao botao-pequeno" onClick={i.cancelar}>
