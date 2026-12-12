@@ -41,7 +41,7 @@ fn reservado(parte: &str) -> bool {
 }
 
 /// Partes do caminho da ficha, já validadas. A mesma conferência vale pra ler e pra gravar.
-fn partes_da_ficha(ficha: &str) -> HubResult<Vec<&str>> {
+pub(super) fn partes_da_ficha(ficha: &str) -> HubResult<Vec<&str>> {
     let invalido = || HubError::CaminhoInvalido(ficha.to_string());
     let partes = paths::partes(ficha)?;
     let ultima = partes.last().ok_or_else(invalido)?;
@@ -195,9 +195,19 @@ pub fn ler(raiz: &Path, rpg: &str, ficha: &str) -> HubResult<Option<Value>> {
 
 /// Grava o estado de uma ficha que existe (não nasce estado de arquivo inventado).
 pub fn gravar(raiz: &Path, rpg: &str, ficha: &str, dados: &Value) -> HubResult<()> {
+    gravar_versao(raiz, rpg, ficha, dados, true)
+}
+
+/// Igual ao [`gravar`], mas aceita a v1 também: o que vem de um pacote exportado é o que estava no
+/// disco do outro PC (o front converte a v1 ao abrir a ficha). Nada é convertido aqui.
+pub(super) fn gravar_importado(raiz: &Path, rpg: &str, ficha: &str, dados: &Value) -> HubResult<()> {
+    gravar_versao(raiz, rpg, ficha, dados, false)
+}
+
+fn gravar_versao(raiz: &Path, rpg: &str, ficha: &str, dados: &Value, so_nova: bool) -> HubResult<()> {
     partes_da_ficha(ficha)?;
     validar(dados)?;
-    if dados.get("versao").and_then(Value::as_u64) != Some(VERSAO) {
+    if so_nova && dados.get("versao").and_then(Value::as_u64) != Some(VERSAO) {
         return Err(invalido("só grava a versão nova"));
     }
     let base = paths::pasta_rpg(raiz, rpg)?;
@@ -219,9 +229,16 @@ fn ficha_existe(base: &Path, ficha: &str) -> bool {
     std::fs::symlink_metadata(&alvo).is_ok()
 }
 
-/// Fichas (caminho relativo ao RPG) que têm estado guardado em `.hub/estado` mas não existem mais.
+/// A ficha é um arquivo deste RPG (teste estrito, o mesmo do [`gravar`]): pasta, caminho inválido
+/// ou arquivo que não existe dão `false`. Usado ao importar estado de um pacote.
+pub(super) fn ficha_arquivo(raiz: &Path, rpg: &str, ficha: &str) -> bool {
+    partes_da_ficha(ficha).is_ok()
+        && paths::pasta_rpg(raiz, rpg).is_ok_and(|base| paths::resolver(&base, ficha).is_ok_and(|f| f.is_file()))
+}
+
+/// Fichas (caminho relativo ao RPG, com `/`) que têm estado guardado em `.hub/estado`, em ordem.
 /// Não segue atalhos e para em 20 níveis / 5000 arquivos.
-pub fn orfaos(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
+pub(super) fn guardados(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
     let base = paths::pasta_rpg(raiz, rpg)?;
     let estado = base.join(".hub").join("estado");
     let real = match estado.canonicalize() {
@@ -231,12 +248,12 @@ pub fn orfaos(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
     let mut achados = Vec::new();
     let mut pilha = vec![(real, String::new(), 0usize)];
     let mut vistos = 0usize;
-    while let Some((dir, prefixo, nivel)) = pilha.pop() {
+    'fora: while let Some((dir, prefixo, nivel)) = pilha.pop() {
         let Ok(leitura) = std::fs::read_dir(&dir) else { continue };
         for e in leitura.flatten() {
             vistos += 1;
             if vistos > 5000 {
-                return Ok(achados);
+                break 'fora;
             }
             let Ok(meta) = std::fs::symlink_metadata(e.path()) else { continue };
             let Some(nome) = e.file_name().to_str().map(str::to_string) else { continue };
@@ -249,7 +266,7 @@ pub fn orfaos(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
                     pilha.push((e.path(), rel, nivel + 1));
                 }
             } else if let Some(ficha) = rel.strip_suffix(".json") {
-                if partes_da_ficha(ficha).is_ok() && !ficha_existe(&base, ficha) {
+                if partes_da_ficha(ficha).is_ok() {
                     achados.push(ficha.to_string());
                 }
             }
@@ -257,6 +274,12 @@ pub fn orfaos(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
     }
     achados.sort();
     Ok(achados)
+}
+
+/// Fichas que têm estado guardado em `.hub/estado` mas não existem mais.
+pub fn orfaos(raiz: &Path, rpg: &str) -> HubResult<Vec<String>> {
+    let base = paths::pasta_rpg(raiz, rpg)?;
+    Ok(guardados(raiz, rpg)?.into_iter().filter(|f| !ficha_existe(&base, f)).collect())
 }
 
 /// Apaga o estado guardado dessas fichas, só se a ficha não existir mais. Só mexe em

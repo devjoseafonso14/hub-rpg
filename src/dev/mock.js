@@ -242,7 +242,7 @@ mockIPC((cmd, args) => {
       for (const f of args.fichas) localStorage.removeItem(`mock.estado.${args.rpg}.${f}`);
       return args.fichas.length;
     case "export_rpg":
-      return `${args.rpg} - HUB.json`;
+      return { nome: `${args.rpg} - HUB.json`, estados_fora: 0 };
     case "pick_import":
       return {
         conteudo: "{}",
@@ -254,10 +254,15 @@ mockIPC((cmd, args) => {
           cor: "azul",
           sites_nos_layouts: ["https://tabletopaudio.com/"],
           faltando: ["mapas/castelo.png", "sons/chuva.mp3"],
+          portraits: [],
+          links_camera: false,
+          card: { entra: ["descricao", "sistema"], ja_tem: ["mestre"], jogadores_novos: 2 },
+          capa_faltando: "imagens/capa.png",
+          estados: { novos: ["personagens/lyra.md"], iguais: 1, ja_tem: ["personagens/bran.md"], sem_ficha: ["npcs/velho.md"], ignorados: 1 },
         },
       };
     case "import_rpg":
-      return { layouts: args.partes.layouts ? 2 : 0, listas: 0, sites: args.partes.sites ? 1 : 0, cor: args.partes.cor ? "azul" : null };
+      return { layouts: args.partes.layouts ? 2 : 0, listas: 0, sites: args.partes.sites ? 1 : 0, cor: args.partes.cor ? "azul" : null, portraits: 0, arranjos: 0, card: args.partes.card ? { descricao: "Do amigo", sistema: "D20" } : null, estados: args.partes.estado ? 1 : 0 };
     case "open_site_panel":
     case "place_site_panel":
     case "navigate_site_panel":

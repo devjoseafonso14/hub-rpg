@@ -28,8 +28,9 @@ const TEMAS = [
           <li>Salve. Na próxima sessão, tudo abre do mesmo jeito com um clique.</li>
         </ol>
         <p>
-          No pé da tela do RPG, “Exportar” guarda seus layouts, listas de som e sites num arquivo. Use como backup, ou pra levar
-          pra outro PC.
+          No pé da tela do RPG, “Exportar” guarda seus layouts, listas de som, sites, o card do RPG (descrição, sistema, mestre,
+          jogadores e capa) e o estado das fichas num arquivo. Use como backup, ou pra levar pra outro PC. Ao importar, o card
+          só completa o que está vazio, e o estado só entra nas fichas que ainda não têm; o que você já tem fica como está.
         </p>
         <p className="apagado">O HUB nunca apaga nem renomeia os arquivos dos seus RPGs.</p>
       </>

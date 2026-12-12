@@ -1,17 +1,17 @@
 //! Exportar e importar num `.json` só o que o mestre montou no HUB: layouts, listas da mesa de som,
-//! sites favoritos, portraits da live e a cor do RPG. Serve de backup, pra levar pra outro PC ou pra mandar pra alguém.
+//! sites favoritos, portraits da live, a cor do RPG, os campos do card e o estado das fichas. Serve de backup, pra levar pra outro PC ou pra mandar pra alguém.
 //!
 //! O arquivo pode vir de outra pessoa, então nada dele é gravado antes de [`conferir`] passar:
 //! tamanho, versão, caminhos só dentro do RPG e sites só de fora (`http(s)`).
 //! Importar nunca apaga nem substitui: o que já existe igual é pulado, e nome repetido ganha ` (1)`.
 //! O seletor de arquivo roda no Rust: o front nunca manda um caminho do PC pra cá.
 
-use super::{dados, layouts, site};
+use super::{dados, estado, layouts, rpgs, site};
 use crate::error::{HubError, HubResult};
 use crate::{nomes, paths};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -31,6 +31,12 @@ const MAX_LIGADAS: usize = 6;
 /// Menor largura/altura de uma moldura, em % da tela da live.
 const MINIMO: f64 = 5.0;
 
+/// Estados de ficha no pacote: até quantos e quanto espaço somados (folga pro resto caber em `MAX_BYTES`).
+const MAX_ESTADOS: usize = MAX_ITENS;
+const MAX_ESTADOS_BYTES: usize = 8 * 1024 * 1024;
+/// Tamanho máximo do caminho de uma ficha no pacote.
+const MAX_FICHA: usize = 400;
+
 /// O que entra no arquivo (ao exportar) ou no RPG (ao importar).
 /// `links_camera`: os links das câmeras dos portraits vão junto (desmarcado de fábrica no front).
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
@@ -42,11 +48,22 @@ pub struct Partes {
     cor: bool,
     portraits: bool,
     links_camera: bool,
+    /// Campos do card (descrição, sistema, mestre, jogadores, capa). Ao importar, só completa o vazio.
+    card: bool,
+    /// Estado em jogo das fichas (`.hub/estado`). Ao importar, só entra em ficha sem estado.
+    estado: bool,
 }
 
 // ---------- exportar ----------
 
+#[cfg(test)]
 pub fn montar(raiz: &Path, rpg: &str, partes: Partes) -> HubResult<Value> {
+    Ok(montar_contando(raiz, rpg, partes)?.0)
+}
+
+/// O pacote e quantos estados de ficha não couberam (acima de `MAX_ESTADOS` ou de `MAX_ESTADOS_BYTES`).
+fn montar_contando(raiz: &Path, rpg: &str, partes: Partes) -> HubResult<(Value, usize)> {
+    let mut fora = 0;
     let info = dados::ler(raiz, rpg, "rpg")?.unwrap_or_default();
     let nome = info.get("nome").and_then(Value::as_str).unwrap_or(rpg);
     let mut out = json!({ "app": "hub-rpg", "versao": VERSAO, "rpg": nome });
@@ -82,7 +99,42 @@ pub fn montar(raiz: &Path, rpg: &str, partes: Partes) -> HubResult<Value> {
     if partes.cor && let Some(cor) = info.get("cor") {
         out["cor"] = cor.clone();
     }
-    Ok(out)
+    if partes.card {
+        let card = rpgs::card(&info);
+        if !card.is_empty() {
+            out["card"] = card.into();
+        }
+    }
+    if partes.estado {
+        // só de fichas que existem; estado estragado fica fora em vez de impedir a exportação
+        let mut lista = Vec::new();
+        let mut total = 0;
+        for ficha in estado::guardados(raiz, rpg)? {
+            if !estado::ficha_arquivo(raiz, rpg, &ficha) {
+                continue;
+            }
+            let Ok(Some(dados)) = estado::ler(raiz, rpg, &ficha) else { continue };
+            let item = json!({ "ficha": ficha, "dados": dados });
+            let tamanho = tamanho_no_arquivo(&item);
+            if lista.len() >= MAX_ESTADOS || total + tamanho > MAX_ESTADOS_BYTES {
+                fora += 1;
+                continue;
+            }
+            total += tamanho;
+            lista.push(item);
+        }
+        if !lista.is_empty() {
+            out["estados"] = lista.into();
+        }
+    }
+    Ok((out, fora))
+}
+
+/// Quanto um item da lista `estados` ocupa no arquivo gravado (`to_string_pretty`): dentro da
+/// lista, cada linha dele ganha 4 espaços de recuo, mais a vírgula e a quebra de linha.
+fn tamanho_no_arquivo(item: &Value) -> usize {
+    let texto = serde_json::to_string_pretty(item).unwrap_or_default();
+    texto.len() + (texto.matches('\n').count() + 1) * 4 + 2
 }
 
 /// Tira o link da câmera de todos os portraits (o link é o que dá acesso à câmera do jogador).
@@ -117,6 +169,12 @@ struct Pacote {
     arquivos: BTreeSet<String>,
     /// Sites dentro dos layouts (abrem quando o mestre abrir o layout).
     sites_nos_layouts: BTreeSet<String>,
+    /// Campos do card, já limpos (vazio = o pacote não traz card).
+    card: Map<String, Value>,
+    /// Estado de cada ficha (caminho, dados), já conferido; ficha repetida vale a primeira.
+    estados: Vec<(String, Value)>,
+    /// Estados do pacote que ficaram de fora (caminho perigoso, formato errado, versão nova, excesso).
+    estados_ruins: usize,
 }
 
 fn invalido(motivo: &str) -> HubError {
@@ -519,6 +577,27 @@ fn conferir(conteudo: &str) -> HubResult<Pacote> {
     if let Some(x) = v.get("portraits").filter(|x| !x.is_null()) {
         p.portraits = Some(p.limpar_portraits(x)?);
     }
+    // card e estados (chaves novas, opcionais): tolerantes, um item ruim não recusa o pacote inteiro
+    if let Some(c) = v.get("card").filter(|c| c.is_object()) {
+        p.card = rpgs::card(c);
+    }
+    let mut vistas = HashSet::new();
+    for e in v.get("estados").and_then(Value::as_array).map_or(&[][..], Vec::as_slice) {
+        let ficha = e
+            .get("ficha")
+            .and_then(Value::as_str)
+            .filter(|f| f.chars().count() <= MAX_FICHA && estado::partes_da_ficha(f).is_ok());
+        let dados = e.get("dados").filter(|d| estado::validar(d).is_ok());
+        match (ficha, dados) {
+            (Some(f), Some(d)) if p.estados.len() < MAX_ESTADOS => {
+                // o Windows não diferencia maiúsculas: "Lyra.md" e "lyra.md" são a mesma ficha
+                if vistas.insert(f.to_lowercase()) {
+                    p.estados.push((f.to_string(), d.clone()));
+                }
+            }
+            _ => p.estados_ruins += 1,
+        }
+    }
     p.cor = v
         .get("cor")
         .and_then(Value::as_str)
@@ -617,6 +696,42 @@ pub struct Previa {
     sites_nos_layouts: Vec<String>,
     /// Arquivos citados que não estão neste RPG.
     faltando: Vec<String>,
+    /// O que o card do pacote faz aqui (`None` = o pacote não traz card).
+    card: Option<ResumoCard>,
+    /// A capa do pacote não existe nesta pasta (não entra).
+    capa_faltando: Option<String>,
+    estados: ResumoEstados,
+}
+
+/// O que o card do pacote faz neste RPG: só completa o vazio.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct ResumoCard {
+    /// Campos vazios aqui que o pacote preenche.
+    entra: Vec<String>,
+    /// Campos que já estão preenchidos aqui com outra coisa (ficam como estão).
+    ja_tem: Vec<String>,
+    /// Jogadores do pacote que ainda não estão na lista.
+    jogadores_novos: usize,
+}
+
+impl ResumoCard {
+    fn mudou(&self) -> bool {
+        !self.entra.is_empty() || self.jogadores_novos > 0
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct ResumoEstados {
+    /// Fichas sem estado aqui: o do pacote entra.
+    novos: Vec<String>,
+    /// Fichas com o mesmo estado aqui.
+    iguais: usize,
+    /// Fichas que já têm outro estado aqui (fica o daqui).
+    ja_tem: Vec<String>,
+    /// Fichas que não existem neste RPG (o estado não entra).
+    sem_ficha: Vec<String>,
+    /// Estados do pacote com problema (ficam de fora).
+    ignorados: usize,
 }
 
 pub fn previa(raiz: &Path, rpg: &str, conteudo: &str) -> HubResult<Previa> {
@@ -624,6 +739,7 @@ pub fn previa(raiz: &Path, rpg: &str, conteudo: &str) -> HubResult<Previa> {
     let atual = Atual::ler(raiz, rpg)?;
     let pasta = paths::pasta_rpg(raiz, rpg)?;
     let item = |nome: &str, igual| Item { nome: nome.to_string(), igual };
+    let estados = resumo_estados(raiz, rpg, &p);
     Ok(Previa {
         layouts: p.layouts.iter().map(|(n, d)| item(n, atual.tem_layout(n, d))).collect(),
         listas: p.listas.iter().map(|(n, s)| item(n, atual.tem_lista(n, s))).collect(),
@@ -635,9 +751,115 @@ pub fn previa(raiz: &Path, rpg: &str, conteudo: &str) -> HubResult<Previa> {
         links_camera: portraits_do(&p).iter().any(|q| q.get("link").is_some()),
         faltando: p.arquivos.iter().filter(|c| paths::resolver(&pasta, c).is_err()).cloned().collect(),
         sites_nos_layouts: p.sites_nos_layouts.into_iter().collect(),
+        card: (!p.card.is_empty()).then(|| aplicar_card(&info_card(raiz, rpg).unwrap_or_default(), &p.card, capa_existe(&pasta, &p.card)).1),
+        capa_faltando: p.card.get("capa").and_then(Value::as_str).filter(|_| !capa_existe(&pasta, &p.card)).map(String::from),
+        estados,
         rpg: p.rpg,
         cor: p.cor,
     })
+}
+
+fn resumo_estados(raiz: &Path, rpg: &str, p: &Pacote) -> ResumoEstados {
+    let mut r = ResumoEstados { ignorados: p.estados_ruins, ..Default::default() };
+    for (ficha, dados) in &p.estados {
+        match decidir_estado(raiz, rpg, ficha, dados) {
+            Destino::Novo => r.novos.push(ficha.clone()),
+            Destino::Igual => r.iguais += 1,
+            Destino::JaTem => r.ja_tem.push(ficha.clone()),
+            Destino::SemFicha => r.sem_ficha.push(ficha.clone()),
+        }
+    }
+    r
+}
+
+// ---------- card e estado ----------
+
+/// `rpg.json` atual (sem arquivo = objeto vazio). Formato que não é objeto dá erro: nada do card é gravado.
+fn info_card(raiz: &Path, rpg: &str) -> HubResult<Value> {
+    let info = dados::ler(raiz, rpg, "rpg")?.unwrap_or_else(|| json!({}));
+    if !info.is_object() {
+        return Err(HubError::Leitura("o rpg.json deste RPG não está no formato esperado; o card não foi importado".into()));
+    }
+    Ok(info)
+}
+
+/// A capa do card do pacote é um arquivo desta pasta (sem capa = `false`).
+fn capa_existe(pasta: &Path, card: &Map<String, Value>) -> bool {
+    card.get("capa").and_then(Value::as_str).is_some_and(|c| paths::resolver(pasta, c).is_ok_and(|f| f.is_file()))
+}
+
+/// "Ana|Lyra": dois jogadores com o mesmo par (sem caixa e sem espaço nas pontas) são o mesmo.
+fn par(j: &Value) -> String {
+    let lado = |k| j.get(k).and_then(Value::as_str).unwrap_or_default().trim().to_lowercase();
+    format!("{}|{}", lado("jogador"), lado("personagem"))
+}
+
+/// Junta o card do pacote ao `rpg.json` atual sem trocar nada: campo vazio aqui recebe o do pacote,
+/// campo preenchido fica, jogadores que faltam são somados (até o limite), a capa só entra se
+/// `capa_existe`. Ausente no pacote nunca apaga. As outras chaves do arquivo (nome, cor, papel...) ficam.
+fn aplicar_card(atual: &Value, card: &Map<String, Value>, capa_existe: bool) -> (Value, ResumoCard) {
+    let mut novo = atual.clone();
+    let mut r = ResumoCard::default();
+    let aqui = rpgs::card(atual);
+    for campo in ["descricao", "sistema", "mestre", "capa"] {
+        let Some(valor) = card.get(campo) else { continue };
+        if campo == "capa" && !capa_existe {
+            continue;
+        }
+        match aqui.get(campo) {
+            None => {
+                novo[campo] = valor.clone();
+                r.entra.push(campo.into());
+            }
+            Some(v) if v != valor => r.ja_tem.push(campo.into()),
+            Some(_) => {}
+        }
+    }
+    // a lista limpa só serve pra contar e achar repetidos; o que entra é somado à lista crua do
+    // arquivo, sem mexer nas linhas que já estão lá (nem nas que a tela inicial não mostra)
+    let limpos = aqui.get("jogadores").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let mut contagem = limpos.len();
+    let mut vistos: HashSet<String> = limpos.iter().map(par).collect();
+    let mut lista = match atual.get("jogadores") {
+        Some(Value::Array(a)) => a.clone(),
+        _ => Vec::new(),
+    };
+    for j in card.get("jogadores").and_then(Value::as_array).into_iter().flatten() {
+        if contagem >= rpgs::MAX_JOGADORES {
+            break;
+        }
+        if vistos.insert(par(j)) {
+            lista.push(j.clone());
+            contagem += 1;
+            r.jogadores_novos += 1;
+        }
+    }
+    if r.jogadores_novos > 0 {
+        novo["jogadores"] = lista.into();
+    }
+    (novo, r)
+}
+
+enum Destino {
+    /// A ficha não tem estado aqui: o do pacote entra.
+    Novo,
+    Igual,
+    /// Já tem outro estado (ou um estragado): fica o daqui.
+    JaTem,
+    /// A ficha não é um arquivo deste RPG.
+    SemFicha,
+}
+
+/// O que acontece com o estado de uma ficha do pacote. Compara o JSON como está (sem converter versão).
+fn decidir_estado(raiz: &Path, rpg: &str, ficha: &str, dados: &Value) -> Destino {
+    if !estado::ficha_arquivo(raiz, rpg, ficha) {
+        return Destino::SemFicha;
+    }
+    match estado::ler(raiz, rpg, ficha) {
+        Ok(None) => Destino::Novo,
+        Ok(Some(v)) if v == *dados => Destino::Igual,
+        _ => Destino::JaTem,
+    }
 }
 
 /// Id do portrait igual em `arq` (mesmo personagem, jogador e imagem, e o mesmo link se `q` tiver um).
@@ -674,6 +896,9 @@ pub struct Entrou {
     portraits: usize,
     arranjos: usize,
     cor: Option<String>,
+    /// Campos do card como ficaram (só se algo entrou), pro front atualizar a tela.
+    card: Option<Value>,
+    estados: usize,
 }
 
 fn id_novo(n: &mut u32) -> String {
@@ -684,6 +909,10 @@ fn id_novo(n: &mut u32) -> String {
 
 pub fn importar(raiz: &Path, rpg: &str, conteudo: &str, partes: Partes) -> HubResult<Entrou> {
     let p = conferir(conteudo)?;
+    let com_card = partes.card && !p.card.is_empty();
+    if com_card {
+        info_card(raiz, rpg)?; // rpg.json estragado: recusa antes de gravar qualquer coisa
+    }
     let mut atual = Atual::ler(raiz, rpg)?;
     let mut entrou = Entrou::default();
     if partes.layouts {
@@ -774,6 +1003,24 @@ pub fn importar(raiz: &Path, rpg: &str, conteudo: &str, partes: Partes) -> HubRe
         dados::gravar(raiz, rpg, "rpg", &info)?;
         entrou.cor = Some(cor);
     }
+    if com_card {
+        // lido de novo: a cor pode ter acabado de mudar o mesmo arquivo
+        let info = info_card(raiz, rpg)?;
+        let capa = capa_existe(&paths::pasta_rpg(raiz, rpg)?, &p.card);
+        let (novo, r) = aplicar_card(&info, &p.card, capa);
+        if r.mudou() {
+            dados::gravar(raiz, rpg, "rpg", &novo)?;
+            entrou.card = Some(rpgs::card(&novo).into());
+        }
+    }
+    if partes.estado {
+        for (ficha, dados) in &p.estados {
+            if matches!(decidir_estado(raiz, rpg, ficha, dados), Destino::Novo) {
+                estado::gravar_importado(raiz, rpg, ficha, dados)?;
+                entrou.estados += 1;
+            }
+        }
+    }
     Ok(entrou)
 }
 
@@ -836,12 +1083,23 @@ fn importar_portraits(raiz: &Path, rpg: &str, existentes: Option<Value>, novo: &
 
 // ---------- comandos ----------
 
+#[derive(Debug, Serialize)]
+pub struct Exportado {
+    nome: String,
+    /// Estados de ficha que não couberam no arquivo.
+    estados_fora: usize,
+}
+
 /// Pergunta onde salvar e exporta. Devolve o nome do arquivo, ou `None` se a pessoa cancelou.
 #[tauri::command]
-pub async fn export_rpg(app: tauri::AppHandle, rpg: String, partes: Partes) -> HubResult<Option<String>> {
-    let pacote = montar(&super::raiz(&app)?, &rpg, partes)?;
+pub async fn export_rpg(app: tauri::AppHandle, rpg: String, partes: Partes) -> HubResult<Option<Exportado>> {
+    let (pacote, estados_fora) = montar_contando(&super::raiz(&app)?, &rpg, partes)?;
     let erro = |o: &str| HubError::Escrita(o.to_string());
     let json = serde_json::to_string_pretty(&pacote).map_err(|_| erro("exportação"))?;
+    if json.len() as u64 > MAX_BYTES {
+        // antes de abrir o seletor: um arquivo grande demais não importaria
+        return Err(erro("exportação grande demais (mais de 10 MB); desmarque alguma parte"));
+    }
     let escolha = app
         .dialog()
         .file()
@@ -853,7 +1111,7 @@ pub async fn export_rpg(app: tauri::AppHandle, rpg: String, partes: Partes) -> H
     let destino = escolha.into_path().map_err(|_| erro("arquivo escolhido"))?;
     let nome = destino.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     std::fs::write(&destino, json).map_err(|_| erro(&nome))?;
-    Ok(Some(nome))
+    Ok(Some(Exportado { nome, estados_fora }))
 }
 
 /// Pergunta qual arquivo importar. Não grava nada: devolve o conteúdo e o que entraria.
@@ -885,7 +1143,7 @@ pub fn import_rpg(app: tauri::AppHandle, rpg: String, conteudo: String, partes: 
 mod tests {
     use super::*;
 
-    const TUDO: Partes = Partes { layouts: true, mesa: true, sites: true, cor: true, portraits: false, links_camera: false };
+    const TUDO: Partes = Partes { layouts: true, mesa: true, sites: true, cor: true, portraits: false, links_camera: false, card: false, estado: false };
 
     fn dock(caminho: &str) -> Value {
         json!({ "grid": {}, "panels": { "a": { "id": "a", "contentComponent": "arquivo", "params": { "caminho": caminho } } } })
@@ -1155,7 +1413,7 @@ y.png", "https://localhost/",
 
     // ---------- portraits ----------
 
-    const PORTRAITS: Partes = Partes { layouts: false, mesa: false, sites: false, cor: false, portraits: true, links_camera: false };
+    const PORTRAITS: Partes = Partes { layouts: false, mesa: false, sites: false, cor: false, portraits: true, links_camera: false, card: false, estado: false };
     const COM_LINKS: Partes = Partes { links_camera: true, ..PORTRAITS };
 
     fn com_portraits() -> tempfile::TempDir {
@@ -1286,5 +1544,234 @@ y.png", "https://localhost/",
         let antigo = json!({ "app": "hub-rpg", "versao": 1, "sites": [] }).to_string();
         importar(d.path(), "A", &antigo, COM_LINKS).unwrap();
         assert_eq!(dados::ler(d.path(), "A", "portraits").unwrap(), None);
+    }
+
+    // ---------- card e estado das fichas ----------
+
+    const NOVO: Partes = Partes { layouts: false, mesa: false, sites: false, cor: false, portraits: false, links_camera: false, card: true, estado: true };
+
+    fn estado_v2(pv: i64) -> Value {
+        json!({ "versao": 2, "campos": { "pv": { "atual": pv } }, "condicoes": ["Caído"], "notas": "oi" })
+    }
+
+    /// "A" tem card, capa e estado de duas fichas; "B" tem as mesmas fichas e nada mais.
+    fn com_card() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        for rpg in ["A", "B"] {
+            std::fs::create_dir_all(d.path().join(rpg).join("personagens")).unwrap();
+            std::fs::write(d.path().join(rpg).join("personagens/lyra.md"), "# Lyra").unwrap();
+            std::fs::write(d.path().join(rpg).join("Cópia de Ficha.md"), "# x").unwrap();
+            std::fs::write(d.path().join(rpg).join("capa.png"), "x").unwrap();
+        }
+        let info = json!({ "nome": "Aventura", "cor": "azul", "papel": "jogador", "descricao": "Uma história", "sistema": "D20",
+            "mestre": "Ana", "capa": "capa.png", "jogadores": [{ "jogador": "Bia", "personagem": "Lyra" }, { "jogador": "Caio" }] });
+        dados::gravar(d.path(), "A", "rpg", &info).unwrap();
+        estado::gravar(d.path(), "A", "personagens/lyra.md", &estado_v2(7)).unwrap();
+        estado::gravar(d.path(), "A", "Cópia de Ficha.md", &estado_v2(3)).unwrap();
+        d
+    }
+
+    fn rpg_json(d: &tempfile::TempDir, rpg: &str) -> Value {
+        dados::ler(d.path(), rpg, "rpg").unwrap().unwrap_or_default()
+    }
+
+    #[test]
+    fn card_e_estado_ida_e_volta_sem_papel_nome_e_cor() {
+        let d = com_card();
+        let pacote = montar(d.path(), "A", NOVO).unwrap();
+        assert!(pacote.get("nome").is_none() && pacote["card"].get("papel").is_none() && pacote["card"].get("cor").is_none());
+        assert_eq!(pacote["estados"].as_array().unwrap().len(), 2);
+        let json = pacote.to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!(p.card.as_ref().unwrap().entra, ["descricao", "sistema", "mestre", "capa"]);
+        assert_eq!(p.estados.novos, ["Cópia de Ficha.md", "personagens/lyra.md"]);
+
+        let e = importar(d.path(), "B", &json, NOVO).unwrap();
+        assert_eq!(e.estados, 2);
+        let (a, b) = (rpg_json(&d, "A"), rpg_json(&d, "B"));
+        for k in ["descricao", "sistema", "mestre", "capa", "jogadores"] {
+            assert_eq!(a[k], b[k], "{k}");
+        }
+        assert!(b.get("papel").is_none() && b.get("nome").is_none() && b.get("cor").is_none());
+        assert_eq!(estado::ler(d.path(), "B", "personagens/lyra.md").unwrap(), Some(estado_v2(7)));
+        assert_eq!(estado::ler(d.path(), "B", "Cópia de Ficha.md").unwrap(), Some(estado_v2(3)));
+
+        // de novo: nada muda
+        assert_eq!(importar(d.path(), "B", &json, NOVO).unwrap(), Entrou::default());
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!((p.card.unwrap().mudou(), p.estados.iguais), (false, 2));
+    }
+
+    #[test]
+    fn card_so_completa_o_vazio_e_soma_jogadores() {
+        let d = com_card();
+        dados::gravar(d.path(), "B", "rpg", &json!({ "nome": "Minha", "cor": "verde", "x": 1, "papel": "jogador", "sistema": "Outro",
+            "jogadores": [{ "jogador": " bia ", "personagem": "LYRA" }] })).unwrap();
+        let json = montar(d.path(), "A", NOVO).unwrap().to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        let c = p.card.unwrap();
+        assert_eq!((c.entra.len(), c.ja_tem.as_slice(), c.jogadores_novos), (3, &["sistema".to_string()][..], 1));
+        importar(d.path(), "B", &json, NOVO).unwrap();
+        let b = rpg_json(&d, "B");
+        assert_eq!((&b["nome"], &b["cor"], &b["x"], &b["papel"], &b["sistema"]), (&json!("Minha"), &json!("verde"), &json!(1), &json!("jogador"), &json!("Outro")));
+        assert_eq!(b["descricao"], "Uma história");
+        // a linha que já estava fica como estava (crua); só o Caio é somado
+        assert_eq!(b["jogadores"], json!([{ "jogador": " bia ", "personagem": "LYRA" }, { "jogador": "Caio" }]));
+    }
+
+    #[test]
+    fn somar_jogadores_nao_mexe_nas_linhas_que_ja_estao() {
+        let d = com_card();
+        let crus = json!([{ "jogador": "Bia", "personagem": "Lyra", "extra": 1 }, { "jogador": "" }, "lixo"]);
+        dados::gravar(d.path(), "B", "rpg", &json!({ "jogadores": crus })).unwrap();
+        let json = montar(d.path(), "A", NOVO).unwrap().to_string();
+        importar(d.path(), "B", &json, NOVO).unwrap();
+        let j = rpg_json(&d, "B")["jogadores"].clone();
+        assert_eq!(j, json!([{ "jogador": "Bia", "personagem": "Lyra", "extra": 1 }, { "jogador": "" }, "lixo", { "jogador": "Caio" }]));
+    }
+
+    #[test]
+    fn conta_do_tamanho_usa_o_formato_gravado() {
+        let d = com_card();
+        let pacote = json!({ "estados": montar(d.path(), "A", NOVO).unwrap()["estados"] });
+        let conta: usize = pacote["estados"].as_array().unwrap().iter().map(tamanho_no_arquivo).sum();
+        let gravado = serde_json::to_string_pretty(&pacote).unwrap().len();
+        // a diferença é só a moldura fixa (`{ "estados": [ ] }`), não cresce com os estados
+        assert!(gravado <= conta + 30 && conta <= gravado, "{gravado} x {conta}");
+    }
+
+    #[test]
+    fn papel_do_pacote_nunca_entra_e_ausente_nao_apaga() {
+        let d = com_card();
+        dados::gravar(d.path(), "B", "rpg", &json!({ "descricao": "fica" })).unwrap();
+        let json = json!({ "app": "hub-rpg", "versao": 1, "card": { "papel": "jogador", "mestre": "Zé" } }).to_string();
+        importar(d.path(), "B", &json, NOVO).unwrap();
+        assert_eq!(rpg_json(&d, "B"), json!({ "descricao": "fica", "mestre": "Zé" }));
+    }
+
+    #[test]
+    fn jogadores_repetidos_no_pacote_e_limite_de_30() {
+        let d = com_card();
+        let mut lista = vec![json!({ "jogador": "Ana" }), json!({ "jogador": "ana " }), json!({ "jogador": "", "personagem": " " }), json!("x")];
+        lista.extend((0..40).map(|i| json!({ "personagem": format!("P{i}") })));
+        let json = json!({ "app": "hub-rpg", "versao": 1, "card": { "jogadores": lista } }).to_string();
+        importar(d.path(), "B", &json, NOVO).unwrap();
+        let j = rpg_json(&d, "B")["jogadores"].as_array().unwrap().clone();
+        // o pacote é cortado em 30 linhas ao ler ("ana " é a 2ª e some como repetida): sobram 29
+        assert_eq!((j.len(), &j[0], &j[1]), (29, &json!({ "jogador": "Ana" }), &json!({ "personagem": "P0" })));
+    }
+
+    #[test]
+    fn capa_faltando_ou_perigosa_nao_entra() {
+        let d = com_card();
+        std::fs::remove_file(d.path().join("B/capa.png")).unwrap();
+        let json = montar(d.path(), "A", NOVO).unwrap().to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!(p.capa_faltando.as_deref(), Some("capa.png"));
+        assert!(!p.card.unwrap().entra.contains(&"capa".to_string()));
+        importar(d.path(), "B", &json, NOVO).unwrap();
+        assert!(rpg_json(&d, "B").get("capa").is_none());
+        for capa in ["../capa.png", "C:\\x.png", "/capa.png", "a./capa.png"] {
+            let json = json!({ "app": "hub-rpg", "versao": 1, "card": { "capa": capa } }).to_string();
+            assert!(previa(d.path(), "B", &json).unwrap().card.is_none(), "{capa}");
+        }
+    }
+
+    #[test]
+    fn card_e_estados_vazios_nao_aparecem() {
+        let d = com_card();
+        let vazio = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(vazio.path().join("C")).unwrap();
+        let pacote = montar(vazio.path(), "C", NOVO).unwrap();
+        assert!(pacote.get("card").is_none() && pacote.get("estados").is_none());
+        let json = json!({ "app": "hub-rpg", "versao": 1, "card": { "jogadores": [] }, "estados": [] }).to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!((p.card, p.estados), (None, ResumoEstados::default()));
+        let json = json!({ "app": "hub-rpg", "versao": 1, "card": "x", "estados": { "a": 1 } }).to_string();
+        assert_eq!(importar(d.path(), "B", &json, NOVO).unwrap(), Entrou::default());
+    }
+
+    #[test]
+    fn estado_existente_fica_e_ficha_que_falta_nao_entra() {
+        let d = com_card();
+        estado::gravar(d.path(), "B", "personagens/lyra.md", &estado_v2(1)).unwrap();
+        std::fs::remove_file(d.path().join("B/Cópia de Ficha.md")).unwrap();
+        let json = montar(d.path(), "A", NOVO).unwrap().to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!((p.estados.ja_tem.as_slice(), p.estados.sem_ficha.as_slice()), (&["personagens/lyra.md".to_string()][..], &["Cópia de Ficha.md".to_string()][..]));
+        assert_eq!(importar(d.path(), "B", &json, NOVO).unwrap().estados, 0);
+        assert_eq!(estado::ler(d.path(), "B", "personagens/lyra.md").unwrap(), Some(estado_v2(1)));
+        assert!(estado::orfaos(d.path(), "B").unwrap().is_empty()); // não nasceu estado órfão
+    }
+
+    #[test]
+    fn estado_v1_entra_sem_converter_e_repetida_vale_a_primeira() {
+        let d = com_card();
+        let v1 = json!({ "versao": 1, "numeros": { "pv": { "atual": 4 } }, "condicoes": [], "notas": "" });
+        let json = json!({ "app": "hub-rpg", "versao": 1, "estados": [
+            { "ficha": "personagens/lyra.md", "dados": v1 },
+            { "ficha": "personagens/LYRA.md", "dados": estado_v2(9) },
+        ] })
+        .to_string();
+        assert_eq!(importar(d.path(), "B", &json, NOVO).unwrap().estados, 1);
+        assert_eq!(estado::ler(d.path(), "B", "personagens/lyra.md").unwrap(), Some(v1));
+    }
+
+    #[test]
+    fn estado_ruim_e_pulado_e_o_resto_entra() {
+        let d = com_card();
+        let ruins = [
+            json!({ "ficha": "../x.md", "dados": estado_v2(1) }),
+            json!({ "ficha": ".hub/x.md", "dados": estado_v2(1) }),
+            json!({ "ficha": "CON.md", "dados": estado_v2(1) }),
+            json!({ "ficha": "x.txt", "dados": estado_v2(1) }),
+            json!({ "ficha": "C:/x.md", "dados": estado_v2(1) }),
+            json!({ "ficha": "personagens/lyra.md", "dados": { "versao": 3, "campos": {}, "condicoes": [], "notas": "" } }),
+            json!({ "ficha": "personagens/lyra.md", "dados": { "versao": 2, "campos": {}, "condicoes": [], "notas": "", "x": 1 } }),
+            json!({ "ficha": "personagens/lyra.md", "dados": { "versao": 2, "campos": {}, "condicoes": [], "notas": "n".repeat(4001) } }),
+            json!({ "ficha": "personagens/lyra.md" }),
+            json!(7),
+        ];
+        let mut lista = ruins.to_vec();
+        lista.push(json!({ "ficha": "Cópia de Ficha.md", "dados": estado_v2(5) }));
+        let json = json!({ "app": "hub-rpg", "versao": 1, "estados": lista, "sites": [{ "nome": "R", "url": "https://app.roll20.net/" }] }).to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!((p.estados.ignorados, p.estados.novos.len()), (ruins.len(), 1));
+        let e = importar(d.path(), "B", &json, Partes { sites: true, ..NOVO }).unwrap();
+        assert_eq!((e.estados, e.sites), (1, 1));
+        assert_eq!(estado::ler(d.path(), "B", "personagens/lyra.md").unwrap(), None);
+    }
+
+    #[test]
+    fn exportar_pula_estado_estragado_e_limita_quantidade() {
+        let d = com_card();
+        std::fs::write(d.path().join("A/.hub/estado/personagens/lyra.md.json"), "{ quebrado").unwrap();
+        let pacote = montar(d.path(), "A", NOVO).unwrap();
+        assert_eq!(pacote["estados"], json!([{ "ficha": "Cópia de Ficha.md", "dados": estado_v2(3) }]));
+
+        let muitos: Vec<Value> = (0..MAX_ESTADOS + 5).map(|i| json!({ "ficha": format!("f{i}.md"), "dados": estado_v2(1) })).collect();
+        let json = json!({ "app": "hub-rpg", "versao": 1, "estados": muitos }).to_string();
+        let p = previa(d.path(), "B", &json).unwrap();
+        assert_eq!((p.estados.ignorados, p.estados.sem_ficha.len()), (5, MAX_ESTADOS));
+    }
+
+    #[test]
+    fn pacote_antigo_nao_mexe_no_card_nem_no_estado() {
+        let d = com_card();
+        let antigo = json!({ "app": "hub-rpg", "versao": 1, "rpg": "X", "cor": "azul" }).to_string();
+        let p = previa(d.path(), "B", &antigo).unwrap();
+        assert_eq!((p.card, p.capa_faltando, p.estados), (None, None, ResumoEstados::default()));
+        let e = importar(d.path(), "B", &antigo, Partes { cor: true, ..NOVO }).unwrap();
+        assert_eq!(e, Entrou { cor: Some("azul".into()), ..Default::default() });
+        assert_eq!(rpg_json(&d, "B"), json!({ "cor": "azul" }));
+    }
+
+    #[test]
+    fn rpg_json_estragado_recusa_antes_de_gravar() {
+        let d = com_card();
+        dados::gravar(d.path(), "B", "rpg", &json!([1])).unwrap();
+        let json = montar(d.path(), "A", Partes { sites: true, ..NOVO }).unwrap().to_string();
+        assert!(importar(d.path(), "B", &json, NOVO).is_err());
+        assert_eq!(estado::ler(d.path(), "B", "personagens/lyra.md").unwrap(), None);
     }
 }

@@ -3,13 +3,13 @@
 use crate::error::{HubError, HubResult};
 use crate::{sort, tree};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::path::Path;
 
 /// Limites do que vem do `rpg.json` (o front corta igual ao gravar, em `src/rpgInfo.js`).
 const MAX_TEXTO: usize = 200;
 const MAX_DESCRICAO: usize = 2000;
-const MAX_JOGADORES: usize = 30;
+pub(super) const MAX_JOGADORES: usize = 30;
 /// `rpg.json` maior que isso é tratado como quebrado: a tela inicial lê um por RPG.
 const MAX_BYTES: u64 = 256 * 1024;
 
@@ -64,7 +64,7 @@ fn capa_valida(c: &str) -> bool {
     !c.starts_with(['/', '\\']) && !c.contains(':') && !c.split(['/', '\\']).any(|p| p == ".." || p.ends_with(['.', ' ']))
 }
 
-fn jogadores(v: &Value) -> Vec<Jogador> {
+pub(super) fn jogadores(v: &Value) -> Vec<Jogador> {
     let Some(lista) = v.get("jogadores").and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -78,6 +78,26 @@ fn jogadores(v: &Value) -> Vec<Jogador> {
         .filter(|j| j.jogador.is_some() || j.personagem.is_some())
         .take(MAX_JOGADORES)
         .collect()
+}
+
+/// Campos do card que vão no pacote de exportação (descrição, sistema, mestre, jogadores e capa),
+/// já limpos com as mesmas regras da tela inicial. Nome, cor e papel ficam fora: o papel é de quem
+/// usa o HUB, não do RPG. Campo vazio ou de tipo errado não entra.
+pub(super) fn card(info: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (campo, max) in [("descricao", MAX_DESCRICAO), ("sistema", MAX_TEXTO), ("mestre", MAX_TEXTO)] {
+        if let Some(t) = texto(info, campo, max) {
+            out.insert(campo.into(), t.into());
+        }
+    }
+    if let Some(c) = texto(info, "capa", MAX_TEXTO * 4).filter(|c| capa_valida(c)) {
+        out.insert("capa".into(), c.into());
+    }
+    let jogadores = jogadores(info);
+    if !jogadores.is_empty() {
+        out.insert("jogadores".into(), serde_json::to_value(jogadores).unwrap_or_default());
+    }
+    out
 }
 
 /// `rpg.json` lido com tolerância: ausente, grande demais ou quebrado vira objeto vazio.

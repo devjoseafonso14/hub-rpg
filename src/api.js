@@ -189,14 +189,19 @@ export function deleteEstadoOrfao(rpg, fichas) {
 }
 
 /**
- * Exporta num .json o que foi montado no HUB. partes: { layouts, mesa, sites, cor } (true/false).
- * O Rust pergunta onde salvar. Devolve o nome do arquivo, ou null se cancelou.
+ * Exporta num .json o que foi montado no HUB. partes: { layouts, mesa, sites, portraits,
+ * links_camera, cor, card, estado } (true/false). O Rust pergunta onde salvar.
+ * Devolve { nome, estados_fora } (estados de ficha que não couberam), ou null se cancelou.
  */
 export function exportRpg(rpg, partes) {
   return invoke("export_rpg", { rpg, partes });
 }
 
-/** Pergunta qual .json importar e mostra o que entraria, sem gravar: { conteudo, previa }, ou null. */
+/**
+ * Pergunta qual .json importar e mostra o que entraria, sem gravar: { conteudo, previa }, ou null.
+ * previa.card = { entra, ja_tem, jogadores_novos } ou null; previa.capa_faltando;
+ * previa.estados = { novos, iguais, ja_tem, sem_ficha, ignorados }.
+ */
 export function pickImport(rpg) {
   return invoke("pick_import", { rpg });
 }
@@ -227,7 +232,10 @@ export function cancelFicha() {
   return invoke("cancel_ficha");
 }
 
-/** Importa as partes escolhidas. Devolve quanto entrou: { layouts, listas, sites, cor }. */
+/**
+ * Importa as partes escolhidas (card só completa o vazio; estado só entra em ficha sem estado).
+ * Devolve quanto entrou: { layouts, listas, sites, portraits, arranjos, cor, card, estados }.
+ */
 export function importRpg(rpg, conteudo, partes) {
   return invoke("import_rpg", { rpg, conteudo, partes });
 }

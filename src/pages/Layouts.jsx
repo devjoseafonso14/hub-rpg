@@ -67,11 +67,12 @@ export default function Layouts() {
     }
   }
 
-  function aoImportar({ cor }) {
+  function aoImportar({ cor, card }) {
     if (cor) {
       mudarRpg({ cor });
       atualizarMesa({ ...rpg, cor });
     }
+    if (card) mudarRpg(card);
     carregar();
   }
 
