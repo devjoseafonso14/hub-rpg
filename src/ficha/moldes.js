@@ -255,9 +255,10 @@ export function rotulosDosItens(itens, transformar, vw, vh) {
 }
 
 /**
- * O rótulo da caixa: o mais perto em cima (com sobreposição na horizontal) ou à esquerda (na mesma
- * linha), até 5% da folha; senão um de dentro. Empate: cima antes da esquerda, depois o mais à
- * esquerda. → texto ou null.
+ * O rótulo da caixa: o de dentro (o mais em cima, depois o mais à esquerda), porque muita ficha
+ * escreve o nome no canto do próprio quadro; sem um dentro, o mais perto em cima (com sobreposição
+ * na horizontal) ou à esquerda (na mesma linha), até 5% da folha. Empate: cima antes da esquerda,
+ * depois o mais à esquerda. Texto de conta ("10+res", "1d10+3") não é rótulo. → texto ou null.
  */
 export function rotuloDaCaixa(caixa, rotulos) {
   let melhor = null;
@@ -268,10 +269,11 @@ export function rotuloDaCaixa(caixa, rotulos) {
   };
   let dentro = null;
   for (const r of rotulos ?? []) {
+    if (ehConta.test(r.texto)) continue;
     const cx = r.x + r.l / 2;
     const cy = r.y + r.a / 2;
     if (cx >= caixa.x && cx <= caixa.x + caixa.l && cy >= caixa.y && cy <= caixa.y + caixa.a) {
-      dentro ??= r;
+      if (!dentro || r.y < dentro.y - 1e-9 || (Math.abs(r.y - dentro.y) <= 1e-9 && r.x < dentro.x)) dentro = r;
       continue;
     }
     const horiz = Math.min(r.x + r.l, caixa.x + caixa.l) - Math.max(r.x, caixa.x) > 0;
@@ -279,8 +281,11 @@ export function rotuloDaCaixa(caixa, rotulos) {
     if (horiz) pegar(caixa.y - (r.y + r.a), 0, r);
     if (vert) pegar(caixa.x - (r.x + r.l), 1, r);
   }
-  return (melhor?.r ?? dentro)?.texto ?? null;
+  return (dentro ?? melhor?.r)?.texto ?? null;
 }
+
+// número junto de + − × / (conta ou dado): "10+res", "*3+FOR", "1d10+2"
+const ehConta = /\d\s*[+\-*/×]|[+\-*/×]\s*\d/u;
 
 const limparRotulo = (t) => normalizar(String(t ?? "").replace(/[:：.\s]+$/u, ""));
 

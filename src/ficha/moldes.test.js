@@ -136,6 +136,13 @@ test("fase E2: rótulo ao lado ou em cima, empate fixo e sugestão sem chute", a
   assert.equal(rotuloDaCaixa(caixa, [cima, esq, longe]), "PV:"); // 2% em cima x 2% à esquerda: cima vence
   assert.equal(rotuloDaCaixa(caixa, [longe]), null);
   assert.equal(rotuloDaCaixa(caixa, [{ texto: "dentro", x: 22, y: 21, l: 3, a: 2 }]), "dentro");
+  // o nome no canto do próprio quadro vence o do quadro de cima; conta não é rótulo
+  const canto = { texto: "PS:", x: 20.5, y: 20.2, l: 3, a: 1 };
+  const conta = { texto: "10+res", x: 26, y: 20.2, l: 3, a: 1 };
+  assert.equal(rotuloDaCaixa(caixa, [cima, conta, canto]), "PS:");
+  assert.equal(rotuloDaCaixa(caixa, [{ texto: "valor", x: 22, y: 22.5, l: 3, a: 1 }, canto]), "PS:"); // o mais em cima
+  assert.equal(rotuloDaCaixa(caixa, [conta]), null);
+  assert.equal(rotuloDaCaixa(caixa, [{ texto: "1d10+3", x: 20, y: 18, l: 3, a: 1 }]), null);
   const campos = lerCampos({ atributos: { força: 3, fôlego: 2 }, pv: "9/16", defesa: 10 });
   assert.equal(sugerirCampo("FORÇA", campos, new Map()), "atributos.força");
   assert.equal(sugerirCampo("PV:", campos, new Map()), "pv");
