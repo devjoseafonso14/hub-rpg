@@ -107,3 +107,49 @@ test("fase D: rolar da caixa soma o campo em jogo e avisa se ele não existe", a
   // sem chave vazia: tirar a última propriedade tira a fonte
   assert.deepEqual(comFonte(comFonte({ campo: "x" }, "peso", 700), "peso", undefined), { campo: "x" });
 });
+
+test("fase E1: dividir em iguais, em % exatos e recusas sem mudar nada", async () => {
+  const { dividir } = await import("./moldes.js");
+  const c = { campo: "pv", x: 10, y: 10, l: 60, a: 30, fonte: { peso: 700 }, rotulo: "PV" };
+  assert.deepEqual(dividir(c, 1, 1).caixas, [c]);
+  const r = dividir(c, 3, 2).caixas;
+  assert.equal(r.length, 6);
+  assert.deepEqual(r[0], { fonte: { peso: 700 }, campo: "pv", x: 10, y: 10, l: 30, a: 10 });
+  assert.equal(r[5].campo, "");
+  assert.equal(r[5].x, 40);
+  assert.equal(r[5].rotulo, undefined); // o rótulo é da caixa original, não das partes
+  const e = dividir(c, 1, 2, [30, 70]).caixas;
+  assert.deepEqual([e[0].l, e[1].x, e[1].l], [18, 28, 42]);
+  assert.ok(dividir(c, 1, 2, [30, 60]).erro);
+  assert.ok(dividir(c, 1, 2, [30]).erro);
+  assert.ok(dividir(c, 31, 1).erro);
+  assert.ok(dividir({ ...c, l: 10 }, 1, 30).erro); // menor que 1%
+});
+
+test("fase E2: rótulo ao lado ou em cima, empate fixo e sugestão sem chute", async () => {
+  const { rotuloDaCaixa, sugerirCampo, aprenderDe, rotulosDosItens } = await import("./moldes.js");
+  const caixa = { x: 20, y: 20, l: 10, a: 4 };
+  const esq = { texto: "FORÇA", x: 10, y: 20.5, l: 8, a: 3 };
+  const cima = { texto: "PV:", x: 20, y: 14, l: 6, a: 4 };
+  const longe = { texto: "Nome", x: 0, y: 0, l: 5, a: 3 };
+  assert.equal(rotuloDaCaixa(caixa, [esq, longe]), "FORÇA");
+  assert.equal(rotuloDaCaixa(caixa, [cima, esq, longe]), "PV:"); // 2% em cima x 2% à esquerda: cima vence
+  assert.equal(rotuloDaCaixa(caixa, [longe]), null);
+  assert.equal(rotuloDaCaixa(caixa, [{ texto: "dentro", x: 22, y: 21, l: 3, a: 2 }]), "dentro");
+  const campos = lerCampos({ atributos: { força: 3, fôlego: 2 }, pv: "9/16", defesa: 10 });
+  assert.equal(sugerirCampo("FORÇA", campos, new Map()), "atributos.força");
+  assert.equal(sugerirCampo("PV:", campos, new Map()), "pv");
+  assert.equal(sugerirCampo("FO", campos, new Map()), null); // força e fôlego: ambíguo
+  assert.equal(sugerirCampo("DEF", campos, new Map()), "defesa");
+  const aprendidos = aprenderDe([
+    { folhas: [{ caixas: [{ campo: "defesa", rotulo: "CA" }, { campo: "pv", rotulo: "Vida" }, { campo: "defesa", rotulo: "Vida" }] }] },
+  ]);
+  assert.equal(aprendidos.get("ca"), "defesa");
+  assert.equal(aprendidos.has("vida"), false); // empate: nenhum
+  assert.equal(sugerirCampo("CA", campos, aprendidos), "defesa");
+  assert.equal(sugerirCampo("CA", lerCampos({ x: 1 }), aprendidos), null); // a ficha não tem o campo
+  // itens do pdf.js: só texto com letra, em % da folha
+  const itens = [{ str: "FORÇA", transform: [10, 0, 0, 10, 50, 100], width: 40 }, { str: "12", transform: [10, 0, 0, 10, 0, 0], width: 5 }];
+  const rs = rotulosDosItens(itens, (m) => m, 200, 200);
+  assert.deepEqual(rs, [{ texto: "FORÇA", x: 25, y: 45, l: 20, a: 5 }]);
+});

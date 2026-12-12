@@ -283,3 +283,21 @@ test("fase D: valor fixo marca, desmarca e acompanha renomear e tirar", async ()
   assert.equal(escrito.split("\n").filter((l) => l.startsWith("valores")).length, 1);
   assert.ok(escrito.includes("força: 3"));
 });
+
+test("fase G: em branco zera números e textos e mantém contas, dados e chaves do HUB", async () => {
+  const { emBranco } = await import("./editarCabecalho.js");
+  const texto = "---\nnome: Lia # quem\nforça: 3\npv: 9/16\nca: 3+força\narma:\n  dano: 1d4+força\n  rolar: dano\nitens:\n  - corda\nmolde: Fortaleza\nvalores: [força]\n---\nCorpo\n";
+  const cab = { nome: "Lia", força: 3, pv: "9/16", ca: "3+força", arma: { dano: "1d4+força", rolar: "dano" }, itens: ["corda"], molde: "Fortaleza", valores: ["força"] };
+  const r = criarRascunho(texto, cab, ["nome", "força", "pv", "ca", "arma", "arma.dano", "arma.rolar", "itens", "molde", "valores"]);
+  const t = planejar(emBranco(r)).texto;
+  assert.ok(t.includes("força: 0\n"));
+  assert.ok(t.includes("pv: 0/0\n"));
+  assert.ok(t.includes("ca: 3+força\n"));
+  assert.ok(t.includes("  dano: 1d4+força\n"));
+  assert.ok(t.includes("  rolar: dano\n"));
+  assert.ok(t.includes("molde: Fortaleza\n"));
+  assert.ok(t.includes("valores: [força]\n"));
+  assert.ok(!t.includes("corda"));
+  assert.ok(!t.includes("Lia"));
+  assert.ok(t.endsWith("---\nCorpo\n"));
+});

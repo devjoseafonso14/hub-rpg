@@ -1,3 +1,4 @@
+import { ImportarFichaAgora, pegarFichaImportada } from "../components/ImportarFicha";
 import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { DockviewReact, positionToDirection } from "dockview-react";
 import { listen } from "@tauri-apps/api/event";
@@ -230,7 +231,15 @@ export default function Workspace() {
     destacar(painel);
   }, []);
 
+  /** Fase G: abre a ficha importada e põe a faixa dela no Editar. */
+  function abrirNoEditar(caminho) {
+    abrir({ caminho, nome: nomeBase(caminho), extensao: extensao(caminho) });
+    const p = apiRef.current?.panels.find((x) => x.params?.caminho === caminho);
+    p?.api.updateParameters({ ...p.params, faixa: "editar" });
+  }
+
   function aoFicarPronto({ api }) {
+    const importada = pegarFichaImportada(rpg.pasta);
     apiRef.current = api;
     api.onUnhandledDragOver((e) => {
       // dentro do combate quem recebe é o painel (a ficha entra na lista): o dock não mostra a
@@ -250,9 +259,11 @@ export default function Workspace() {
         .finally(() => {
           salvoRef.current = impressao(api.toJSON());
           setSujo(false);
+          if (importada) abrirNoEditar(importada);
         });
     } else {
       salvoRef.current = impressao(api.toJSON());
+      if (importada) abrirNoEditar(importada);
     }
   }
 
@@ -350,6 +361,14 @@ export default function Workspace() {
     { id: "novo", nome: "Novo arquivo", palavras: ["criar", "nota", "md", "texto"], icone: "mais", fazer: () => setNovoEm("") },
     { id: "sites", nome: "Sites favoritos", palavras: ["site", "link", "favoritos", "abas"], icone: "globo", fazer: () => setSites("aberto") },
     { id: "nova-pasta", nome: "Nova pasta de sites", palavras: ["pasta de sites", "sites", "favoritos"], icone: "pasta", fazer: () => setSites("criando") },
+    {
+      id: "importar-ficha",
+      nome: "Importar ficha",
+      palavras: ["ficha", "pacote", "hubficha", "importar", "jogador"],
+      icone: "pasta",
+      dica: "Um pacote .hubficha do mestre: a ficha, o molde e o fundo; abre no Editar",
+      fazer: () => setDialogo("importar-ficha"),
+    },
     {
       id: "montar-ficha",
       nome: "Montar ficha neste arquivo",
@@ -494,6 +513,18 @@ export default function Workspace() {
               setNovoEm(null);
               setAviso(`Criado: ${caminho}`);
               abrir({ caminho, nome: nomeBase(caminho), extensao: extensao(caminho) });
+            }}
+          />
+        )}
+
+        {dialogo === "importar-ficha" && (
+          <ImportarFichaAgora
+            rpg={rpg.pasta}
+            aoImportado={abrirNoEditar}
+            aoFechar={(r) => {
+              setDialogo(null);
+              if (r?.erro) setErro(r.erro);
+              else if (r?.aviso) setAviso(r.aviso);
             }}
           />
         )}

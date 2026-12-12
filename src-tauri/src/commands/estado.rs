@@ -92,6 +92,9 @@ fn lugar(raiz: &Path, rpg: &str, ficha: &str, criar: bool) -> HubResult<Option<(
     Ok(Some((dir, format!("{arquivo}.json"))))
 }
 
+const MAX_DESLIGADOS: usize = 100;
+const MAX_ID_EFEITO: usize = 200;
+
 fn invalido(motivo: &str) -> HubError {
     HubError::Leitura(format!("estado da ficha ({motivo})"))
 }
@@ -110,7 +113,7 @@ pub fn validar(v: &Value) -> HubResult<()> {
     };
     // v1 guarda os números em `numeros`; v2 em `campos` (nunca os dois)
     let lista = if versao == 1 { "numeros" } else { "campos" };
-    if obj.keys().any(|k| !matches!(k.as_str(), "versao" | "condicoes" | "notas") && k != lista) {
+    if obj.keys().any(|k| !matches!(k.as_str(), "versao" | "condicoes" | "notas" | "desligados") && k != lista) {
         return Err(invalido("campo desconhecido"));
     }
     let entradas = obj.get(lista).and_then(Value::as_object).ok_or_else(|| invalido("números"))?;
@@ -148,6 +151,14 @@ pub fn validar(v: &Value) -> HubResult<()> {
     }
     if !obj.get("notas").is_some_and(|n| texto_ok(n, MAX_NOTAS)) {
         return Err(invalido("anotações"));
+    }
+    // fase F: efeitos de habilidade desligados nesta ficha (opcional, sem mudar a versão)
+    if let Some(d) = obj.get("desligados") {
+        let d = d.as_array().ok_or_else(|| invalido("efeitos desligados"))?;
+        let ok = |x: &Value| x.as_str().is_some_and(|s| !s.is_empty() && s.chars().count() <= MAX_ID_EFEITO);
+        if d.len() > MAX_DESLIGADOS || !d.iter().all(ok) {
+            return Err(invalido("efeitos desligados"));
+        }
     }
     let tamanho = serde_json::to_string(v).map(|s| s.len()).unwrap_or(usize::MAX);
     if tamanho > MAX_BYTES {
@@ -294,6 +305,22 @@ pub fn delete_estado_orfao(app: tauri::AppHandle, rpg: String, fichas: Vec<Strin
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn aceita_desligados_e_recusa_errado() {
+        let base = |d: Value| json!({ "versao": 2, "campos": {}, "condicoes": [], "notas": "", "desligados": d });
+        assert!(validar(&base(json!(["habilidades[0]|aumenta a defesa em +2"]))).is_ok());
+        assert!(validar(&base(json!([]))).is_ok());
+        assert!(validar(&json!({ "versao": 2, "campos": {}, "condicoes": [], "notas": "" })).is_ok());
+        assert!(validar(&base(json!("x"))).is_err());
+        assert!(validar(&base(json!([1]))).is_err());
+        assert!(validar(&base(json!([""]))).is_err());
+        assert!(validar(&base(json!(["a".repeat(201)]))).is_err());
+        let muitos: Vec<String> = (0..101).map(|i| format!("e{i}")).collect();
+        assert!(validar(&base(json!(muitos))).is_err());
+        let cem: Vec<String> = (0..100).map(|i| format!("{i}{}", "a".repeat(190))).collect();
+        assert!(validar(&base(json!(cem))).is_ok());
+    }
     use std::fs;
 
     fn vazio() -> Value {

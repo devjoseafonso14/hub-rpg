@@ -26,6 +26,8 @@ unicode-normalization = "0.1.26"
 tauri-plugin-dialog = "2.9.0"
 notify-debouncer-mini = "0.8.0"
 percent-encoding = "2"
+# pacote de ficha (fase G): já vem com o Tauri (mesma versão do Cargo.lock)
+base64 = "0.23"
 # as mesmas que o Tauri já usa: modo escuro dos sites
 webview2-com = "0.39"
 windows-core = "0.62"

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fileInfo, readFileBytes } from "../api";
 import { useBytes } from "../viewers/arquivos";
-import { pdfGrandeDemais, textoDoErroPdf } from "./moldes.js";
+import { pdfGrandeDemais, rotulosDosItens, textoDoErroPdf } from "./moldes.js";
 
 /** Largura máxima do desenho da página (px); a escala também não passa de 2x. */
 const LARGURA_PDF = 1400;
@@ -33,7 +33,7 @@ export async function contarPaginas(rpg, arquivo) {
  * a página uma vez num canvas (até 1400 px), sem redesenhar no resize (as caixas são em %).
  * `aoRazao("l / a")` dá a proporção; `aoFalha(motivo)` faz a faixa cair nos cartões.
  */
-export default function PaginaPdf({ rpg, folha, aoRazao, aoFalha }) {
+export default function PaginaPdf({ rpg, folha, aoRazao, aoFalha, aoTexto }) {
   const [medido, setMedido] = useState(false);
   useEffect(() => {
     let vivo = true;
@@ -47,10 +47,10 @@ export default function PaginaPdf({ rpg, folha, aoRazao, aoFalha }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rpg, folha.arquivo]);
   if (!medido) return <p className="apagado">carregando…</p>;
-  return <DesenhoPdf rpg={rpg} folha={folha} aoRazao={aoRazao} aoFalha={aoFalha} />;
+  return <DesenhoPdf rpg={rpg} folha={folha} aoRazao={aoRazao} aoFalha={aoFalha} aoTexto={aoTexto} />;
 }
 
-function DesenhoPdf({ rpg, folha, aoRazao, aoFalha }) {
+function DesenhoPdf({ rpg, folha, aoRazao, aoFalha, aoTexto }) {
   const { bytes, erro } = useBytes(rpg, folha.arquivo);
   const canvas = useRef(null);
   const [pronto, setPronto] = useState(false);
@@ -90,6 +90,15 @@ function DesenhoPdf({ rpg, folha, aoRazao, aoFalha }) {
         if (!vivo) return;
         aoRazao(`${base.width} / ${base.height}`);
         setPronto(true);
+        // fase E2: o texto da página (só no editor do molde, que passa aoTexto); falhar aqui não é erro
+        if (aoTexto) {
+          try {
+            const conteudo = await pagina.getTextContent();
+            if (vivo) aoTexto(rotulosDosItens(conteudo.items, (m) => pdfjs.Util.transform(viewport.transform, m), viewport.width, viewport.height));
+          } catch {
+            if (vivo) aoTexto([]);
+          }
+        }
       } catch (e) {
         if (vivo && e?.name !== "RenderingCancelledException") aoFalha(textoDoErroPdf(e));
       } finally {

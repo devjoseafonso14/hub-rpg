@@ -6,6 +6,7 @@
 // foi mexido pela 1ª vez (se a ficha agora diz outro, a faixa avisa "a ficha mudou"), `bonus` = o
 // bônus na hora (soma no número, na conta ou no máximo). Os três são opcionais, mas não todos.
 // A versão 1 (`numeros` por nome) é lida e vira a 2: o nome antigo já é o caminho.
+// Fase F: `desligados: [id]` (opcional) = os efeitos de habilidade que o mestre desligou nesta ficha.
 // Funções puras (node --test); a store fica em `useEstados.js`.
 import { LIMITES } from "./numeros.js";
 
@@ -15,7 +16,7 @@ export const VERSAO = 2;
 const mapa = (entradas = []) => Object.assign(Object.create(null), Object.fromEntries(entradas));
 
 export function vazio() {
-  return { versao: VERSAO, campos: mapa(), condicoes: [], notas: "" };
+  return { versao: VERSAO, campos: mapa(), condicoes: [], notas: "", desligados: [] };
 }
 
 /** Do JSON lido (já conferido pelo Rust) pro formato da store. null (sem arquivo) = vazio. */
@@ -28,12 +29,38 @@ export function doDisco(dados) {
     campos: mapa(Object.entries(lidos).map(([k, v]) => [k, limparEntrada(v)])),
     condicoes: [...(dados.condicoes ?? [])],
     notas: dados.notas ?? "",
+    desligados: limparDesligados(dados.desligados),
   };
+}
+
+const MAX_DESLIGADOS = 100;
+const MAX_ID = 200;
+function limparDesligados(v) {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter((x) => typeof x === "string" && x && Array.from(x).length <= MAX_ID))].slice(0, MAX_DESLIGADOS);
+}
+
+/** Fase F: liga (`ligado` true) ou desliga um efeito de habilidade nesta ficha. */
+export function alternarEfeito(e, id, ligado) {
+  const atual = e.desligados ?? [];
+  if (ligado) return atual.includes(id) ? { ...e, desligados: atual.filter((x) => x !== id) } : e;
+  if (atual.includes(id) || typeof id !== "string" || !id || Array.from(id).length > MAX_ID) return e;
+  return { ...e, desligados: [...atual, id].slice(-MAX_DESLIGADOS) };
+}
+
+/** Fase F: tira os desligados que a ficha não tem mais (só quando o estado já vai gravar). */
+export function limparOrfaos(e, ids) {
+  const vivos = new Set(ids);
+  const d = (e.desligados ?? []).filter((x) => vivos.has(x));
+  return d.length === (e.desligados ?? []).length ? e : { ...e, desligados: d };
 }
 
 /** Pro disco: objeto simples com a mesma ordem de chaves (o que o Rust espera). */
 export function praDisco(e) {
-  return { versao: VERSAO, campos: { ...e.campos }, condicoes: e.condicoes, notas: e.notas };
+  const out = { versao: VERSAO, campos: { ...e.campos }, condicoes: e.condicoes, notas: e.notas };
+  // só aparece quando há algo desligado: o estado de quem não usa efeitos fica igual ao de antes
+  if (e.desligados?.length) out.desligados = [...e.desligados];
+  return out;
 }
 
 const arredondar = (n) => {

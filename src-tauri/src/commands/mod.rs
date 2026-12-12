@@ -12,6 +12,7 @@ pub mod file;
 pub mod layouts;
 pub mod moldes;
 pub mod pacote;
+pub mod pacote_ficha;
 pub mod root;
 pub mod rpgs;
 pub mod site;

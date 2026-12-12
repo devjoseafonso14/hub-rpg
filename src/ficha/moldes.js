@@ -6,6 +6,8 @@ import { normalizar } from "./campos.js";
 export const LIM = { folhas: 8, caixas: 300, nome: 60, campo: 200, arquivo: 500, pagina: 9999, lado: 1, pdfBytes: 50 * 1024 * 1024 };
 /** Fase D: limites do `rolar` e da `fonte` (os mesmos do Rust, `commands/moldes.rs`). */
 export const LIM_D = { qtdMin: 1, qtdMax: 20, ladosMin: 2, ladosMax: 1000, bonus: 999, tamanhoMin: 10, tamanhoMax: 100, pesos: [400, 700] };
+/** Fase E: limites do dividir e do texto do PDF (o `rotulo` é o mesmo do Rust). */
+export const LIM_E = { partes: 30, rotulo: 60, rotulos: 2000, perto: 5, moldes: 30, lote: 4 };
 const FUNDO = /\.(png|jpe?g|webp|pdf)$/i;
 
 /** O fundo da folha é uma página de PDF? (fase C) */
@@ -80,6 +82,7 @@ export function validarMolde(m) {
       if (!cabe(c.x, c.l) || !cabe(c.y, c.a)) return "caixa fora da folha ou pequena demais";
       if (c.rolar !== undefined && erroNoRolar(c.rolar)) return erroNoRolar(c.rolar);
       if (c.fonte !== undefined && erroNaFonte(c.fonte)) return erroNaFonte(c.fonte);
+      if (c.rotulo !== undefined && (typeof c.rotulo !== "string" || !c.rotulo.trim() || Array.from(c.rotulo).length > LIM_E.rotulo)) return "rótulo inválido";
     }
   }
   return null;
@@ -187,4 +190,140 @@ export function comFonte(dono, chave, valor) {
   if (Object.keys(f).length) novo.fonte = f;
   else delete novo.fonte;
   return novo;
+}
+
+// ---------------------------------------------------------------- fase E1: dividir
+
+/**
+ * Divide a caixa em `linhas` × `colunas`. `larguras`/`alturas` (opcionais) = % da caixa de cada
+ * coluna/linha, somando 100 (± 0,5); sem elas, partes iguais. Tudo ou nada:
+ * → { caixas } (a 1ª fica com o campo; as outras com campo vazio; todas herdam fonte e rolar) ou { erro }.
+ */
+export function dividir(caixa, linhas, colunas, larguras, alturas) {
+  const ok = (n) => Number.isInteger(n) && n >= 1 && n <= LIM_E.partes;
+  if (!ok(linhas) || !ok(colunas)) return { erro: `linhas e colunas de 1 a ${LIM_E.partes}` };
+  const partes = (lista, n, nome) => {
+    if (!lista) return Array(n).fill(100 / n);
+    if (lista.length !== n || !lista.every((x) => finito(x) && x > 0)) return `${nome}: escreva ${n} número(s) maiores que zero`;
+    const soma = lista.reduce((a, b) => a + b, 0);
+    return Math.abs(soma - 100) > 0.5 ? `${nome}: a soma dá ${arred(soma)}, não 100` : lista;
+  };
+  const ls = partes(larguras, colunas, "larguras");
+  const as = partes(alturas, linhas, "alturas");
+  if (typeof ls === "string") return { erro: ls };
+  if (typeof as === "string") return { erro: as };
+  if (linhas === 1 && colunas === 1) return { caixas: [caixa] };
+  const { campo, x, y, l, a, rotulo: _r, ...resto } = caixa;
+  const caixas = [];
+  let py = y;
+  for (let i = 0; i < linhas; i++) {
+    const alt = (a * as[i]) / 100;
+    let px = x;
+    for (let j = 0; j < colunas; j++) {
+      const lar = (l * ls[j]) / 100;
+      const c = { ...resto, campo: caixas.length ? "" : campo, x: arred(px), y: arred(py), l: arred(lar), a: arred(alt) };
+      if (c.l < LIM.lado || c.a < LIM.lado) return { erro: "as partes ficariam menores que 1% da folha" };
+      caixas.push(c);
+      px += lar;
+    }
+    py += alt;
+  }
+  return { caixas };
+}
+
+// ---------------------------------------------------------------- fase E2: texto do PDF e sugestões
+
+const temLetra = /\p{L}/u;
+
+/**
+ * Os rótulos de uma página (itens do `getTextContent`), em % da folha. `transformar(m)` = a matriz
+ * do item já no viewport (`pdfjs.Util.transform(viewport.transform, m)`). Só texto com letra.
+ */
+export function rotulosDosItens(itens, transformar, vw, vh) {
+  const out = [];
+  for (const it of itens ?? []) {
+    if (out.length >= LIM_E.rotulos) break;
+    const texto = Array.from(String(it?.str ?? "").trim()).slice(0, LIM_E.rotulo).join("").trim();
+    if (!texto || !temLetra.test(texto) || !Array.isArray(it.transform)) continue;
+    const m = transformar(it.transform);
+    const alt = Math.hypot(m[2], m[3]);
+    const esc = Math.hypot(m[0], m[1]) / (Math.hypot(it.transform[0], it.transform[1]) || 1);
+    const r = { texto, x: (m[4] / vw) * 100, y: ((m[5] - alt) / vh) * 100, l: ((it.width ?? 0) * esc / vw) * 100, a: (alt / vh) * 100 };
+    if ([r.x, r.y, r.l, r.a].every(finito)) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * O rótulo da caixa: o mais perto em cima (com sobreposição na horizontal) ou à esquerda (na mesma
+ * linha), até 5% da folha; senão um de dentro. Empate: cima antes da esquerda, depois o mais à
+ * esquerda. → texto ou null.
+ */
+export function rotuloDaCaixa(caixa, rotulos) {
+  let melhor = null;
+  const pegar = (d, ordem, r) => {
+    if (d < -0.5 || d > LIM_E.perto) return;
+    const k = [Math.max(0, d), ordem, r.x];
+    if (!melhor || k[0] < melhor.k[0] - 1e-9 || (Math.abs(k[0] - melhor.k[0]) <= 1e-9 && (k[1] < melhor.k[1] || (k[1] === melhor.k[1] && k[2] < melhor.k[2])))) melhor = { k, r };
+  };
+  let dentro = null;
+  for (const r of rotulos ?? []) {
+    const cx = r.x + r.l / 2;
+    const cy = r.y + r.a / 2;
+    if (cx >= caixa.x && cx <= caixa.x + caixa.l && cy >= caixa.y && cy <= caixa.y + caixa.a) {
+      dentro ??= r;
+      continue;
+    }
+    const horiz = Math.min(r.x + r.l, caixa.x + caixa.l) - Math.max(r.x, caixa.x) > 0;
+    const vert = Math.min(r.y + r.a, caixa.y + caixa.a) - Math.max(r.y, caixa.y) > 0;
+    if (horiz) pegar(caixa.y - (r.y + r.a), 0, r);
+    if (vert) pegar(caixa.x - (r.x + r.l), 1, r);
+  }
+  return (melhor?.r ?? dentro)?.texto ?? null;
+}
+
+const limparRotulo = (t) => normalizar(String(t ?? "").replace(/[:：.\s]+$/u, ""));
+
+/**
+ * Pares aprendidos dos moldes do RPG: rótulo (sem acento/maiúscula) → campo mais usado. Empate =
+ * nenhum. → Map.
+ */
+export function aprenderDe(moldes) {
+  const conta = new Map();
+  for (const m of moldes ?? []) {
+    for (const f of m?.folhas ?? []) {
+      for (const c of f?.caixas ?? []) {
+        if (typeof c?.rotulo !== "string" || !c.campo) continue;
+        const k = limparRotulo(c.rotulo);
+        if (!k) continue;
+        const porCampo = conta.get(k) ?? new Map();
+        porCampo.set(c.campo, (porCampo.get(c.campo) ?? 0) + 1);
+        conta.set(k, porCampo);
+      }
+    }
+  }
+  const out = new Map();
+  for (const [k, porCampo] of conta) {
+    const ord = [...porCampo].sort((a, b) => b[1] - a[1]);
+    if (ord.length === 1 || ord[0][1] > ord[1][1]) out.set(k, ord[0][0]);
+  }
+  return out;
+}
+
+/**
+ * O campo sugerido pro rótulo, ou null. Nesta ordem: (a) campo da ficha com o mesmo nome (ou
+ * caminho), sem acento/maiúscula; (b) o par aprendido dos moldes; (c) o único campo cujo nome
+ * começa com o rótulo. Mais de um batendo = nenhum (nunca chuta).
+ */
+export function sugerirCampo(rotulo, campos, aprendidos) {
+  const k = limparRotulo(rotulo);
+  if (!k) return null;
+  const lista = (campos?.lista ?? []).filter((n) => n.tipo !== "grupo");
+  const unico = (achados) => (achados.length === 1 ? achados[0].caminho : null);
+  const iguais = lista.filter((n) => normalizar(n.nome) === k || normalizar(n.caminho) === k);
+  if (iguais.length) return unico(iguais);
+  const aprendido = aprendidos?.get(k);
+  if (aprendido && campos?.porCaminho?.has(aprendido)) return aprendido;
+  if (Array.from(k).length < 2) return null;
+  return unico(lista.filter((n) => normalizar(n.nome).startsWith(k)));
 }

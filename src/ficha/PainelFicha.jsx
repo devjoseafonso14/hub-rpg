@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { readRaw, writeFile } from "../api";
+import { exportFicha, readRaw, writeFile } from "../api";
 import BotaoIcone from "../components/BotaoIcone";
 import { Perguntar } from "../components/Dialogo";
 import CartoesFicha from "./CartoesFicha.jsx";
 import { calcular, formatar, lerCampos } from "./campos.js";
 import { linhaDaRolagem, noHistorico, rolar } from "./dados.js";
 import EditorFicha from "./EditorFicha.jsx";
-import { criarRascunho, definirMolde, moldeDe, paraObjeto, resumo, salvarRascunho } from "./editarCabecalho.js";
+import { criarRascunho, definirMolde, emBranco, moldeDe, paraObjeto, planejar, resumo, salvarRascunho } from "./editarCabecalho.js";
 import FichaNoMolde from "./FichaNoMolde.jsx";
 import ModoMolde, { useMolde, useRascunhoMolde } from "./ModoMolde.jsx";
 import { caixasOrfas } from "./moldes.js";
-import { gravado, largarCampos, moverCampos, mudarNotas, porCondicao, tirarCondicao } from "./estado.js";
+import { CartaoEfeitos, QuadroPadroes, useEfeitos } from "./EfeitosFicha.jsx";
+import { ligados } from "./efeitos.js";
+import { alternarEfeito, gravado, largarCampos, limparOrfaos, moverCampos, mudarNotas, porCondicao, tirarCondicao } from "./estado.js";
 import { mensagemDoResultado, mudancasParaGravar, textoDaConfirmacao, trocarValores } from "./gravarNaFicha.js";
 import { carregarEstado, chaveDe, descarregarEstados, mudarEstado, resetarEstado, useEstados } from "./useEstados.js";
 
@@ -44,7 +46,11 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
   const campos = useMemo(() => lerCampos(cabecalho, caminhos, ordem), [cabecalho, caminhos, ordem]);
   const f = useEstados((s) => s.fichas[chaveDe(rpg, ficha)]);
   const dados = f?.dados;
-  const calc = useMemo(() => calcular(campos, dados), [campos, dados]);
+  const ef = useEfeitos(rpg, campos);
+  const desligados = dados?.desligados;
+  const ativos = useMemo(() => ligados(ef.achados.efeitos, desligados), [ef.achados, desligados]);
+  const calc = useMemo(() => calcular(campos, dados, ativos), [campos, dados, ativos]);
+  const [verPadroes, setVerPadroes] = useState(false);
   const [resetando, setResetando] = useState(false);
   const [condicao, setCondicao] = useState("");
   const [historico, setHistorico] = useState([]); // rolagens: só na memória, some ao trocar de ficha
@@ -213,6 +219,30 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
     setHistorico((h) => noHistorico(h, linhaDaRolagem(titulo, rolar(r.partes))));
   }
 
+  const [exportar, setExportar] = useState(null); // fase G: { branco } enquanto escolhe
+
+  /** Fase G: exporta o pacote (ficha em branco ou como está + molde + fundos). Só lê; o Rust pergunta onde salvar. */
+  async function exportarPacote() {
+    const branco = exportar?.branco;
+    setExportar(null);
+    setGravando(true);
+    try {
+      const { texto } = await readRaw(rpg, ficha);
+      let saida = texto;
+      if (branco) {
+        const p = planejar(emBranco(criarRascunho(texto, cabecalho, caminhos, ordem)));
+        if (p.erro) throw new Error(p.erro);
+        saida = p.texto;
+      }
+      const nome = await exportFicha(rpg, ficha, saida, nomeMolde && m.achado ? m.achado.arquivo : null);
+      if (nome) setMensagem({ texto: `Pacote exportado em "${nome}".`, erro: false });
+    } catch (e) {
+      setMensagem({ texto: `Não exportou: ${e?.message ?? e}`, erro: true });
+    } finally {
+      setGravando(false);
+    }
+  }
+
   /** Fase D: rolagem de uma caixa do molde (partes já prontas, nada muda na ficha). */
   function aoRolarPartes(titulo, partes) {
     setHistorico((h) => noHistorico(h, linhaDaRolagem(titulo, rolar(partes))));
@@ -307,6 +337,13 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
         <button className="botao botao-pequeno" onClick={() => setResetando(true)} disabled={f.situacao === "carregando"}>
           Resetar
         </button>
+        <button
+          className="botao botao-pequeno"
+          title="Padrões que leem as habilidades da ficha e somam nos campos (valem pro RPG todo)"
+          onClick={() => (setMensagem(null), setVerPadroes(true))}
+        >
+          Efeitos
+        </button>
         {nomeMolde && m.molde && !falhaImagem && (
           <button
             className="botao botao-pequeno"
@@ -318,6 +355,28 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
             }}
           >
             {cartoes ? "Ver no molde" : "Cartões"}
+          </button>
+        )}
+        {exportar ? (
+          <span className="ficha-adicionar">
+            <label>
+              <input type="checkbox" checked={exportar.branco} onChange={(e) => setExportar({ branco: e.target.checked })} /> em branco
+            </label>
+            <button className="botao botao-pequeno botao-principal" disabled={gravando} onClick={exportarPacote}>
+              Exportar
+            </button>
+            <button className="botao botao-pequeno" onClick={() => setExportar(null)}>
+              Cancelar
+            </button>
+          </span>
+        ) : (
+          <button
+            className="botao botao-pequeno"
+            title="Um arquivo com a ficha, o molde e o fundo, pra mandar pro jogador"
+            disabled={gravando || f.situacao === "carregando"}
+            onClick={() => (setMensagem(null), setExportar({ branco: true }))}
+          >
+            Exportar pacote
           </button>
         )}
           </>
@@ -354,6 +413,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
         />
       )}
       {modo === "usar" && avisoMolde && <p className="apagado">{avisoMolde}</p>}
+      {modo === "usar" && ef.erro && <p className="apagado">Os padrões de efeito não puderam ser lidos ({ef.erro}): a ficha aparece sem efeitos.</p>}
       {modo === "editar" && (
         <>
           {erroEditar && <p className="aviso-erro">{erroEditar}</p>}
@@ -403,6 +463,13 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
         <CartoesFicha campos={campos} calc={calc} dados={f.dados} travado={travado} mudar={mudar} aoRolar={aoRolar} />
       )}
 
+      <CartaoEfeitos
+        achados={ef.achados}
+        desligados={desligados}
+        travado={travado}
+        aoAlternar={(id, sim) => mudar((d) => limparOrfaos(alternarEfeito(d, id, sim), ef.achados.efeitos.map((x) => x.id)))}
+      />
+
       <div className="ficha-condicoes">
         {f.dados.condicoes.map((c, i) => (
           <span key={`${c}-${i}`} className="ficha-condicao">
@@ -436,6 +503,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
         </>
       )}
 
+      {verPadroes && <QuadroPadroes ef={ef} campos={campos} aoFechar={() => setVerPadroes(false)} />}
       {resetando && (
         <Perguntar
           titulo="Resetar a ficha?"

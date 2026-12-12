@@ -582,3 +582,24 @@ export async function salvarRascunho(api, rpg, ficha, r) {
   if (plano.texto !== r.original) await api.writeFile(rpg, ficha, plano.texto, r.original);
   return caminhosMudados(r);
 }
+
+/**
+ * Fase G: a ficha "em branco" pro pacote: números viram 0, saldo vira `0/<máx>` (`0/0` se o máximo
+ * é número), textos e listas ficam vazios; contas, dados, `rolar:`, `valores:`, `molde:` e o que o
+ * HUB não reescreve ficam. Mexe só no rascunho (o `planejar` dá o texto, só com as linhas mudadas).
+ */
+export function emBranco(r) {
+  const limpar = (nos) =>
+    nos.map((n) => {
+      if (n.oculto || n.tipo === "fixo" || n.tipo === "rolar") return n;
+      if (n.tipo === "grupo") return { ...n, filhos: limpar(n.filhos) };
+      if (n.tipo === "lista") return { ...n, itens: [] };
+      if (n.tipo !== "valor") return n;
+      const c = classificar(n.valor);
+      if (c.tipo === "formula" || c.tipo === "dados") return n;
+      if (c.tipo === "numero") return { ...n, valor: c.unidade ? `0 ${c.unidade}` : "0" };
+      if (c.tipo === "recurso") return { ...n, valor: c.maxTermos ? `0/${n.valor.slice(n.valor.indexOf("/") + 1).trim()}` : "0/0" };
+      return { ...n, valor: "" };
+    });
+  return { ...r, raiz: limpar(r.raiz) };
+}

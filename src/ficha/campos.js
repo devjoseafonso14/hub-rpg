@@ -6,6 +6,7 @@
 // andando no objeto (nunca dividido por "."). Funções puras (node --test).
 import { comoNumero, LIMITES } from "./numeros.js";
 import { bonusDe, valorDe } from "./estado.js";
+import { somarDados } from "./efeitos.js";
 
 export const LIM = { niveis: 3, itens: 50, item: 200, texto: 400, expressao: 200, dadosN: 100, dadosM: 1000 };
 
@@ -333,10 +334,21 @@ function ligarRolar(g) {
  *   dados   { tipo, partes: [{ sinal, dado: {n,m} } | { sinal, numero }], texto }
  *   lista   { tipo, itens, mais } · texto { tipo, texto, aviso }
  * `valor` = o que entra nas contas (atual + bônus). Contas em volta já viraram texto no `lerCampos`.
+ * Fase F: `efeitos` = os efeitos de habilidade ligados (`efeitos.js`). Entram só no campo-alvo, como
+ * camada própria (`efeito` = a soma, `deEfeitos` = a lista); as contas leem o `valor` já com eles.
  */
-export function calcular(campos, estado) {
+export function calcular(campos, estado, efeitos = null) {
   const e = estado && estado.campos ? estado : null;
   const res = new Map();
+  const porAlvo = new Map();
+  for (const x of efeitos ?? []) {
+    if (!porAlvo.has(x.alvo)) porAlvo.set(x.alvo, []);
+    porAlvo.get(x.alvo).push(x);
+  }
+  const extra = (n) => {
+    const lista = (porAlvo.get(n.caminho) ?? []).filter((x) => x.n !== undefined);
+    return { efeito: arred(lista.reduce((s, x) => s + x.n, 0)), deEfeitos: lista };
+  };
   const porCaminho = campos?.porCaminho ?? new Map();
   const soma = (termos, chave) =>
     arred(termos.reduce((s, t) => s + t.sinal * (t.ref ? de(porCaminho.get(t.ref))[chave] : t.numero), 0));
@@ -345,29 +357,34 @@ export function calcular(campos, estado) {
     const pronto = res.get(n.caminho);
     if (pronto) return pronto;
     const bonus = e ? bonusDe(e, n.caminho) : 0;
+    const { efeito, deEfeitos } = extra(n);
     let r;
     if (n.tipo === "numero") {
       const v = e ? valorDe(e, n.caminho, n.valor) : { atual: n.valor, mudou: false };
-      r = { tipo: n.tipo, ficha: n.valor, atual: v.atual, bonus, valor: arred(v.atual + bonus), mudou: v.mudou, base: v.base, unidade: n.unidade };
+      r = { tipo: n.tipo, ficha: n.valor, atual: v.atual, bonus, valor: arred(v.atual + bonus + efeito), mudou: v.mudou, base: v.base, unidade: n.unidade };
     } else if (n.tipo === "valor") {
       // fixo: o estado em jogo (atual e bônus) não vale aqui
-      r = { tipo: n.tipo, ficha: n.valor, atual: n.valor, bonus: 0, valor: n.valor, mudou: false, unidade: n.unidade };
+      r = { tipo: n.tipo, ficha: n.valor, atual: n.valor, bonus: 0, valor: arred(n.valor + efeito), mudou: false, unidade: n.unidade };
     } else if (n.tipo === "formula") {
       r = { tipo: n.tipo, ficha: soma(n.termos, "ficha"), bonus, conta: n.bruto };
-      r.valor = arred(soma(n.termos, "valor") + bonus);
+      r.valor = arred(soma(n.termos, "valor") + bonus + efeito);
     } else if (n.tipo === "recurso") {
       const v = e ? valorDe(e, n.caminho, n.atual) : { atual: n.atual, mudou: false };
       const maxFicha = n.maxTermos ? soma(n.maxTermos, "ficha") : n.maxNumero;
       const maxJogo = n.maxTermos ? soma(n.maxTermos, "valor") : n.maxNumero;
-      r = { tipo: n.tipo, ficha: n.atual, atual: v.atual, valor: v.atual, mudou: v.mudou, base: v.base, bonus, maxFicha, max: arred(maxJogo + bonus) };
+      r = { tipo: n.tipo, ficha: n.atual, atual: v.atual, valor: v.atual, mudou: v.mudou, base: v.base, bonus, maxFicha, max: arred(maxJogo + bonus + efeito) };
       if (n.maxTermos) r.conta = String(n.bruto).slice(String(n.bruto).indexOf("/") + 1).trim();
     } else if (n.tipo === "dados") {
-      const partes = n.termos.map((t) =>
+      const dEf = (porAlvo.get(n.caminho) ?? []).filter((x) => x.dado);
+      let partes = n.termos.map((t) =>
         t.dado ? { sinal: t.sinal, dado: t.dado } : { sinal: t.sinal, numero: t.ref ? de(porCaminho.get(t.ref)).valor : t.numero },
       );
+      if (dEf.length) partes = somarDados(partes, dEf.map((x) => x.dado));
       r = { tipo: n.tipo, partes, texto: textoDosDados(partes) };
+      if (dEf.length) r.deEfeitos = dEf;
     } else if (n.tipo === "lista") r = { tipo: n.tipo, itens: n.itens, mais: n.mais };
     else r = { tipo: "texto", texto: n.texto ?? "", aviso: n.aviso };
+    if (efeito || deEfeitos.length) Object.assign(r, { efeito, deEfeitos });
     res.set(n.caminho, r);
     return r;
   }
@@ -394,8 +411,8 @@ const NUMERICOS = new Set(["numero", "valor", "formula", "recurso"]);
  * [{ nome, valor (o da ficha), atual (em jogo, com bônus), max? }]. É o que o combate e a moldura
  * dos portraits listam. Pra uma ficha só de números dá a mesma lista que `numerosDoCabecalho`.
  */
-export function numerosDaFicha(campos, estado = null) {
-  const calc = calcular(campos, estado);
+export function numerosDaFicha(campos, estado = null, efeitos = null) {
+  const calc = calcular(campos, estado, efeitos);
   const out = [];
   for (const n of campos?.lista ?? []) {
     if (!NUMERICOS.has(n.tipo)) continue;

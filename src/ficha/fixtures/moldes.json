@@ -130,6 +130,34 @@
           ]
         }
       ]
+    },
+    {
+      "versao": 1,
+      "nome": "Com rótulo",
+      "folhas": [
+        {
+          "arquivo": "a.png",
+          "pagina": 1,
+          "caixas": [
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "rotulo": "çççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç"
+            },
+            {
+              "campo": "pv",
+              "x": 1,
+              "y": 1,
+              "l": 5,
+              "a": 5,
+              "rotulo": "FORÇA"
+            }
+          ]
+        }
+      ]
     }
   ],
   "ruins": [
@@ -964,6 +992,75 @@
         "fonte": {
           "peso": 900
         }
+      }
+    ],
+    [
+      "rótulo 61",
+      {
+        "versao": 1,
+        "nome": "E",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "rotulo": "ççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "rótulo vazio",
+      {
+        "versao": 1,
+        "nome": "E",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "rotulo": "  "
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "rótulo número",
+      {
+        "versao": 1,
+        "nome": "E",
+        "folhas": [
+          {
+            "arquivo": "a.png",
+            "pagina": 1,
+            "caixas": [
+              {
+                "campo": "pv",
+                "x": 1,
+                "y": 1,
+                "l": 5,
+                "a": 5,
+                "rotulo": 3
+              }
+            ]
+          }
+        ]
       }
     ]
   ]

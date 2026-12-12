@@ -56,6 +56,8 @@ const LADOS: (i64, i64) = (2, 1000);
 const MAX_BONUS: i64 = 999;
 const TAMANHO: (i64, i64) = (10, 100);
 const PESOS: [i64; 2] = [400, 700];
+/// Fase E: o rótulo do PDF ligado à caixa (pra aprender), como `LIM_E.rotulo` em `moldes.js`.
+const MAX_ROTULO: usize = 60;
 
 /// Inteiro (sem fração) entre `min` e `max`.
 fn inteiro(v: Option<&Value>, (min, max): (i64, i64)) -> Option<i64> {
@@ -166,6 +168,12 @@ pub fn validar(v: &Value) -> HubResult<Value> {
             }
             if let Some(f) = c.get("fonte") {
                 caixa["fonte"] = validar_fonte(f)?;
+            }
+            if let Some(r) = c.get("rotulo") {
+                match r.as_str() {
+                    Some(t) if !t.trim().is_empty() && t.chars().count() <= MAX_ROTULO => caixa["rotulo"] = json!(t),
+                    _ => return Err(invalido("rótulo inválido")),
+                }
             }
             cx.push(caixa);
         }

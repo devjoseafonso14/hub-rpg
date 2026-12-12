@@ -201,6 +201,29 @@ export function pickImport(rpg) {
   return invoke("pick_import", { rpg });
 }
 
+/**
+ * Fase G: exporta o pacote da ficha (`texto` = a ficha em branco ou como está; `molde` = o arquivo
+ * do molde dela, ou null). O Rust pergunta onde salvar. Devolve o nome do arquivo, ou null.
+ */
+export function exportFicha(rpg, ficha, texto, molde) {
+  return invoke("export_ficha", { rpg, ficha, texto, molde });
+}
+
+/** Escolhe um .hubficha e mostra onde cada coisa vai ficar, sem gravar: { id, plano }, ou null. */
+export function previewFicha(rpg) {
+  return invoke("preview_ficha", { rpg });
+}
+
+/** Importa o pacote da prévia `id` (uma vez só). → { ficha, molde, fundos, reusados, erro } */
+export function importFicha(rpg, id) {
+  return invoke("import_ficha", { rpg, id });
+}
+
+/** Cancelou a prévia: o Rust solta o pacote. */
+export function cancelFicha() {
+  return invoke("cancel_ficha");
+}
+
 /** Importa as partes escolhidas. Devolve quanto entrou: { layouts, listas, sites, cor }. */
 export function importRpg(rpg, conteudo, partes) {
   return invoke("import_rpg", { rpg, conteudo, partes });

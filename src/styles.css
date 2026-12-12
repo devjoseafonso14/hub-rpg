@@ -1291,6 +1291,25 @@ button.ficha-rolar-grupo:hover {
   color: var(--destaque);
 }
 
+/* fase F: efeito de habilidade (extra, a ficha não muda) */
+.ficha-efeito {
+  font-size: 0.85em;
+  color: var(--destaque);
+  border: 1px dashed currentColor;
+  border-radius: 4px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.ficha-efeitos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .ficha-rolagem {
   display: flex;
   flex-wrap: wrap;
@@ -2936,4 +2955,12 @@ select.campo {
   color: var(--texto);
   font-size: 13px;
   white-space: nowrap;
+}
+
+/* Fase E1: caixas achadas, tracejadas até o mestre aceitar */
+.molde-sugestao {
+  outline: 2px dashed var(--destaque);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--destaque) 12%, transparent);
+  cursor: pointer;
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import BotaoIcone from "../components/BotaoIcone";
 import { CampoNumero } from "./CampoNumero.jsx";
 import { formatar } from "./campos.js";
+import { rotuloDoEfeito } from "./efeitos.js";
 import { definir, definirBonus, manter, mexer, usarDaFicha } from "./estado.js";
 
 /**
@@ -86,6 +87,7 @@ function Campo({ no, campos, calc, travado, mudar, aoRolar }) {
             </span>
           </>
         )}
+        <MarcaEfeito r={r} />
         <Bonus caminho={c} nome={no.nome} r={r} travado={travado} mudar={mudar} />
         {r.mudou && (
           <span className="ficha-mudou">
@@ -107,6 +109,7 @@ function Campo({ no, campos, calc, travado, mudar, aoRolar }) {
           {formatar(r.valor)}
         </span>
         {r.unidade && <span className="apagado">{r.unidade}</span>}
+        <MarcaEfeito r={r} />
       </>
     );
   } else if (r.tipo === "formula") {
@@ -115,14 +118,18 @@ function Campo({ no, campos, calc, travado, mudar, aoRolar }) {
         <span className="ficha-conta" title={`Conta: ${r.conta}`}>
           {formatar(r.valor)}
         </span>
+        <MarcaEfeito r={r} />
         <Bonus caminho={c} nome={no.nome} r={r} travado={travado} mudar={mudar} />
       </>
     );
   } else if (r.tipo === "dados") {
     corpo = (
-      <button className="botao botao-pequeno ficha-dado" title={`Rolar ${r.texto}`} onClick={() => aoRolar(rotuloCurto(campos, no), c)}>
-        {r.texto}
-      </button>
+      <>
+        <button className="botao botao-pequeno ficha-dado" title={`Rolar ${r.texto}`} onClick={() => aoRolar(rotuloCurto(campos, no), c)}>
+          {r.texto}
+        </button>
+        <MarcaEfeito r={r} />
+      </>
     );
   } else if (r.tipo === "lista") {
     corpo =
@@ -156,6 +163,20 @@ export const rotuloCurto = (campos, no) => {
   const pai = no.pai ? campos.porCaminho.get(no.pai) : null;
   return pai ? `${pai.nome}, ${no.nome}` : no.nome;
 };
+
+/** Fase F: "+2 hab." quando há efeito de habilidade; passar o mouse mostra de onde veio. */
+export function MarcaEfeito({ r }) {
+  if (!r.deEfeitos?.length) return null;
+  const origem = r.deEfeitos.map(rotuloDoEfeito).join("\n");
+  const soma = `${r.efeito >= 0 ? "+" : "−"}${formatar(Math.abs(r.efeito))} hab.`;
+  // o número mostra o atual: a marca diz o total; nos outros o valor na tela já tem o efeito
+  const texto = r.tipo === "dados" ? "hab." : r.tipo === "numero" ? `${soma} = ${formatar(r.valor)}` : r.tipo === "recurso" ? `${soma} no máx.` : soma;
+  return (
+    <span className="ficha-efeito" title={`Efeito de habilidade (a ficha não muda):\n${origem}`}>
+      {texto}
+    </span>
+  );
+}
 
 /** Bônus na hora: "±" abre o campo; com bônus mostra "+2 = 8". 0 tira. */
 function Bonus({ caminho, nome, r, travado, mudar }) {

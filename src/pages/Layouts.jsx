@@ -10,6 +10,7 @@ import { Perguntar } from "../components/Dialogo";
 import BotaoSites from "../components/Sites";
 import Icone from "../components/Icone";
 import Pacote from "../components/Pacote";
+import ImportarFicha from "../components/ImportarFicha";
 import BotaoConfig from "../components/Configuracoes";
 import BotaoAjuda from "../ajuda/Ajuda";
 import Desenho from "../ajuda/Desenho";
@@ -161,6 +162,7 @@ export default function Layouts() {
       )}
 
       {layouts && <Pacote rpg={rpg.pasta} aoImportar={aoImportar} />}
+      {layouts && <ImportarFicha rpg={rpg.pasta} />}
 
       {layouts && <Dicas tela="layouts" passos={DICAS} />}
 

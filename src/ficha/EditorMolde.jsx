@@ -1,9 +1,67 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { listMoldes, loadMolde } from "../api";
 import BotaoIcone from "../components/BotaoIcone";
+import { acharCaixas, escalaParaAchar, semRepetir } from "./acharCaixas.js";
 import { ArvoreContexto } from "./arvoreContexto.js";
 import { FundoDaFolha } from "./FichaNoMolde.jsx";
 import { normalizar } from "./campos.js";
-import { LIM, LIM_D, caixaDoArrasto, comFonte, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar } from "./moldes.js";
+import {
+  LIM, LIM_D, LIM_E, aprenderDe, caixaDoArrasto, comFonte, dividir, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar, rotuloDaCaixa, sugerirCampo,
+} from "./moldes.js";
+
+/**
+ * Fase E1: os pixels da folha já desenhada (a <img> ou o <canvas> do PDF), num canvas temporário de
+ * até 2 Mpx, zerado no fim. Lança erro com texto curto (carregando, canvas bloqueado).
+ */
+function pixelsDa(el) {
+  const w0 = el?.naturalWidth || el?.width;
+  const h0 = el?.naturalHeight || el?.height;
+  if (!w0 || !h0) throw new Error("a folha ainda está carregando");
+  const { w, h } = escalaParaAchar(w0, h0);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  try {
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(el, 0, 0, w, h);
+    return { px: ctx.getImageData(0, 0, w, h).data, w, h };
+  } catch {
+    throw new Error("o HUB não conseguiu ler os pixels da folha");
+  } finally {
+    c.width = 0;
+    c.height = 0;
+  }
+}
+
+/**
+ * Fase E2: os pares rótulo → campo dos moldes já salvos do RPG (até 30, lidos 4 por vez, uma vez ao
+ * abrir o editor). Molde quebrado é pulado; enquanto lê, a sugestão usa só os campos da ficha.
+ */
+function useAprendidos(rpg) {
+  const [aprendidos, setAprendidos] = useState(() => new Map());
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const lista = (await listMoldes(rpg)).slice(0, LIM_E.moldes);
+        const lidos = [];
+        for (let i = 0; i < lista.length && vivo; i += LIM_E.lote) {
+          const parte = await Promise.all(lista.slice(i, i + LIM_E.lote).map((m) => loadMolde(rpg, m.arquivo).catch(() => null)));
+          lidos.push(...parte.filter(Boolean));
+        }
+        if (vivo) setAprendidos(aprenderDe(lidos));
+      } catch {
+        // sem lista: fica sem aprendidos
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [rpg]);
+  return aprendidos;
+}
 import { contarPaginas } from "./PaginaPdf.jsx";
 
 /** As imagens e PDFs do RPG que servem de fundo de folha (da árvore da lateral). */
@@ -77,6 +135,56 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
   const [nova, setNova] = useState(null); // { f, caixa } esperando o campo
   const [folhaNova, setFolhaNova] = useState("");
   const [paginaNova, setPaginaNova] = useState(1);
+  const [sugestoes, setSugestoes] = useState(null); // fase E1: { f, lista: [caixa] } tracejadas
+  const [procurando, setProcurando] = useState(false);
+  const [aviso, setAviso] = useState(null);
+  const [textos, setTextos] = useState({}); // fase E2: rótulos do PDF por folha (índice)
+  const aprendidos = useAprendidos(rpg);
+  const rotulosDa = (f) => textos[f] ?? [];
+  /** Caixa (sem campo) → com o rótulo do PDF ao lado e o campo sugerido, se houver. */
+  const comSugestao = (f, c) => {
+    const rotulo = rotuloDaCaixa(c, rotulosDa(f));
+    const campo = rotulo ? sugerirCampo(rotulo, campos, aprendidos) : null;
+    return { ...c, campo: c.campo || campo || "", ...(rotulo ? { rotulo } : {}) };
+  };
+
+  function achar(e, f) {
+    if (procurando) return;
+    setProcurando(true);
+    setAviso(null);
+    setSel(null);
+    setNova(null);
+    try {
+      const el = e.currentTarget.closest(".molde-folha-bloco")?.querySelector(".molde-folha > img, .molde-folha > canvas");
+      const { px, w, h } = pixelsDa(el);
+      const achadas = semRepetir(acharCaixas(px, w, h), molde.folhas[f].caixas, LIM.caixas);
+      if (!achadas.length) setAviso("Nenhuma caixa nova achada nesta folha.");
+      setSugestoes(achadas.length ? { f, lista: achadas.map((c) => comSugestao(f, c)) } : null);
+    } catch (err) {
+      setAviso(`Não deu pra achar caixas: ${err?.message ?? err}.`);
+    } finally {
+      setProcurando(false);
+    }
+  }
+
+  function ficarComTodas() {
+    if (!sugestoes) return;
+    const { f, lista } = sugestoes;
+    mudarCaixas(f, (cs) => [...cs, ...lista].slice(0, LIM.caixas));
+    const semCampo = lista.filter((c) => !c.campo).length;
+    setAviso(semCampo ? `${lista.length} caixa(s) criadas; ${semCampo} sem campo: clique nelas pra escolher antes de salvar.` : `${lista.length} caixa(s) criadas.`);
+    setSugestoes(null);
+  }
+
+  function dividirSel(linhas, colunas, larguras, alturas) {
+    const r = dividir(caixaSel, linhas, colunas, larguras, alturas);
+    if (r.erro) return setAviso(`Não dividiu: ${r.erro}.`);
+    const total = molde.folhas[sel.f].caixas.length - 1 + r.caixas.length;
+    if (total > LIM.caixas) return setAviso(`Não dividiu: a folha passaria de ${LIM.caixas} caixas.`);
+    const novas = r.caixas.map((c, i) => (i === 0 ? c : comSugestao(sel.f, c)));
+    mudarCaixas(sel.f, (cs) => [...cs.slice(0, sel.k), ...novas, ...cs.slice(sel.k + 1)]);
+    setAviso(r.caixas.length > 1 ? `A caixa virou ${r.caixas.length}. As novas sem campo esperam a escolha.` : null);
+  }
   const mudarPagina = (f, pagina) => setMolde({ ...molde, folhas: molde.folhas.map((x, i) => (i === f ? { ...x, pagina } : x)) });
   const opcoes = useMemo(() => campos.lista.filter((n) => n.tipo !== "grupo").map((n) => n.caminho), [campos]);
 
@@ -101,7 +209,23 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
       <div className="molde-editor-corpo">
         <div className="molde">
       {molde.folhas.map((folha, f) => (
-        <div key={`${f}:${folha.arquivo}:${folha.pagina}`}>
+        <div key={`${f}:${folha.arquivo}:${folha.pagina}`} className="molde-folha-bloco">
+          <div className="ficha-adicionar">
+            <button className="botao botao-pequeno" disabled={procurando || folha.caixas.length >= LIM.caixas} onClick={(e) => achar(e, f)}>
+              {procurando ? "procurando…" : "Achar caixas"}
+            </button>
+            {sugestoes?.f === f && (
+              <>
+                <span className="apagado">{sugestoes.lista.length} sugestão(ões): clique numa pra tirar.</span>
+                <button className="botao botao-pequeno" onClick={ficarComTodas}>
+                  Ficar com todas
+                </button>
+                <button className="botao botao-pequeno" onClick={() => setSugestoes(null)}>
+                  Descartar
+                </button>
+              </>
+            )}
+          </div>
           {(molde.folhas.length > 1 || ehPdf(folha.arquivo)) && (
             <div className="ficha-adicionar">
               <span className="apagado">
@@ -124,25 +248,31 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
             sel={sel?.f === f ? sel.k : null}
             nova={nova?.f === f ? nova.caixa : null}
             aoEscolher={(k) => (setNova(null), setSel(k === null ? null : { f, k }))}
-            aoCriar={(caixa) => (setSel(null), setNova({ f, caixa }))}
+            aoCriar={(caixa) => (setSel(null), setSugestoes(null), setNova({ f, caixa: comSugestao(f, caixa) }))}
             aoMudarCaixa={(k, c) => mudarCaixas(f, (cs) => cs.map((x, i) => (i === k ? c : x)))}
             aoTirar={tirarSel}
+            sugestoes={sugestoes?.f === f ? sugestoes.lista : null}
+            aoTirarSugestao={(i) => setSugestoes((s0) => (s0.lista.length > 1 ? { ...s0, lista: s0.lista.filter((_, k) => k !== i) } : null))}
+            aoTexto={ehPdf(folha.arquivo) ? (rs) => setTextos((t) => ({ ...t, [f]: rs })) : undefined}
           />
         </div>
       ))}
 
         </div>
         <aside className="molde-painel" aria-label="Caixa escolhida">
+          {aviso && <p className="apagado">{aviso}</p>}
           {nova ? (
             <>
               <strong>Caixa nova: escolha o campo</strong>
+              {nova.caixa.rotulo && <span className="apagado">No PDF: "{nova.caixa.rotulo}"</span>}
               <ListaCampos
                 opcoes={opcoes}
                 usados={usados}
                 valor=""
+                sugerido={nova.caixa.campo}
                 aoMudar={(campo) => {
                   if (molde.folhas[nova.f].caixas.length >= LIM.caixas) return setNova(null);
-                  mudarCaixas(nova.f, (cs) => [...cs, { campo, ...nova.caixa }]);
+                  mudarCaixas(nova.f, (cs) => [...cs, { ...nova.caixa, campo }]);
                   setSel({ f: nova.f, k: molde.folhas[nova.f].caixas.length });
                   setNova(null);
                 }}
@@ -153,11 +283,18 @@ export default function EditorMolde({ rpg, molde, setMolde, campos }) {
             </>
           ) : caixaSel ? (
             <>
-              <strong title={caixaSel.campo}>Caixa: {caixaSel.campo.replaceAll(".", " › ")}</strong>
-              {!campos.porCaminho.has(caixaSel.campo) && <span className="ficha-texto-aviso">esta ficha não tem esse campo</span>}
-              <ListaCampos opcoes={opcoes} usados={usados} valor={caixaSel.campo} aoMudar={(campo) => mudarSel((x) => ({ ...x, campo }))} />
+              <strong title={caixaSel.campo}>Caixa: {caixaSel.campo ? caixaSel.campo.replaceAll(".", " › ") : "(sem campo)"}</strong>
+              {caixaSel.rotulo && <span className="apagado">No PDF: "{caixaSel.rotulo}"</span>}
+              {caixaSel.campo && !campos.porCaminho.has(caixaSel.campo) && <span className="ficha-texto-aviso">esta ficha não tem esse campo</span>}
+              <ListaCampos
+                opcoes={opcoes}
+                usados={usados}
+                valor={caixaSel.campo}
+                sugerido={caixaSel.rotulo ? sugerirCampo(caixaSel.rotulo, campos, aprendidos) : null}
+                aoMudar={(campo) => mudarSel((x) => ({ ...x, campo }))} />
               <EscolherFonte dono={caixaSel} herdada rotulo="Letra desta caixa" aoMudar={(ch, v) => mudarSel((x) => comFonte(x, ch, v))} />
               <EscolherRolar rolar={caixaSel.rolar} numeros={numeros} aoMudar={(r) => mudarSel((x) => comRolar(x, r))} />
+              <Dividir aoDividir={dividirSel} />
               <BotaoIcone icone="lixeira" rotulo="Tirar a caixa" onClick={tirarSel} />
             </>
           ) : (
@@ -193,16 +330,43 @@ const comRolar = (c, r) => {
   return novo;
 };
 
+const numerosDe = (t) => (t.trim() ? t.split(/[\s;]+/).filter(Boolean).map((x) => Number(x.replace(",", "."))) : undefined);
+
+/** Fase E1: dividir a caixa em linhas × colunas, iguais ou com os % de cada uma. */
+function Dividir({ aoDividir }) {
+  const [linhas, setLinhas] = useState(1);
+  const [colunas, setColunas] = useState(2);
+  const [larguras, setLarguras] = useState("");
+  const [alturas, setAlturas] = useState("");
+  const n = (v) => Math.min(LIM_E.partes, Math.max(1, Math.trunc(Number(v) || 1)));
+  return (
+    <fieldset className="ficha-adicionar">
+      <legend>Dividir esta caixa</legend>
+      <input className="campo campo-pequeno" type="number" aria-label="Linhas" min={1} max={LIM_E.partes} value={linhas} onChange={(e) => setLinhas(n(e.target.value))} />
+      ×
+      <input className="campo campo-pequeno" type="number" aria-label="Colunas" min={1} max={LIM_E.partes} value={colunas} onChange={(e) => setColunas(n(e.target.value))} />
+      <input className="campo campo-pequeno" aria-label="Largura de cada coluna em %" placeholder="larguras % (vazio = iguais)" value={larguras} onChange={(e) => setLarguras(e.target.value)} />
+      <input className="campo campo-pequeno" aria-label="Altura de cada linha em %" placeholder="alturas % (vazio = iguais)" value={alturas} onChange={(e) => setAlturas(e.target.value)} />
+      <button className="botao botao-pequeno" onClick={() => aoDividir(linhas, colunas, numerosDe(larguras), numerosDe(alturas))}>
+        Dividir
+      </button>
+    </fieldset>
+  );
+}
+
 /**
  * Campo da caixa (fase D): lista com busca dos campos da ficha aberta (os já usados no molde ficam
  * marcados), ou um caminho digitado (o molde serve pra várias fichas). Só os achados aparecem.
  */
-function ListaCampos({ opcoes, usados, valor, aoMudar }) {
+function ListaCampos({ opcoes, usados, valor, sugerido, aoMudar }) {
   const [busca, setBusca] = useState("");
   const achados = useMemo(() => {
     const b = normalizar(busca);
-    return (b ? opcoes.filter((c) => normalizar(c).includes(b)) : opcoes).slice(0, LIM.caixas);
-  }, [opcoes, busca]);
+    const lista = b ? opcoes.filter((c) => normalizar(c).includes(b)) : opcoes;
+    // fase E2: a sugestão do rótulo do PDF vem no topo
+    const ord = sugerido && lista.includes(sugerido) ? [sugerido, ...lista.filter((c) => c !== sugerido)] : lista;
+    return ord.slice(0, LIM.caixas);
+  }, [opcoes, busca, sugerido]);
   const livre = busca.trim();
   return (
     <>
@@ -211,6 +375,7 @@ function ListaCampos({ opcoes, usados, valor, aoMudar }) {
         {achados.map((c) => (
           <li key={c}>
             <button className="botao botao-pequeno" aria-pressed={c === valor} title={c} onClick={() => aoMudar(c)}>
+              {c === sugerido && c !== valor ? "sugerido: " : ""}
               {c.replaceAll(".", " › ")}
               {usados.has(c) && c !== valor ? " ·" : ""}
             </button>
@@ -323,7 +488,7 @@ function EscolherRolar({ rolar, numeros, aoMudar }) {
 }
 
 /** Uma folha no editor: o arrasto mexe no estilo direto (ref) e só grava no rascunho ao soltar. */
-function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa, aoTirar }) {
+function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa, aoTirar, sugestoes, aoTirarSugestao, aoTexto }) {
   const fantasma = useRef(null);
 
   function arrastar(e, modo, k) {
@@ -376,7 +541,7 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
   }
 
   return (
-    <FundoDaFolha rpg={rpg} folha={folha} onPointerDown={(e) => (aoEscolher(null), arrastar(e, "criar"))}>
+    <FundoDaFolha rpg={rpg} folha={folha} aoTexto={aoTexto} onPointerDown={(e) => (aoEscolher(null), arrastar(e, "criar"))}>
       {folha.caixas.map((c, k) => (
         <div
           key={k}
@@ -390,11 +555,23 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
           onFocus={() => aoEscolher(k)}
           onKeyDown={(e) => teclas(e, k)}
         >
-          <span className="molde-texto">{c.campo.split(".").at(-1)}</span>
+          <span className="molde-texto">{c.campo ? c.campo.split(".").at(-1) : "?"}</span>
           {k === sel && <span className="molde-canto" onPointerDown={(e) => arrastar(e, "tamanho", k)} />}
         </div>
       ))}
       {nova && <div className="molde-caixa molde-caixa-editar molde-escolhida" style={lugar(nova)} />}
+      {sugestoes?.map((c, i) => (
+        <button
+          key={`s${i}`}
+          className="molde-caixa molde-sugestao"
+          style={lugar(c)}
+          title={c.campo ? `Sugestão: ${c.campo} (clique pra tirar)` : "Sugestão (clique pra tirar)"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => aoTirarSugestao(i)}
+        >
+          <span className="molde-texto">{c.campo ? c.campo.split(".").at(-1) : ""}</span>
+        </button>
+      ))}
       <div ref={fantasma} className="molde-caixa molde-caixa-editar molde-fantasma" hidden />
     </FundoDaFolha>
   );
