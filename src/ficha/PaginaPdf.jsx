@@ -1,129 +1,205 @@
 import { useEffect, useRef, useState } from "react";
 import { fileInfo, readFileBytes } from "../api";
-import { useBytes } from "../viewers/arquivos";
+import { useVersaoArquivo } from "../mudancas";
 import { pdfGrandeDemais, rotulosDosItens, textoDoErroPdf } from "./moldes.js";
+import { CANCELADO, criarAbridor, criarFila, pertoDaTela } from "./pdfAberto.js";
 
 /** Largura máxima do desenho da página (px); a escala também não passa de 2x. */
 const LARGURA_PDF = 1400;
 
-/** Confere o tamanho do PDF antes de ler (50 MB). Erro = motivo curto. */
-async function medirPdf(rpg, arquivo) {
+/**
+ * Um documento do pdf.js por arquivo (PDF inteiro no molde): mede (50 MB) antes de ler, lê os bytes
+ * uma vez e abre. As folhas do mesmo PDF dividem o documento; o último a soltar fecha. Os bytes não
+ * ficam no React (o worker fica com eles).
+ */
+const pdfs = criarAbridor(async (rpg, arquivo) => {
   const [info] = await fileInfo(rpg, [arquivo]);
   const motivo = pdfGrandeDemais(info);
   if (motivo) throw new Error(motivo);
-}
-
-/** Quantas páginas o PDF tem (pro "Página" do editor): mede, lê, abre, conta e solta. */
-export async function contarPaginas(rpg, arquivo) {
-  await medirPdf(rpg, arquivo);
   const buffer = await readFileBytes(rpg, arquivo);
   const { pdfjs, OPCOES_PDF } = await import("../viewers/pdfjs.js"); // só carrega o pdf.js quando precisa
   const tarefa = pdfjs.getDocument({ data: new Uint8Array(buffer), ...OPCOES_PDF });
+  let pdf;
   try {
-    return (await tarefa.promise).numPages;
+    pdf = await tarefa.promise;
   } catch (e) {
-    throw new Error(textoDoErroPdf(e));
-  } finally {
     tarefa.destroy(); // no pdf.js 5 quem solta o worker é a tarefa
+    throw new Error(textoDoErroPdf(e));
+  }
+  const fila = criarFila(); // uma página desenhada por vez
+  const doc = {
+    paginas: pdf.numPages,
+    /** "l / a" da página, sem desenhar (pra reservar o lugar certo antes de chegar nela). */
+    async razao(n) {
+      const pagina = await pdf.getPage(n);
+      const base = pagina.getViewport({ scale: 1 });
+      pagina.cleanup();
+      return `${base.width} / ${base.height}`;
+    },
+    /** Desenha a página `n` no canvas (na vez dela). → { promessa (rótulos ou null), cancelar }. */
+    desenhar(n, canvas, querTexto) {
+      let desenho = null;
+      const vez = fila.vez(async (cancelado) => {
+        const pagina = await pdf.getPage(n);
+        try {
+          if (cancelado()) throw new Error(CANCELADO);
+          const base = pagina.getViewport({ scale: 1 });
+          const viewport = pagina.getViewport({ scale: Math.min(LARGURA_PDF / base.width, 2) });
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff"; // PDF sem fundo vira transparente
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          desenho = pagina.render({ canvas, canvasContext: ctx, viewport });
+          await desenho.promise;
+          if (cancelado()) throw new Error(CANCELADO);
+          // fase E2: o texto da página (só no editor do molde); falhar aqui não é erro
+          if (!querTexto) return null;
+          try {
+            const conteudo = await pagina.getTextContent();
+            return rotulosDosItens(conteudo.items, (m) => pdfjs.Util.transform(viewport.transform, m), viewport.width, viewport.height);
+          } catch {
+            return [];
+          }
+        } finally {
+          pagina.cleanup();
+        }
+      });
+      return {
+        promessa: vez.promessa,
+        cancelar() {
+          vez.cancelar();
+          desenho?.cancel();
+        },
+      };
+    },
+  };
+  return { doc, fechar: () => tarefa.destroy() };
+});
+
+/** Quantas páginas o PDF tem (pro "Página" do editor). Usa o documento já aberto, se houver. */
+export async function contarPaginas(rpg, arquivo, versao) {
+  const uso = pdfs.usar(rpg, arquivo, versao);
+  try {
+    return (await uso.promessa).paginas;
+  } finally {
+    uso.soltar();
   }
 }
 
+/** O ancestral que rola (pra medir "perto da tela" dentro dele), ou null. */
+function painelQueRola(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === "auto" || o === "scroll") return p;
+  }
+  return null;
+}
+
+const foiCancelado = (e) => e?.name === "RenderingCancelledException" || e?.message === CANCELADO;
+
 /**
- * Uma página de PDF como fundo de folha (fase C). Mede o arquivo antes de ler; só então lê e desenha
- * a página uma vez num canvas (até 1400 px), sem redesenhar no resize (as caixas são em %).
- * `aoRazao("l / a")` dá a proporção; `aoFalha(motivo)` faz a faixa cair nos cartões.
+ * Uma página de PDF como fundo de folha (fase C; PDF inteiro). Abre o documento dividido, dá a
+ * proporção logo (o lugar da página fica certo antes de desenhar) e só desenha quando a folha chega
+ * perto da tela (uma tela de folga); passou de duas telas, cancela e solta o desenho. Escondida, não
+ * trabalha. `aoRazao("l / a")` dá a proporção; `aoFalha(motivo)` faz a faixa cair nos cartões.
  */
 export default function PaginaPdf({ rpg, folha, aoRazao, aoFalha, aoTexto }) {
-  const [medido, setMedido] = useState(false);
+  const versao = useVersaoArquivo(rpg, folha.arquivo);
+  const canvas = useRef(null);
+  const [doc, setDoc] = useState(null);
+  const [razaoPronta, setRazaoPronta] = useState(false);
+  const [perto, setPerto] = useState(false);
+  const [pronto, setPronto] = useState(false);
+
   useEffect(() => {
     let vivo = true;
-    medirPdf(rpg, folha.arquivo).then(
-      () => vivo && setMedido(true),
+    setDoc(null);
+    const uso = pdfs.usar(rpg, folha.arquivo, versao);
+    uso.promessa.then(
+      (d) => vivo && setDoc(d),
       (e) => vivo && aoFalha(String(e?.message ?? e)),
+    );
+    return () => {
+      vivo = false;
+      uso.soltar();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rpg, folha.arquivo, versao]);
+
+  useEffect(() => {
+    setRazaoPronta(false);
+    if (!doc) return;
+    if (folha.pagina > doc.paginas) {
+      aoFalha(`o PDF tem ${doc.paginas} página(s), não ${folha.pagina}`);
+      return;
+    }
+    let vivo = true;
+    doc.razao(folha.pagina).then(
+      (r) => {
+        if (!vivo) return;
+        aoRazao(r);
+        setRazaoPronta(true);
+      },
+      (e) => vivo && aoFalha(textoDoErroPdf(e)),
     );
     return () => {
       vivo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rpg, folha.arquivo]);
-  if (!medido) return <p className="apagado">carregando…</p>;
-  return <DesenhoPdf rpg={rpg} folha={folha} aoRazao={aoRazao} aoFalha={aoFalha} aoTexto={aoTexto} />;
-}
+  }, [doc, folha.pagina]);
 
-function DesenhoPdf({ rpg, folha, aoRazao, aoFalha, aoTexto }) {
-  const { bytes, erro } = useBytes(rpg, folha.arquivo);
-  const canvas = useRef(null);
-  const [pronto, setPronto] = useState(false);
-
+  // perto da tela: entra a uma tela de distância e sai a duas (sem desenhar e soltar sem parar)
   useEffect(() => {
-    if (erro) aoFalha(String(erro));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erro]);
+    const el = canvas.current?.parentElement;
+    if (!razaoPronta || !el) return;
+    const achado = painelQueRola(el);
+    const root = achado?.isConnected ? achado : null; // painel que saiu da página: mede pela janela
+    const dentro = { perto: false, longe: false };
+    const observadores = [
+      ["perto", 100],
+      ["longe", 200],
+    ].map(([qual, margem]) => {
+      const o = new IntersectionObserver(
+        (entradas) => {
+          dentro[qual] = entradas[entradas.length - 1].isIntersecting;
+          setPerto((atual) => pertoDaTela(atual, dentro.perto, dentro.longe));
+        },
+        { root, rootMargin: root ? `${margem}% 0px` : "0px" },
+      );
+      o.observe(el);
+      return o;
+    });
+    return () => observadores.forEach((o) => o.disconnect());
+  }, [razaoPronta]);
 
   useEffect(() => {
     const c = canvas.current;
-    if (!bytes || !c) return;
+    if (!doc || !razaoPronta || !perto || !c) return;
     let vivo = true;
-    let tarefa = null;
-    let desenho = null;
-    setPronto(false);
-    (async () => {
-      try {
-        const { pdfjs, OPCOES_PDF } = await import("../viewers/pdfjs.js");
+    const d = doc.desenhar(folha.pagina, c, !!aoTexto);
+    d.promessa.then(
+      (texto) => {
         if (!vivo) return;
-        // cópia: o worker fica com o buffer, e o efeito pode rodar de novo com os mesmos bytes
-        tarefa = pdfjs.getDocument({ data: bytes.slice(), ...OPCOES_PDF });
-        const doc = await tarefa.promise;
-        if (!vivo) return;
-        if (folha.pagina > doc.numPages) throw new Error(`o PDF tem ${doc.numPages} página(s), não ${folha.pagina}`);
-        const pagina = await doc.getPage(folha.pagina);
-        if (!vivo) return;
-        const base = pagina.getViewport({ scale: 1 });
-        const viewport = pagina.getViewport({ scale: Math.min(LARGURA_PDF / base.width, 2) });
-        c.width = Math.floor(viewport.width);
-        c.height = Math.floor(viewport.height);
-        const ctx = c.getContext("2d");
-        ctx.fillStyle = "#fff"; // PDF sem fundo vira transparente
-        ctx.fillRect(0, 0, c.width, c.height);
-        desenho = pagina.render({ canvas: c, canvasContext: ctx, viewport });
-        await desenho.promise;
-        if (!vivo) return;
-        aoRazao(`${base.width} / ${base.height}`);
         setPronto(true);
-        // fase E2: o texto da página (só no editor do molde, que passa aoTexto); falhar aqui não é erro
-        if (aoTexto) {
-          try {
-            const conteudo = await pagina.getTextContent();
-            if (vivo) aoTexto(rotulosDosItens(conteudo.items, (m) => pdfjs.Util.transform(viewport.transform, m), viewport.width, viewport.height));
-          } catch {
-            if (vivo) aoTexto([]);
-          }
-        }
-      } catch (e) {
-        if (vivo && e?.name !== "RenderingCancelledException") aoFalha(textoDoErroPdf(e));
-      } finally {
-        // desenhado (ou falhou): o documento sai da memória; o canvas fica
-        if (vivo) {
-          tarefa?.destroy();
-          tarefa = null;
-        }
-      }
-    })();
+        if (texto) aoTexto?.(texto);
+      },
+      (e) => vivo && !foiCancelado(e) && aoFalha(textoDoErroPdf(e)),
+    );
     return () => {
       vivo = false;
-      desenho?.cancel();
-      tarefa?.destroy();
+      d.cancelar();
+      setPronto(false);
       c.width = 0; // solta a memória do desenho
       c.height = 0;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bytes, folha.pagina]);
+  }, [doc, razaoPronta, perto, folha.pagina]);
 
   return (
     <>
-      {!pronto && <p className="apagado">carregando…</p>}
+      {(!razaoPronta || (perto && !pronto)) && <p className="apagado">carregando…</p>}
       <canvas ref={canvas} className="molde-pdf" hidden={!pronto} />
     </>
   );
 }
-

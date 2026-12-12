@@ -70,6 +70,7 @@ fn texto_do_modelo(pasta_rpg: &Path, modelo: &str, nome: &str) -> HubResult<Stri
 
 /// Cria `<pasta>/<nome>.md` dentro do RPG e devolve o caminho relativo dele.
 /// `pasta` é relativa ao RPG (`""` = a pasta do RPG). Recusa se o arquivo já existir.
+#[cfg(test)]
 pub fn criar(
     raiz: &Path,
     rpg: &str,

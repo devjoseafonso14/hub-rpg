@@ -289,6 +289,112 @@
           ]
         }
       ]
+    },
+    {
+      "versao": 1,
+      "nome": "PDF inteiro (20 folhas)",
+      "folhas": [
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 1,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 2,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 3,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 4,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 5,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 6,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 7,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 8,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 9,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 10,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 11,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 12,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 13,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 14,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 15,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 16,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 17,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 18,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 19,
+          "caixas": []
+        },
+        {
+          "arquivo": "Fichas/inteira.pdf",
+          "pagina": 20,
+          "caixas": []
+        }
+      ]
     }
   ],
   "ruins": [
@@ -1812,6 +1918,120 @@
                 }
               }
             ]
+          }
+        ]
+      }
+    ],
+    [
+      "21 folhas",
+      {
+        "versao": 1,
+        "nome": "x",
+        "folhas": [
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 1,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 2,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 3,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 4,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 5,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 6,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 7,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 8,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 9,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 10,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 11,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 12,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 13,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 14,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 15,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 16,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 17,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 18,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 19,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 20,
+            "caixas": []
+          },
+          {
+            "arquivo": "Fichas/inteira.pdf",
+            "pagina": 21,
+            "caixas": []
           }
         ]
       }

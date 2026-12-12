@@ -350,7 +350,7 @@ export default function PainelFicha({ rpg, ficha, cabecalho, ordem, caminhos, ao
         >
           Gravar na ficha
         </button>
-        <button className="botao botao-pequeno" onClick={() => setResetando(true)} disabled={f.situacao === "carregando"}>
+        <button className="botao botao-pequeno ficha-resetar" onClick={() => setResetando(true)} disabled={f.situacao === "carregando"}>
           Resetar
         </button>
         <button

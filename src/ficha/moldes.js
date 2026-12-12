@@ -3,7 +3,7 @@
 // sabe de um RPG.
 import { normalizar } from "./campos.js";
 
-export const LIM = { folhas: 8, caixas: 300, nome: 60, campo: 200, arquivo: 500, pagina: 9999, lado: 1, pdfBytes: 50 * 1024 * 1024 };
+export const LIM = { folhas: 20, caixas: 300, nome: 60, campo: 200, arquivo: 500, pagina: 9999, lado: 1, pdfBytes: 50 * 1024 * 1024 };
 /** Fase D: limites do `rolar` e da `fonte` (os mesmos do Rust, `commands/moldes.rs`). */
 export const LIM_D = { qtdMin: 1, qtdMax: 20, ladosMin: 2, ladosMax: 1000, bonus: 999, tamanhoMin: 10, tamanhoMax: 100, pesos: [400, 700] };
 /** T1 (texto nas caixas): pontos, posição, giro e cor da letra (os mesmos do Rust). */
@@ -125,7 +125,39 @@ export function validarMolde(m) {
   return null;
 }
 
-export const moldeNovo = (nome, arquivo, pagina = 1) => ({ versao: 1, nome: String(nome).trim(), folhas: [{ arquivo, pagina, caixas: [] }] });
+/**
+ * Molde novo com um fundo. `pagina` 0 = "Todas" (PDF inteiro): uma folha por página, de 1 até
+ * `total` (no máximo `LIM.folhas`); sem `total` válido, fica a página 1.
+ */
+export function moldeNovo(nome, arquivo, pagina = 1, total = 0) {
+  const n = pagina === 0 ? Math.max(1, Math.min(Number.isInteger(total) ? total : 0, LIM.folhas)) : 1;
+  const folhas = pagina === 0 ? Array.from({ length: n }, (_, i) => ({ arquivo, pagina: i + 1, caixas: [] })) : [{ arquivo, pagina, caixas: [] }];
+  return { versao: 1, nome: String(nome).trim(), folhas };
+}
+
+/**
+ * O PDF de "+ as outras páginas": o único PDF das folhas, ou null (nenhum ou mais de um, pra não
+ * escolher sozinho).
+ */
+export function pdfDoMolde(molde) {
+  const pdfs = new Set((molde?.folhas ?? []).filter((f) => ehPdf(f.arquivo)).map((f) => f.arquivo));
+  return pdfs.size === 1 ? [...pdfs][0] : null;
+}
+
+/**
+ * "+ as outras páginas": as páginas de `arquivo` (1..`total`) que ainda não têm folha vão pro fim,
+ * até `LIM.folhas`. → { molde, cortou } (`molde` é o mesmo objeto se não faltava nenhuma).
+ */
+export function comTodasAsPaginas(molde, arquivo, total) {
+  const tem = new Set(molde.folhas.filter((f) => f.arquivo === arquivo).map((f) => f.pagina));
+  const faltam = [];
+  for (let p = 1; p <= Math.min(total, LIM.pagina); p++) if (!tem.has(p)) faltam.push(p);
+  const cabem = Math.max(0, LIM.folhas - molde.folhas.length);
+  const vao = faltam.slice(0, cabem);
+  const cortou = faltam.length > vao.length;
+  if (!vao.length) return { molde, cortou };
+  return { molde: { ...molde, folhas: [...molde.folhas, ...vao.map((pagina) => ({ arquivo, pagina, caixas: [] }))] }, cortou };
+}
 
 const arred = (n) => Math.round(n * 100) / 100;
 const limitar = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -341,6 +373,23 @@ export function posicaoDoTexto(fonteMolde, fonteCaixa) {
   const out = {};
   if (f.alinhar) out.justifyContent = JUSTIFICA[f.alinhar];
   if (f.vertical) out.alignItems = ALINHA[f.vertical];
+  return out;
+}
+
+/** O nome do campo numa caixa do editor: o último pedaço do caminho; "sem campo" se não tem. */
+export function nomeNaCaixa(campo) {
+  const t = String(campo ?? "").trim();
+  return t ? t.split(".").at(-1).trim() || t : "sem campo";
+}
+
+/** A cor, o peso e o giro da letra pro nome do campo no editor (o tamanho é fixo e pequeno). */
+export function estiloDoNome(fonteMolde, fonteCaixa) {
+  const f = fonteDaCaixa(fonteMolde, fonteCaixa);
+  const out = {};
+  if (f.peso) out.fontWeight = f.peso;
+  if (f.cor) out.color = f.cor;
+  if (f.giro === 90 || f.giro === 270) out.writingMode = "vertical-rl";
+  if (f.giro === 270) out.transform = "rotate(180deg)";
   return out;
 }
 

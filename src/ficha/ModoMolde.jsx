@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { listMoldes, loadMolde, saveMolde } from "../api";
 import EditorMolde, { EscolherFundo, EscolherPagina } from "./EditorMolde.jsx";
-import { acharMolde, mesmoMolde, moldeNovo, rascunhoDepoisDeSalvar, validarMolde } from "./moldes.js";
+import { LIM, acharMolde, ehPdf, mesmoMolde, moldeNovo, rascunhoDepoisDeSalvar, validarMolde } from "./moldes.js";
 
 // rascunhos do editor de molde, por RPG e molde: só na memória (trocar de aba não perde nada)
 const rascunhosMolde = new Map();
@@ -70,7 +70,8 @@ export function useRascunhoMolde(rpg, ficha, m) {
 export default function ModoMolde({ rpg, nome, campos, m, rm, aoEscolher, aoMensagem, aoSair }) {
   const [novoNome, setNovoNome] = useState(nome || "");
   const [imagem, setImagem] = useState("");
-  const [pagina, setPagina] = useState(1);
+  const [pagina, setPagina] = useState(0); // 0 = "Todas" (PDF inteiro); imagem ignora
+  const [total, setTotal] = useState(null); // páginas do PDF escolhido (null = ainda não contou ou falhou)
   const [escolhido, setEscolhido] = useState("");
   const [salvando, setSalvando] = useState(false);
 
@@ -100,7 +101,7 @@ export default function ModoMolde({ rpg, nome, campos, m, rm, aoEscolher, aoMens
     }
     return (
       <>
-        <div className="ficha-adicionar">
+        <div className="ficha-adicionar molde-cabecalho">
           <span className="secao">Molde: {rm.r.molde.nome}</span>
           <button className="botao botao-pequeno botao-principal" disabled={!rm.sujo || !!motivo || salvando} title={motivo ?? undefined} onClick={salvar}>
             Salvar o molde
@@ -138,15 +139,17 @@ export default function ModoMolde({ rpg, nome, campos, m, rm, aoEscolher, aoMens
         className="ficha-adicionar"
         onSubmit={(e) => {
           e.preventDefault();
-          const novo = moldeNovo(novoNome, imagem, pagina);
+          // "Todas" sem saber o total (contando ou falhou) fica na página 1, nunca um molde vazio
+          const novo = ehPdf(imagem) ? moldeNovo(novoNome, imagem, total ? pagina : pagina || 1, total ?? 0) : moldeNovo(novoNome, imagem);
           if (validarMolde(novo)) return;
           rm.trocar({ arquivo: null, original: null, molde: novo });
         }}
       >
         Novo molde:
         <input className="campo campo-pequeno" aria-label="Nome do molde" placeholder="Nome" maxLength={60} value={novoNome} onChange={(e) => setNovoNome(e.target.value)} />
-        <EscolherFundo valor={imagem} aoMudar={(v) => (setImagem(v), setPagina(1))} />
-        <EscolherPagina rpg={rpg} arquivo={imagem} valor={pagina} aoMudar={setPagina} />
+        <EscolherFundo valor={imagem} aoMudar={(v) => (setImagem(v), setPagina(0), setTotal(null))} />
+        <EscolherPagina rpg={rpg} arquivo={imagem} valor={pagina} aoMudar={setPagina} comTodas aoTotal={setTotal} />
+        {ehPdf(imagem) && pagina === 0 && total > LIM.folhas && <span className="ficha-texto-aviso">O molde pega as {LIM.folhas} primeiras páginas.</span>}
         <button className="botao botao-pequeno" type="submit" disabled={!novoNome.trim() || !imagem}>
           Criar
         </button>

@@ -7,7 +7,7 @@ import Icone from "../components/Icone";
 import { corDe } from "../cores";
 import { escutarEstado } from "../ficha/canalEstado.js";
 import { doDisco } from "../ficha/estado.js";
-import { lerCampos, numerosDaFicha } from "../ficha/campos.js";
+import { lerCampos, numerosDaFicha as numerosDoCabecalho } from "../ficha/campos.js";
 import { afeta, escutarMudancas } from "../mudancas";
 import { EXTENSOES_IMAGEM, useUrlArquivo } from "../viewers/arquivos";
 import { extensao, nomeBase } from "../viewers/caminhos";
@@ -399,7 +399,7 @@ function EditarPortrait({ portrait, arq, arvore, pasta, privacidade, aoSalvar, a
     readFile(pasta, campos.ficha).then(
       (a) => {
         if (!vivo) return;
-        const lista = numerosDaFicha(lerCampos(a.cabecalho, a.caminhos, a.ordem));
+        const lista = numerosDoCabecalho(lerCampos(a.cabecalho, a.caminhos, a.ordem));
         setNumerosDaFicha({ lista });
         // ficha recém-escolhida (numeros = null): já vem o primeiro número marcado
         setCampos((c) => (c.numeros === null ? { ...c, numeros: lista.length ? [lista[0].nome] : [] } : c));

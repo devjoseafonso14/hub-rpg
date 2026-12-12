@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lerCampos } from "./campos.js";
 import { criarRascunho, definirMolde, moldeDe, planejar, resumo } from "./editarCabecalho.js";
-import { acharMolde, rascunhoDepoisDeSalvar, caixaDoArrasto, caixasOrfas, ehPdf, emPorcento, fundoServe, moldeNovo, pdfGrandeDemais, textoDoErroPdf, moverCaixa, redimensionar, validarMolde } from "./moldes.js";
+import { LIM, comTodasAsPaginas, pdfDoMolde, acharMolde, rascunhoDepoisDeSalvar, caixaDoArrasto, caixasOrfas, ehPdf, emPorcento, fundoServe, moldeNovo, pdfGrandeDemais, textoDoErroPdf, moverCaixa, redimensionar, validarMolde } from "./moldes.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/moldes.json", import.meta.url), "utf8"));
 
@@ -361,4 +361,54 @@ test("T3: caixa acha o nó do rascunho sem criar nada; número e mover item", as
   const l = ["a", "b"];
   assert.equal(moverItem(l, 0, 5), l);
   assert.deepEqual(moverItem(l, 1, 0), ["b", "a"]);
+});
+
+test("molde-rotulos: nome do campo na caixa do editor", async () => {
+  const { nomeNaCaixa, estiloDoNome } = await import("./moldes.js");
+  assert.equal(nomeNaCaixa("atributos.força"), "força");
+  assert.equal(nomeNaCaixa("a.b.c"), "c");
+  assert.equal(nomeNaCaixa("pv"), "pv");
+  assert.equal(nomeNaCaixa(" descrição/usos "), "descrição/usos");
+  assert.equal(nomeNaCaixa(""), "sem campo");
+  assert.equal(nomeNaCaixa("   "), "sem campo");
+  assert.equal(nomeNaCaixa(undefined), "sem campo");
+  assert.deepEqual(estiloDoNome({}, {}), {});
+  assert.deepEqual(estiloDoNome({ cor: "#ff0000" }, { peso: 700, giro: 270 }), { fontWeight: 700, color: "#ff0000", writingMode: "vertical-rl", transform: "rotate(180deg)" });
+});
+
+test("PDF inteiro: moldeNovo com \"Todas\" faz uma folha por página, até o limite", () => {
+  const paginas = (m) => m.folhas.map((f) => f.pagina);
+  assert.deepEqual(paginas(moldeNovo("P", "a.pdf", 0, 3)), [1, 2, 3]);
+  assert.deepEqual(paginas(moldeNovo("P", "a.pdf", 0, 1)), [1]);
+  assert.equal(moldeNovo("P", "a.pdf", 0, 20).folhas.length, 20);
+  assert.equal(moldeNovo("P", "a.pdf", 0, 25).folhas.length, LIM.folhas);
+  assert.deepEqual(paginas(moldeNovo("P", "a.pdf", 0, 0)), [1], "sem total: nunca molde vazio");
+  assert.deepEqual(paginas(moldeNovo("P", "a.pdf", 2, 5)), [2], "página escolhida: igual a antes");
+  assert.equal(validarMolde(moldeNovo("P", "a.pdf", 0, 25)), null);
+  assert.ok(moldeNovo("P", "a.pdf", 0, 3).folhas.every((f) => f.arquivo === "a.pdf" && f.caixas.length === 0));
+});
+
+test("PDF inteiro: + as outras páginas põe as que faltam no fim, sem mexer nas que já existem", () => {
+  const caixa = { campo: "pv", x: 1, y: 1, l: 5, a: 5 };
+  const m = { versao: 1, nome: "P", folhas: [{ arquivo: "a.pdf", pagina: 2, caixas: [caixa] }] };
+  const r = comTodasAsPaginas(m, "a.pdf", 5);
+  assert.deepEqual(r.molde.folhas.map((f) => f.pagina), [2, 1, 3, 4, 5]);
+  assert.equal(r.molde.folhas[0], m.folhas[0]);
+  assert.equal(r.cortou, false);
+  const de_novo = comTodasAsPaginas(r.molde, "a.pdf", 5);
+  assert.equal(de_novo.molde, r.molde, "já completo: o mesmo molde (clique duplo não muda)");
+  const grande = comTodasAsPaginas(m, "a.pdf", 25);
+  assert.equal(grande.molde.folhas.length, LIM.folhas);
+  assert.equal(grande.cortou, true);
+  const cheio = comTodasAsPaginas(grande.molde, "a.pdf", 25);
+  assert.equal(cheio.molde, grande.molde);
+  assert.equal(cheio.cortou, true);
+  assert.equal(comTodasAsPaginas(m, "a.pdf", 1).molde.folhas.length, 2, "página 1 que faltava");
+});
+
+test("PDF inteiro: o PDF do molde é o único, senão nenhum", () => {
+  const f = (arquivo) => ({ arquivo, pagina: 1, caixas: [] });
+  assert.equal(pdfDoMolde({ folhas: [f("a.png"), f("x.pdf"), f("x.pdf")] }), "x.pdf");
+  assert.equal(pdfDoMolde({ folhas: [f("x.pdf"), f("y.PDF")] }), null);
+  assert.equal(pdfDoMolde({ folhas: [f("a.png")] }), null);
 });

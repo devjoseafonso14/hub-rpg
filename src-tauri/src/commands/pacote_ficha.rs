@@ -976,4 +976,26 @@ mod tests_qa {
         let e4 = importar(d.path(), "Jogador Ação", &conferir(&pn).unwrap()).unwrap();
         assert_eq!(e4.ficha.as_deref(), Some("Fichas/Ficha ç (2).md"));
     }
+
+    #[test]
+    fn pdf_inteiro_leva_o_fundo_uma_vez_e_importa_todas_as_folhas() {
+        let d = tempfile::tempdir().unwrap();
+        let m = d.path().join("Mestre");
+        let j = d.path().join("Jogador");
+        fs::create_dir_all(m.join("Fichas")).unwrap();
+        fs::create_dir_all(&j).unwrap();
+        fs::write(m.join("Fichas/Inteira.pdf"), PDF).unwrap();
+        let folhas: Vec<Value> = (1..=3).map(|p| json!({ "arquivo": "Fichas/Inteira.pdf", "pagina": p, "caixas": [{ "campo": "x", "x": 1, "y": 1, "l": 5, "a": 5 }] })).collect();
+        moldes::salvar(d.path(), "Mestre", &json!({ "versao": 1, "nome": "Inteira", "folhas": folhas }), None).unwrap();
+        let pacote = montar(d.path(), "Mestre", "Fichas/F.md", "---\nx: 0\nmolde: Inteira\n---\n", Some("Inteira.json")).unwrap();
+        assert_eq!(pacote["fundos"].as_array().unwrap().len(), 1, "o PDF vai uma vez só");
+        let p = conferir(&pacote.to_string()).unwrap();
+        let e = importar(d.path(), "Jogador", &p).unwrap();
+        assert_eq!(e.erro, None);
+        assert_eq!(e.fundos, ["Fichas/Inteira.pdf"]);
+        let novo = moldes::listar(d.path(), "Jogador").unwrap();
+        let mm = moldes::carregar(d.path(), "Jogador", &novo[0].arquivo).unwrap();
+        let fs_: Vec<(String, u64)> = mm["folhas"].as_array().unwrap().iter().map(|f| (f["arquivo"].as_str().unwrap().to_string(), f["pagina"].as_u64().unwrap())).collect();
+        assert_eq!(fs_, [("Fichas/Inteira.pdf".to_string(), 1), ("Fichas/Inteira.pdf".to_string(), 2), ("Fichas/Inteira.pdf".to_string(), 3)]);
+    }
 }

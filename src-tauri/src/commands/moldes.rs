@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
 const VERSAO: u64 = 1;
-pub const MAX_FOLHAS: usize = 8;
+pub const MAX_FOLHAS: usize = 20;
 pub const MAX_CAIXAS: usize = 300;
 const MAX_NOME: usize = 60;
 const MAX_CAMPO: usize = 200;
@@ -215,7 +215,7 @@ pub fn validar(v: &Value) -> HubResult<Value> {
     let visual = obj.get("visual").map(validar_visual).transpose()?;
     let folhas = obj.get("folhas").and_then(Value::as_array).ok_or_else(|| invalido("sem folhas"))?;
     if folhas.is_empty() || folhas.len() > MAX_FOLHAS {
-        return Err(invalido("precisa de 1 a 8 folhas"));
+        return Err(invalido(&format!("precisa de 1 a {MAX_FOLHAS} folhas")));
     }
     let mut limpas = Vec::with_capacity(folhas.len());
     for f in folhas {

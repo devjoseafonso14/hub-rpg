@@ -1736,8 +1736,34 @@ button.ficha-rolar-grupo:hover {
 .molde-barra-linha {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 4px;
+}
+
+/* rótulos: o nome curto de cada opção da letra e do visual, em cima dela */
+.molde-rotulo {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.molde-rotulo-nome {
+  font-size: 0.7rem;
+  line-height: 1.1;
+  color: var(--apagado);
+}
+
+/* rótulos: o nome do campo na caixa do editor, discreto e numa linha só (corta com "…") */
+.molde-nome-campo {
+  font-size: min(0.85rem, 60cqmin);
+  font-style: italic;
+  line-height: 1.15;
+  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .molde-barra .ficha-adicionar {
@@ -3503,5 +3529,230 @@ h3.secao::after {
   .vazio,
   .dock-vazio {
     background-image: none;
+  }
+}
+
+/* ---------- embelezar 2: botões com cara de botão, cabeçalhos alinhados, painéis do molde ---------- */
+
+/* A. ficha em jogo: a linha de cima quebra em vez de espremer; o título fica numa linha só */
+.ficha-topo {
+  flex-wrap: wrap;
+  row-gap: var(--e1);
+}
+
+.ficha-topo > .secao,
+.molde-cabecalho > .secao {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* modos Usar/Editar/Molde: grupo segmentado, o atual cheio */
+.ficha-modo {
+  gap: 0;
+}
+
+.ficha-modo .botao {
+  min-height: 28px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 0;
+}
+
+.ficha-modo .botao + .botao {
+  border-left-width: 0;
+}
+
+.ficha-modo .botao:first-child {
+  border-radius: var(--raio) 0 0 var(--raio);
+}
+
+.ficha-modo .botao:last-child {
+  border-radius: 0 var(--raio) var(--raio) 0;
+}
+
+.ficha-modo .botao[aria-pressed="true"] {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: var(--destaque-texto);
+  font-weight: 600;
+}
+
+.ficha-modo .botao[aria-pressed="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--destaque) 88%, white);
+}
+
+/* ações da ficha: botão secundário com borda leve */
+.ficha-topo > .botao:not(.botao-principal),
+.ficha-topo > .ficha-adicionar .botao:not(.botao-principal) {
+  min-height: 28px;
+  border-color: var(--borda);
+}
+
+.ficha-topo > .botao[aria-pressed="true"] {
+  color: var(--destaque);
+  border-color: var(--destaque);
+}
+
+/* Resetar: cor de cuidado, no mesmo lugar, com um respiro dos lados */
+.ficha-topo > .botao.ficha-resetar {
+  margin-inline: var(--e2);
+  color: var(--erro);
+  border-color: color-mix(in srgb, var(--erro) 40%, transparent);
+}
+
+/* B. cabeçalho do molde: título à esquerda, Salvar/Fechar à direita, mesma altura */
+.molde-cabecalho {
+  align-items: center;
+}
+
+.molde-cabecalho > .secao {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.molde-cabecalho > .ficha-texto-aviso {
+  flex-basis: 100%;
+}
+
+/* A. molde: todo botão secundário com borda e a mesma altura dos campos */
+.molde-cabecalho .botao,
+.molde-escolher .ficha-adicionar .botao,
+.molde-editor .ficha-adicionar .botao,
+.molde-editor .campo.campo-pequeno,
+.molde-escolher .campo.campo-pequeno {
+  min-height: 28px;
+}
+
+.molde-cabecalho .botao:not(.botao-principal),
+.molde-escolher .ficha-adicionar .botao:not(.botao-principal),
+.molde-editor .ficha-adicionar .botao:not(.botao-principal) {
+  border-color: var(--borda);
+}
+
+/* o texto de ajuda ocupa a linha; desfazer/refazer ficam logo abaixo, visíveis */
+.molde-editor > .ficha-adicionar:first-child > .apagado {
+  flex-basis: 100%;
+}
+
+.molde-editor .botao.molde-historico {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* "+ as outras páginas" e "+ folha": faixa no fim das folhas */
+.molde-rodape {
+  margin-top: var(--e2);
+  padding-top: var(--e2);
+  border-top: 1px dashed var(--borda);
+}
+
+/* C. grupos do painel do molde: cartão com título pequeno em versalete */
+.molde-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--e2) var(--e3) var(--e3);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie-alta);
+}
+
+.molde-editor legend {
+  padding: 0 4px;
+  font-size: var(--letra-pequena);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--apagado);
+}
+
+/* letra e visual: grade de 2 colunas, nome em cima de cada opção */
+.molde-painel .molde-grupo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--e1) var(--e2);
+  align-items: end;
+}
+
+.molde-grupo > .molde-rotulo {
+  min-width: 0;
+}
+
+.molde-grupo .campo.campo-pequeno,
+.molde-grupo input[type="range"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.molde-grupo > .botao {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* temas: 4 botões numa grade 2x2 (o painel tem 220px; numa fila só eles quebravam) */
+.molde-painel .molde-temas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--e1);
+}
+
+/* barra colada na caixa: flutuante de verdade */
+.molde-barra {
+  border-color: var(--borda-forte);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra-1);
+}
+
+.molde-barra .botao.molde-barra-b {
+  min-height: 28px;
+}
+
+/* E. faixas Exportar/Importar e Importar ficha da tela do RPG: cartão, botões à direita */
+.pacote {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.pacote + .pacote {
+  margin-top: var(--e2);
+}
+
+.pacote > p {
+  flex: 1 1 20rem;
+}
+
+.pacote-acoes {
+  margin-left: auto;
+}
+
+.pacote-acoes .botao:not(.botao-principal) {
+  border-color: var(--borda);
+}
+
+/* F. busca da lateral: o texto de ajuda menor, pra caber mais */
+.sidebar-busca .busca-campo {
+  text-overflow: ellipsis;
+}
+
+.sidebar-busca .busca-campo::placeholder {
+  font-size: var(--letra-pequena);
+}
+
+@media (forced-colors: active) {
+  .ficha-modo .botao[aria-pressed="true"],
+  .ficha-topo > .botao[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ficha-topo > .botao.ficha-resetar {
+    border-color: ButtonBorder;
   }
 }

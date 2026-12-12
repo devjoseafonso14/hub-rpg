@@ -3,12 +3,13 @@ import { listMoldes, loadMolde } from "../api";
 import BotaoIcone from "../components/BotaoIcone";
 import { acharCaixas, escalaParaAchar, semRepetir } from "./acharCaixas.js";
 import { ArvoreContexto } from "./arvoreContexto.js";
-import { FundoDaFolha, lugarComLetra, TextoDaCaixa } from "./FichaNoMolde.jsx";
+import { FundoDaFolha, lugarComLetra } from "./FichaNoMolde.jsx";
 import { usarHistorico } from "./historico.js";
+import { useVersaoArquivo } from "../mudancas";
 import { Perguntar } from "../components/Dialogo";
 import { normalizar } from "./campos.js";
 import {
-  LIM, LIM_D, LIM_E, aprenderDe, aplicarTema, caixaDoArrasto, caixasComEstilo, caixasComFonte, comFonte, comVisual, LIM_V, TEMAS, dividir, ehPdf, emPorcento, fundoServe, moverCaixa, redimensionar, rotuloDaCaixa, semFonteNasCaixas, sugerirCampo,
+  LIM, LIM_D, LIM_E, aprenderDe, comTodasAsPaginas, pdfDoMolde, aplicarTema, caixaDoArrasto, caixasComEstilo, caixasComFonte, comFonte, comVisual, LIM_V, TEMAS, dividir, ehPdf, emPorcento, estiloDoNome, fundoServe, moverCaixa, nomeNaCaixa, redimensionar, rotuloDaCaixa, semFonteNasCaixas, sugerirCampo,
 } from "./moldes.js";
 
 /**
@@ -91,21 +92,30 @@ export function EscolherFundo({ valor, aoMudar, rotulo = "Imagem ou PDF" }) {
   );
 }
 
-/** "Página" de um PDF: de 1 ao número de páginas (contado uma vez ao escolher o PDF). */
-export function EscolherPagina({ rpg, arquivo, valor, aoMudar }) {
+/**
+ * "Página" de um PDF: de 1 ao número de páginas (contado uma vez ao escolher o PDF). Com `comTodas`,
+ * a 1ª opção é "Todas" (valor 0: o PDF inteiro). `aoTotal(n)` avisa quantas páginas o PDF tem.
+ */
+export function EscolherPagina({ rpg, arquivo, valor, aoMudar, comTodas = false, aoTotal }) {
   const [total, setTotal] = useState(null); // número | { erro }
+  const versao = useVersaoArquivo(rpg, arquivo);
   useEffect(() => {
     if (!ehPdf(arquivo)) return;
     let vivo = true;
     setTotal(null);
-    contarPaginas(rpg, arquivo).then(
-      (n) => vivo && setTotal(n),
+    contarPaginas(rpg, arquivo, versao).then(
+      (n) => {
+        if (!vivo) return;
+        setTotal(n);
+        aoTotal?.(n);
+      },
       (e) => vivo && setTotal({ erro: String(e?.message ?? e) }),
     );
     return () => {
       vivo = false;
     };
-  }, [rpg, arquivo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rpg, arquivo, versao]);
   if (!ehPdf(arquivo)) return null;
   if (total === null) return <span className="apagado">contando as páginas…</span>;
   if (typeof total !== "number") return <span className="ficha-texto-aviso">{total.erro}</span>;
@@ -114,6 +124,7 @@ export function EscolherPagina({ rpg, arquivo, valor, aoMudar }) {
     <label className="apagado">
       Página{" "}
       <select className="campo campo-pequeno" value={valor} onChange={(e) => aoMudar(Number(e.target.value))}>
+        {comTodas && <option value={0}>Todas ({Math.min(n, LIM.folhas)})</option>}
         {valor > n && <option value={valor}>{valor} (o PDF não tem)</option>}
         {Array.from({ length: n }, (_, i) => (
           <option key={i + 1} value={i + 1}>
@@ -122,6 +133,32 @@ export function EscolherPagina({ rpg, arquivo, valor, aoMudar }) {
         ))}
       </select>
     </label>
+  );
+}
+
+/**
+ * PDF inteiro: "+ as outras páginas" põe no fim, num passo só do desfazer, as páginas do PDF do
+ * molde que ainda não têm folha (até `LIM.folhas`). Desligado com o motivo quando não dá.
+ */
+function OutrasPaginas({ molde, total, aoPor }) {
+  const pdf = pdfDoMolde(molde);
+  const r = pdf && total?.arquivo === pdf ? comTodasAsPaginas(molde, pdf, total.n) : null;
+  const motivo = !pdf
+    ? "o molde tem mais de um PDF: use o + folha"
+    : !r
+      ? "contando as páginas…"
+      : r.molde !== molde
+        ? null
+        : r.cortou
+          ? `o molde já tem ${LIM.folhas} folhas`
+          : "todas as páginas do PDF já estão no molde";
+  return (
+    <div className="ficha-adicionar molde-rodape">
+      <button className="botao botao-pequeno" disabled={!!motivo} title={motivo ?? `Põe as páginas de ${pdf} que faltam`} onClick={() => aoPor(r)}>
+        + as outras páginas
+      </button>
+      {motivo && pdf && r && <span className="apagado">{motivo}</span>}
+    </div>
   );
 }
 
@@ -146,6 +183,7 @@ export default function EditorMolde({ rpg, molde, setMolde: trocarMolde, campos 
   const [procurando, setProcurando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [textos, setTextos] = useState({}); // fase E2: rótulos do PDF por folha (índice)
+  const [totalDoPdf, setTotalDoPdf] = useState(null); // PDF inteiro: { arquivo, n } pro "+ as outras páginas"
   const [letraCopiada, setLetraCopiada] = useState(null); // T1: { fonte } copiada (só na memória)
   const [todasDoMolde, setTodasDoMolde] = useState(false); // T1: confirmando "Todas usam a do molde"
   const aprendidos = useAprendidos(rpg);
@@ -233,10 +271,10 @@ export default function EditorMolde({ rpg, molde, setMolde: trocarMolde, campos 
         <span className="apagado">
           Arraste na imagem pra criar uma caixa e escolha o campo. Arraste a caixa pra mover, o canto pra mudar o tamanho; setas movem e Delete tira.
         </span>
-        <button className="botao botao-pequeno" disabled={!hist.podeDesfazer} onMouseDown={(e) => e.preventDefault()} onClick={hist.desfazer} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
+        <button className="botao botao-pequeno molde-historico" disabled={!hist.podeDesfazer} onMouseDown={(e) => e.preventDefault()} onClick={hist.desfazer} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
           ↶
         </button>
-        <button className="botao botao-pequeno" disabled={!hist.podeRefazer} onMouseDown={(e) => e.preventDefault()} onClick={hist.refazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">
+        <button className="botao botao-pequeno molde-historico" disabled={!hist.podeRefazer} onMouseDown={(e) => e.preventDefault()} onClick={hist.refazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">
           ↷
         </button>
       </div>
@@ -265,11 +303,25 @@ export default function EditorMolde({ rpg, molde, setMolde: trocarMolde, campos 
               <span className="apagado">
                 Folha {f + 1}: {folha.arquivo}
               </span>
-              <EscolherPagina rpg={rpg} arquivo={folha.arquivo} valor={folha.pagina} aoMudar={(p) => (setSel(null), setNova(null), mudarPagina(f, p))} />
+              <EscolherPagina
+                rpg={rpg}
+                arquivo={folha.arquivo}
+                valor={folha.pagina}
+                aoMudar={(p) => (setSel(null), setNova(null), mudarPagina(f, p))}
+                aoTotal={(n) => setTotalDoPdf({ arquivo: folha.arquivo, n })}
+              />
               {molde.folhas.length > 1 && (
               <button
                 className="botao botao-pequeno"
-                onClick={() => (setSel(null), setNova(null), setMolde({ ...molde, folhas: molde.folhas.filter((_, i) => i !== f) }))}
+                onClick={() => {
+                  // rótulos e sugestões vão pelo índice: as folhas de antes ficam (não remontam); as de
+                  // depois remontam com outro índice e mandam os rótulos de novo ao desenhar
+                  setSel(null);
+                  setNova(null);
+                  setSugestoes((s0) => (s0 && s0.f < f ? s0 : null));
+                  setTextos((t) => Object.fromEntries(Object.entries(t).filter(([i]) => Number(i) < f)));
+                  setMolde({ ...molde, folhas: molde.folhas.filter((_, i) => i !== f) });
+                }}
               >
                 Tirar a folha
               </button>
@@ -364,7 +416,7 @@ export default function EditorMolde({ rpg, molde, setMolde: trocarMolde, campos 
           ) : (
             <>
               <span className="apagado">Clique numa caixa pra escolher o campo, a letra e o dado dela.</span>
-              <fieldset className="ficha-adicionar">
+              <fieldset className="ficha-adicionar molde-temas">
                 <legend>Tema da ficha toda</legend>
                 {TEMAS.map((t) => (
                   <button key={t.nome} className="botao botao-pequeno" onClick={() => escolherTema(t)}>
@@ -383,8 +435,18 @@ export default function EditorMolde({ rpg, molde, setMolde: trocarMolde, campos 
           )}
         </aside>
       </div>
+      {molde.folhas.some((x) => ehPdf(x.arquivo)) && (
+        <OutrasPaginas
+          molde={molde}
+          total={totalDoPdf}
+          aoPor={(r) => {
+            setMolde(r.molde);
+            setAviso(r.cortou ? `O molde vai até ${LIM.folhas} folhas: as outras páginas ficaram de fora.` : null);
+          }}
+        />
+      )}
       {molde.folhas.length < LIM.folhas && (
-        <div className="ficha-adicionar">
+        <div className="ficha-adicionar molde-rodape">
           <EscolherFundo valor={folhaNova} aoMudar={(v) => (setFolhaNova(v), setPaginaNova(1))} rotulo="Fundo da folha nova" />
           <EscolherPagina rpg={rpg} arquivo={folhaNova} valor={paginaNova} aoMudar={setPaginaNova} />
           <button
@@ -516,7 +578,8 @@ function EscolherFonte({ dono, rotulo, herdada, aoMudar, compacto }) {
   }
   return (
     <Grupo compacto={compacto} rotulo={rotulo}>
-      <select className="campo campo-pequeno" aria-label="Tamanho da letra (o máximo; texto longo encolhe)" title="Tamanho máximo: texto longo encolhe até caber" value={tam} onChange={mudarTamanho}>
+      <Rotulado nome="tamanho" dica="Tamanho máximo da letra: texto longo encolhe até caber">
+      <select className="campo campo-pequeno" aria-label="Tamanho da letra (o máximo; texto longo encolhe)" value={tam} onChange={mudarTamanho}>
         <option value="">{herda("automático")}</option>
         {herdada && <option value="auto">automático</option>}
         {PTS.map((n) => (
@@ -532,42 +595,54 @@ function EscolherFonte({ dono, rotulo, herdada, aoMudar, compacto }) {
         ))}
         {typeof f.tamanho === "number" && !PCT.includes(f.tamanho) && <option value={tam}>{f.tamanho}% da caixa</option>}
       </select>
+      </Rotulado>
       {compacto ? (
+        <Rotulado nome="negrito" dica="Letra em negrito (clique pra ligar ou desligar)" comoTexto>
         <button
           className="botao botao-pequeno molde-barra-b"
           aria-pressed={f.peso === 700}
           aria-label="Negrito"
-          title="Negrito"
           onClick={() => aoMudar((d) => comFonte(d, "peso", f.peso === 700 ? undefined : 700))}
         >
           B
         </button>
+        </Rotulado>
       ) : (
+        <Rotulado nome="peso" dica="Peso da letra: normal ou negrito">
         <select className="campo campo-pequeno" aria-label="Peso da letra" value={f.peso === undefined ? "" : String(f.peso)} onChange={pôr("peso")}>
           <option value="">{herda("normal")}</option>
           <option value="400">normal</option>
           <option value="700">negrito</option>
         </select>
+        </Rotulado>
       )}
-      <select className="campo campo-pequeno" aria-label="Texto na horizontal" value={f.alinhar ?? ""} onChange={pôr("alinhar")}>
+      <Rotulado nome="alinhar" dica="Onde o texto fica na horizontal: esquerda, centro ou direita">
+      <select className="campo campo-pequeno" aria-label="Alinhar o texto na horizontal" value={f.alinhar ?? ""} onChange={pôr("alinhar")}>
         <option value="">{herda("no centro")}</option>
         <option value="esquerda">à esquerda</option>
         <option value="centro">no centro</option>
         <option value="direita">à direita</option>
       </select>
-      <select className="campo campo-pequeno" aria-label="Texto na vertical" value={f.vertical ?? ""} onChange={pôr("vertical")}>
+      </Rotulado>
+      <Rotulado nome="vertical" dica="Onde o texto fica na vertical: em cima, no meio ou embaixo">
+      <select className="campo campo-pequeno" aria-label="Vertical: alinhar o texto em cima, no meio ou embaixo" value={f.vertical ?? ""} onChange={pôr("vertical")}>
         <option value="">{herda("no meio")}</option>
         <option value="cima">em cima</option>
         <option value="meio">no meio</option>
         <option value="baixo">embaixo</option>
       </select>
+      </Rotulado>
+      <Rotulado nome="direção" dica="Texto normal ou girado de lado">
       <select className="campo campo-pequeno" aria-label="Direção do texto" value={f.giro === undefined ? "" : String(f.giro)} onChange={pôr("giro")}>
         <option value="">{herda("normal")}</option>
         <option value="0">normal</option>
         <option value="90">girado pra baixo</option>
         <option value="270">girado pra cima</option>
       </select>
-      <input type="color" className="campo-cor" aria-label="Cor da letra" title="Cor da letra" value={f.cor ?? "#111111"} onChange={(e) => aoMudar((d) => comFonte(d, "cor", e.target.value), "cor")} />
+      </Rotulado>
+      <Rotulado nome="cor" dica="Cor da letra">
+        <input type="color" className="campo-cor" aria-label="Cor da letra" value={f.cor ?? "#111111"} onChange={(e) => aoMudar((d) => comFonte(d, "cor", e.target.value), "cor")} />
+      </Rotulado>
       {f.cor && !compacto && (
         <button className="botao botao-pequeno" onClick={() => aoMudar((d) => comFonte(d, "cor", undefined))}>
           {herdada ? "cor do molde" : "sem cor"}
@@ -581,10 +656,26 @@ function EscolherFonte({ dono, rotulo, herdada, aoMudar, compacto }) {
 function Grupo({ compacto, rotulo, children }) {
   if (compacto) return children;
   return (
-    <fieldset className="ficha-adicionar">
+    <fieldset className="ficha-adicionar molde-grupo">
       <legend>{rotulo}</legend>
       {children}
     </fieldset>
+  );
+}
+
+/**
+ * Um nome curto em cima da opção (o que ela faz) e a explicação no passar do mouse. Em volta de um
+ * campo é um <label>; em volta de um botão (`comoTexto`) é só texto e o botão mantém o aria-label.
+ */
+function Rotulado({ nome, dica, comoTexto, children }) {
+  const Tag = comoTexto ? "span" : "label";
+  return (
+    <Tag className="molde-rotulo" title={dica}>
+      <span className="molde-rotulo-nome" aria-hidden={comoTexto ? "true" : undefined}>
+        {nome}
+      </span>
+      {children}
+    </Tag>
   );
 }
 
@@ -608,54 +699,65 @@ function EscolherVisual({ dono, rotulo, herdada, aoMudar }) {
     </option>
   ));
   return (
-    <fieldset className="ficha-adicionar">
+    <fieldset className="ficha-adicionar molde-grupo">
       <legend>{rotulo}</legend>
-      <label className="apagado">
-        fundo{" "}
-        <input type="color" className="campo-cor" aria-label="Cor do fundo da caixa" value={v.fundo ?? "#ffffff"} onChange={(e) => pôr("fundo", e.target.value, "fundo")} />
-      </label>
+      <Rotulado nome="fundo" dica="Cor do fundo da caixa">
+        <input type="color" className="campo-cor" aria-label="Fundo: cor do fundo da caixa" value={v.fundo ?? "#ffffff"} onChange={(e) => pôr("fundo", e.target.value, "fundo")} />
+      </Rotulado>
       {v.fundo && (
         <>
+          <Rotulado nome="cobre" dica="Quanto o fundo cobre a folha (0 = transparente)">
           <input
             type="range"
             min={LIM_V.opacoMin}
             max={LIM_V.opacoMax}
             step={5}
             aria-label="Quanto o fundo cobre (0 = transparente)"
-            title={`Fundo: ${v.opaco ?? 100}%`}
+            title={`Quanto o fundo cobre: ${v.opaco ?? 100}% (0 = transparente)`}
             value={v.opaco ?? 100}
             onChange={(e) => pôr("opaco", Number(e.target.value), "opaco")}
           />
+          </Rotulado>
           <button className="botao botao-pequeno" onClick={() => aoMudar((d) => comVisual(comVisual(d, "fundo", undefined), "opaco", undefined))}>
             {herdada ? "fundo do molde" : "sem fundo"}
           </button>
         </>
       )}
+      <Rotulado nome="borda" dica="Espessura da borda da caixa">
       <select className="campo campo-pequeno" aria-label="Borda da caixa" value={v.borda === undefined ? "" : String(v.borda)} onChange={numero("borda")}>
-        <option value="">{herda("sem borda")}</option>
-        {opcoes(NOMES_BORDA.map((n) => `borda ${n}`))}
+        <option value="">{herda("nenhuma")}</option>
+        {opcoes(NOMES_BORDA)}
       </select>
+      </Rotulado>
       {!!v.borda && (
-        <input type="color" className="campo-cor" aria-label="Cor da borda" title="Cor da borda" value={v.corBorda ?? "#333333"} onChange={(e) => pôr("corBorda", e.target.value, "corBorda")} />
+        <Rotulado nome="cor da borda" dica="Cor da borda da caixa">
+          <input type="color" className="campo-cor" aria-label="Cor da borda" value={v.corBorda ?? "#333333"} onChange={(e) => pôr("corBorda", e.target.value, "corBorda")} />
+        </Rotulado>
       )}
+      <Rotulado nome="cantos" dica="Cantos da caixa: retos ou arredondados">
       <select className="campo campo-pequeno" aria-label="Cantos da caixa" value={v.cantos === undefined ? "" : String(v.cantos)} onChange={numero("cantos")}>
-        <option value="">{herda("cantos retos")}</option>
-        {opcoes(NOMES_CANTOS.map((n) => `cantos ${n}`))}
+        <option value="">{herda("retos")}</option>
+        {opcoes(NOMES_CANTOS)}
       </select>
+      </Rotulado>
+      <Rotulado nome="sombra" dica="Sombra embaixo da caixa">
       <select
         className="campo campo-pequeno"
         aria-label="Sombra da caixa"
         value={v.sombra === undefined ? "" : v.sombra ? "1" : "0"}
         onChange={(e) => pôr("sombra", e.target.value === "" ? undefined : e.target.value === "1")}
       >
-        <option value="">{herda("sem sombra")}</option>
-        <option value="0">sem sombra</option>
-        <option value="1">sombra suave</option>
+        <option value="">{herda("nenhuma")}</option>
+        <option value="0">nenhuma</option>
+        <option value="1">suave</option>
       </select>
+      </Rotulado>
+      <Rotulado nome="espaço" dica="Espaço entre a borda da caixa e o texto">
       <select className="campo campo-pequeno" aria-label="Espaço por dentro da caixa" value={v.espaco === undefined ? "" : String(v.espaco)} onChange={numero("espaco")}>
-        <option value="">{herda("sem espaço por dentro")}</option>
-        {opcoes(NOMES_ESPACO.map((n) => `espaço ${n}`))}
+        <option value="">{herda("nenhum")}</option>
+        {opcoes(NOMES_ESPACO)}
       </select>
+      </Rotulado>
     </fieldset>
   );
 }
@@ -693,7 +795,7 @@ function BarraDaCaixa({ caixa, aberta, aoAbrir, aoMudar }) {
       return;
     }
     if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.target.tagName !== "BUTTON") return;
-    const itens = [...e.currentTarget.querySelectorAll(".molde-barra-linha > button, .molde-barra-linha > select, .molde-barra-linha > input")];
+    const itens = [...e.currentTarget.querySelectorAll(".molde-barra-linha button, .molde-barra-linha select, .molde-barra-linha input")];
     const i = itens.indexOf(e.target);
     const prox = itens[(i + (e.key === "ArrowRight" ? 1 : -1) + itens.length) % itens.length];
     if (prox) {
@@ -706,7 +808,7 @@ function BarraDaCaixa({ caixa, aberta, aoAbrir, aoMudar }) {
       <div className="molde-barra-linha">
         <EscolherFonte dono={caixa} herdada compacto aoMudar={aoMudar} />
         <button className="botao botao-pequeno" aria-pressed={aberta} aria-expanded={aberta} onClick={aoAbrir} title="Fundo, borda, cantos, sombra e espaço da caixa">
-          Caixa…
+          Fundo e borda…
         </button>
       </div>
       {aberta && <EscolherVisual dono={caixa} herdada rotulo="Visual desta caixa" aoMudar={aoMudar} />}
@@ -840,13 +942,15 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
           style={lugarComLetra(fonte, visual, c)}
           tabIndex={0}
           role="button"
-          aria-label={`Caixa ${c.campo}`}
+          aria-label={`Caixa ${nomeNaCaixa(c.campo)}`}
           title={c.campo}
           onPointerDown={(e) => arrastar(e, "mover", k)}
           onFocus={() => aoEscolher(k)}
           onKeyDown={(e) => teclas(e, k)}
         >
-          <TextoDaCaixa fonte={fonte} visual={visual} caixa={c} textos={c.campo ? c.campo.split(".").at(-1) : "?"} />
+          <span className="molde-nome-campo" style={estiloDoNome(fonte, c.fonte)}>
+            {nomeNaCaixa(c.campo)}
+          </span>
           {k === sel && <span className="molde-canto" onPointerDown={(e) => arrastar(e, "tamanho", k)} />}
         </div>
       ))}
@@ -860,7 +964,7 @@ function FolhaEditar({ rpg, folha, sel, nova, aoEscolher, aoCriar, aoMudarCaixa,
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => aoTirarSugestao(i)}
         >
-          <span className="molde-texto">{c.campo ? c.campo.split(".").at(-1) : ""}</span>
+          <span className="molde-nome-campo">{nomeNaCaixa(c.campo)}</span>
         </button>
       ))}
       <div ref={fantasma} className="molde-caixa molde-caixa-editar molde-fantasma" hidden />
