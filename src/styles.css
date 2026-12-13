@@ -12,6 +12,7 @@
   --erro: #e8806f;
   --raio: 6px;
   --raio-pequeno: 4px;
+  --raio-grande: 8px;
   --fonte-titulo: "Palatino Linotype", "Book Antiqua", Constantia, Georgia, serif;
   /* camadas e acabamento (embelezar): tudo parado, nada repinta em repouso */
   --superficie-alta: color-mix(in srgb, var(--destaque) 7%, #24232c);
@@ -99,7 +100,8 @@ code {
 .cabecalho > .cabecalho-acoes {
   flex: none;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: var(--e2);
 }
 
 .titulo {
@@ -124,14 +126,14 @@ code {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--apagado);
-  margin: 0 0 12px;
+  margin: 0 0 var(--e3);
 }
 
 .voltar {
   background: none;
   border: none;
-  padding: 4px 0;
-  margin-bottom: 16px;
+  padding: var(--e1) 0;
+  margin-bottom: var(--e4);
   color: var(--apagado);
 }
 
@@ -144,7 +146,7 @@ code {
   background: color-mix(in srgb, var(--erro) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--erro) 35%, transparent);
   border-radius: var(--raio);
-  padding: 12px 16px;
+  padding: var(--e3) var(--e4);
 }
 
 /* ---------- botões ---------- */
@@ -174,7 +176,7 @@ code {
 }
 
 .botao-grande {
-  padding: 12px 28px;
+  padding: var(--e3) 28px;
   font-size: 1rem;
 }
 
@@ -182,7 +184,7 @@ code {
 
 .vazio {
   text-align: center;
-  padding: 64px 24px;
+  padding: 64px var(--e5);
   border: 1px dashed var(--borda);
   border-radius: var(--raio);
 }
@@ -191,12 +193,12 @@ code {
   font-family: var(--fonte-titulo);
   font-weight: normal;
   font-size: var(--letra-titulo);
-  margin: 0 0 8px;
+  margin: 0 0 var(--e2);
 }
 
 .vazio p {
   max-width: 460px;
-  margin: 0 auto 24px;
+  margin: 0 auto var(--e5);
 }
 
 /* ---------- grade de cartões (RPGs e layouts) ---------- */
@@ -268,7 +270,7 @@ code {
 }
 
 .cartao > .cartao-texto {
-  padding: 14px 18px 16px;
+  padding: 14px 18px var(--e4);
 }
 
 .cartao-nome {
@@ -482,7 +484,7 @@ code {
 .continuar {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--e5);
   padding: 14px;
   margin-bottom: 18px;
   border-color: color-mix(in srgb, var(--destaque) 40%, var(--borda));
@@ -512,7 +514,7 @@ code {
   width: 32px;
   height: 32px;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--raio-grande);
   background: var(--superficie);
   color: var(--apagado);
   opacity: 0;
@@ -541,18 +543,18 @@ code {
 .cores {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: var(--e2);
 }
 
 .cores button {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px var(--e3);
   text-transform: capitalize;
   background: none;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--raio-grande);
 }
 
 .cores button:hover {
@@ -580,7 +582,7 @@ code {
   height: 118px;
   padding: 6px;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--raio-grande);
 }
 
 .mini-ramo {
@@ -588,7 +590,7 @@ code {
   min-width: 0;
   min-height: 0;
   display: flex;
-  gap: 4px;
+  gap: var(--e1);
 }
 
 .mini-painel {
@@ -600,7 +602,7 @@ code {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   background: color-mix(in srgb, var(--destaque) 9%, var(--superficie));
   color: color-mix(in srgb, var(--destaque) 75%, var(--apagado));
 }
@@ -660,7 +662,7 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--e2);
 }
 
 /* botão só com ícone (componente BotaoIcone): 32x32, o nome fica no title e no aria-label */
@@ -685,6 +687,28 @@ code {
 .botao-icone[aria-pressed="true"],
 .botao-icone[aria-expanded="true"] {
   color: var(--destaque);
+}
+
+/* embelezar 3: no botão só com ícone não há texto pra alinhar, então o ícone fica no centro exato */
+.botao-icone .icone {
+  translate: none;
+}
+
+/* nas barras de topo os ícones têm a cor dos botões com texto ao lado, a mesma altura (32px)
+   e um respiro entre as ferramentas e o salvar. Nos painéis eles continuam apagados. */
+.barra-acoes .botao-icone:not([aria-pressed="true"]):not([aria-expanded="true"]),
+.cabecalho-acoes .botao-icone:not([aria-pressed="true"]):not([aria-expanded="true"]) {
+  color: var(--texto);
+}
+
+.barra-acoes > .botao,
+.cabecalho-acoes > .botao {
+  min-height: 32px;
+}
+
+.barra-acoes > .botao-icone + .botao,
+.barra-acoes > .botao + .botao-icone {
+  margin-left: var(--e2);
 }
 
 /* ---------- botões extras ---------- */
@@ -726,7 +750,7 @@ code {
   background: var(--superficie);
   border: 1px solid var(--borda);
   border-radius: var(--raio);
-  padding: 24px;
+  padding: var(--e5);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
 }
 
@@ -740,11 +764,11 @@ code {
   font-family: var(--fonte-titulo);
   font-weight: normal;
   font-size: var(--letra-titulo);
-  margin: 0 0 12px;
+  margin: 0 0 var(--e3);
 }
 
 .modal p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--e2);
 }
 
 .campo {
@@ -753,8 +777,8 @@ code {
   color: var(--texto);
   background: var(--fundo);
   border: 1px solid var(--borda);
-  border-radius: 8px;
-  padding: 9px 12px;
+  border-radius: var(--raio-grande);
+  padding: 9px var(--e3);
 }
 
 .campo:focus {
@@ -765,7 +789,7 @@ code {
 .modal-acoes {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--e2);
   margin-top: 20px;
 }
 
@@ -812,7 +836,7 @@ code {
   color: var(--destaque);
   border: 1px solid color-mix(in srgb, var(--destaque) 45%, transparent);
   border-radius: 999px;
-  padding: 1px 8px;
+  padding: 1px var(--e2);
   vertical-align: 3px;
 }
 
@@ -830,10 +854,10 @@ code {
 
 .aviso-barra {
   flex: none;
-  margin: 8px 12px 0;
+  margin: var(--e2) var(--e3) 0;
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--e3);
 }
 
 .fechar-aviso {
@@ -885,7 +909,7 @@ code {
 }
 
 .sidebar-aviso {
-  margin: 8px;
+  margin: var(--e2);
   font-size: var(--letra);
 }
 
@@ -899,7 +923,7 @@ code {
 .arvore-linha {
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: var(--raio);
 }
 
 .arvore-linha:hover {
@@ -979,8 +1003,11 @@ code {
   cursor: grab;
 }
 
-.arvore-pasta {
-  font-weight: 600;
+/* embelezar 3: pasta com peso normal (o ícone dourado e a seta já dizem que é pasta) e uma guia fina
+   por nível aberto. Cada lista aberta desenha só a sua linha, no meio da seta da pasta-mãe
+   (8px de recuo + 9px, metade da seta; o recuo por nível, 14px, vem do Sidebar.jsx). Parada. */
+.arvore .gaveta-conteudo {
+  background: linear-gradient(var(--borda), var(--borda)) no-repeat calc(17px + var(--nivel, 0) * 14px) 0 / 1px 100%;
 }
 
 .arvore-pasta.tem-pagina {
@@ -1047,7 +1074,7 @@ code {
   gap: 10px;
   place-content: center;
   text-align: center;
-  padding: 24px;
+  padding: var(--e5);
   border: 1px dashed var(--borda);
   border-radius: var(--raio);
 }
@@ -1145,7 +1172,7 @@ code {
 }
 
 .viewer-aviso {
-  padding: 24px;
+  padding: var(--e5);
   color: var(--apagado);
 }
 
@@ -1277,7 +1304,7 @@ code {
   min-width: 16em;
   padding: var(--e2);
   border: 1px solid var(--borda);
-  border-radius: 6px;
+  border-radius: var(--raio);
 }
 
 .ficha-cartao-titulo,
@@ -1340,8 +1367,8 @@ button.ficha-rolar-grupo:hover {
   font-size: 0.85em;
   color: var(--destaque);
   border: 1px dashed currentColor;
-  border-radius: 4px;
-  padding: 0 4px;
+  border-radius: var(--raio-pequeno);
+  padding: 0 var(--e1);
   white-space: nowrap;
 }
 
@@ -1378,15 +1405,15 @@ button.ficha-rolar-grupo:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--e1);
-  padding: 4px 10px;
+  padding: var(--e1) 10px;
   font-size: var(--letra);
   border: 1px solid var(--borda);
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: var(--superficie);
 }
 
 .rolagem-marca {
-  margin-right: 4px;
+  margin-right: var(--e1);
 }
 
 .rolagem-critico {
@@ -1405,7 +1432,12 @@ button.ficha-rolar-grupo:hover {
   color: var(--erro);
 }
 
-/* Fase D: lista de campos à direita no editor do molde */
+/* Fase D: lista de campos à direita no editor do molde.
+   Embelezar 3: o editor (pai do corpo) mede a própria largura; só o do molde, não o da ficha no molde. */
+.molde-editor:has(> .molde-editor-corpo) {
+  container: molde-editor / inline-size;
+}
+
 .molde-editor-corpo {
   display: flex;
   align-items: flex-start;
@@ -1440,6 +1472,36 @@ button.ficha-rolar-grupo:hover {
 
 .molde-painel-lista button[aria-pressed="true"] {
   color: var(--destaque);
+}
+
+/* embelezar 3: painel estreito, a lista sai do lado e vira uma faixa presa no pé do painel.
+   A ordem no DOM não muda (folha, depois a lista), então o Tab segue igual. */
+@container molde-editor (max-width: 560px) {
+  .molde-editor-corpo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .molde-painel {
+    flex: none;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    max-height: min(40vh, 280px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--e2);
+    background: var(--superficie-alta);
+    border-top: 1px solid var(--borda-forte);
+    border-radius: var(--raio) var(--raio) 0 0;
+    /* a --sombra-1 virada pra cima: a faixa fica por cima da folha que rola */
+    box-shadow: 0 -6px 18px rgb(0 0 0 / 0.35);
+  }
+
+  .molde-painel-lista {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 /* Ficha modular (fase A2): modo Editar */
@@ -1539,7 +1601,7 @@ button.ficha-rolar-grupo:hover {
   height: 1.6rem;
   padding: 0;
   border: 1px solid var(--borda);
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   background: none;
   cursor: pointer;
 }
@@ -1718,16 +1780,16 @@ button.ficha-rolar-grupo:hover {
   position: absolute;
   z-index: 3;
   min-width: min(14rem, 100%);
-  padding: 4px 0;
+  padding: var(--e1) 0;
 }
 
 .molde-barra {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: var(--e1);
+  padding: var(--e1) 6px;
   border: 1px solid var(--borda);
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: var(--fundo);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   user-select: none;
@@ -1737,7 +1799,7 @@ button.ficha-rolar-grupo:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--e1);
 }
 
 /* rótulos: o nome curto de cada opção da letra e do visual, em cima dela */
@@ -1810,7 +1872,7 @@ button.ficha-rolar-grupo:hover {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 0 2px 0 8px;
+  padding: 0 2px 0 var(--e2);
   font-size: var(--letra-pequena);
   border: 1px solid var(--borda);
   border-radius: 999px;
@@ -1818,7 +1880,7 @@ button.ficha-rolar-grupo:hover {
 
 .campo.campo-pequeno {
   width: 10em;
-  padding: 2px 8px;
+  padding: 2px var(--e2);
   font-size: var(--letra-pequena);
 }
 
@@ -1876,7 +1938,7 @@ button.ficha-rolar-grupo:hover {
   gap: var(--e2);
   padding: var(--e1) var(--e2);
   border-left: 3px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--raio);
 }
 
 .combate-vez {
@@ -1928,7 +1990,7 @@ button.ficha-rolar-grupo:hover {
   resize: none;
   border: none;
   outline: none;
-  padding: 16px 28px 48px;
+  padding: var(--e4) 28px 48px;
   background: var(--fundo);
   color: var(--texto);
   font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
@@ -1952,7 +2014,7 @@ button.ficha-rolar-grupo:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  padding: 4px 8px;
+  padding: var(--e1) var(--e2);
   border-bottom: 1px solid var(--borda);
   background: var(--superficie);
 }
@@ -1971,9 +2033,9 @@ button.ficha-rolar-grupo:hover {
 .md-ferramenta {
   min-width: 30px;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 var(--e2);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: none;
   color: var(--texto);
   font-size: var(--letra);
@@ -2001,7 +2063,7 @@ button.ficha-rolar-grupo:hover {
   color: var(--texto);
   background: var(--fundo);
   border: 1px solid var(--borda);
-  border-radius: 6px;
+  border-radius: var(--raio);
   padding: 0 6px;
 }
 
@@ -2009,7 +2071,7 @@ button.ficha-rolar-grupo:hover {
   flex: none;
   margin: 0;
   padding: 6px 14px;
-  font-size: 0.8rem;
+  font-size: var(--letra-pequena);
   color: var(--apagado);
   border-bottom: 1px solid var(--borda);
 }
@@ -2097,7 +2159,7 @@ button.ficha-rolar-grupo:hover {
   gap: 0;
   text-align: left;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: none;
   padding: 6px 10px;
 }
@@ -2119,7 +2181,7 @@ button.ficha-rolar-grupo:hover {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 8px 0;
+  padding: var(--e2) 0;
   cursor: pointer;
 }
 
@@ -2153,8 +2215,8 @@ button.ficha-rolar-grupo:hover {
 .site-barra button {
   background: none;
   border: none;
-  border-radius: 6px;
-  padding: 0 8px;
+  border-radius: var(--raio);
+  padding: 0 var(--e2);
   color: var(--apagado);
 }
 
@@ -2189,8 +2251,8 @@ button.ficha-rolar-grupo:hover {
 
 .site-novo {
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--e2);
+  margin-top: var(--e3);
 }
 
 .site-novo select {
@@ -2234,14 +2296,14 @@ button.ficha-rolar-grupo:hover {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--e2);
   color: var(--texto);
   padding: 6px 10px;
   text-align: left;
 }
 
 .site-alvo {
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: var(--superficie-hover);
 }
 
@@ -2249,7 +2311,7 @@ button.ficha-rolar-grupo:hover {
 .alternador {
   display: inline-flex;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--raio-grande);
   overflow: hidden;
 }
 
@@ -2257,7 +2319,7 @@ button.ficha-rolar-grupo:hover {
 .alternador button {
   border: none;
   background: none;
-  padding: 4px 10px;
+  padding: var(--e1) 10px;
   font-size: var(--letra-pequena);
   color: var(--apagado);
 }
@@ -2277,19 +2339,19 @@ button.ficha-rolar-grupo:hover {
 }
 
 .md-conflito p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--e2);
 }
 
 .md-conflito-acoes {
   display: flex;
-  gap: 8px;
+  gap: var(--e2);
   justify-content: flex-end;
 }
 
 .md-erro {
   flex: none;
   margin: 0;
-  padding: 8px 14px;
+  padding: var(--e2) 14px;
   font-size: var(--letra);
 }
 
@@ -2311,7 +2373,7 @@ button.ficha-rolar-grupo:hover {
 .markdown h1 {
   font-size: var(--letra-titulo);
   margin-top: 0.2em;
-  padding-bottom: 8px;
+  padding-bottom: var(--e2);
   border-bottom: 2px solid color-mix(in srgb, var(--destaque) 55%, transparent);
 }
 
@@ -2349,9 +2411,9 @@ button.ficha-rolar-grupo:hover {
 /* trecho pra ler em voz alta, aviso do mestre */
 .markdown blockquote {
   margin: 1.2em 0;
-  padding: 12px 18px;
+  padding: var(--e3) 18px;
   border-left: 3px solid var(--destaque);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--raio-grande) var(--raio-grande) 0;
   background: color-mix(in srgb, var(--destaque) 9%, transparent);
 }
 
@@ -2388,14 +2450,14 @@ button.ficha-rolar-grupo:hover {
 .markdown code {
   font-size: 1em; /* mesmo tamanho do texto do documento */
   background: var(--superficie-hover);
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   padding: 1px 5px;
 }
 
 .markdown pre {
   background: var(--superficie);
-  padding: 12px;
-  border-radius: 8px;
+  padding: var(--e3);
+  border-radius: var(--raio-grande);
   overflow: auto;
 }
 
@@ -2415,7 +2477,7 @@ button.ficha-rolar-grupo:hover {
   color: var(--apagado);
   font-size: 1em;
   border: 1px dashed var(--borda);
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   padding: 1px 6px;
 }
 
@@ -2431,7 +2493,7 @@ button.ficha-rolar-grupo:hover {
   height: 100%;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: var(--e3);
   cursor: zoom-in;
 }
 
@@ -2454,7 +2516,7 @@ button.ficha-rolar-grupo:hover {
 
 .markdown-imagem {
   max-width: 100%;
-  border-radius: 6px;
+  border-radius: var(--raio);
 }
 
 /* ---------- exportar e importar ---------- */
@@ -2463,9 +2525,9 @@ button.ficha-rolar-grupo:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--e2) var(--e4);
   margin-top: 40px;
-  padding-top: 16px;
+  padding-top: var(--e4);
   border-top: 1px solid var(--borda);
   font-size: var(--letra);
 }
@@ -2476,14 +2538,14 @@ button.ficha-rolar-grupo:hover {
 
 .pacote-acoes {
   display: flex;
-  gap: 8px;
+  gap: var(--e2);
 }
 
 .pacote-partes {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 16px 0;
+  margin: var(--e4) 0;
 }
 
 .pacote-partes label {
@@ -2494,7 +2556,7 @@ button.ficha-rolar-grupo:hover {
 }
 
 .pacote-partes input {
-  margin: 4px 0 0;
+  margin: var(--e1) 0 0;
   accent-color: var(--destaque);
 }
 
@@ -2504,7 +2566,7 @@ button.ficha-rolar-grupo:hover {
 }
 
 .pacote-detalhes {
-  margin: 8px 0;
+  margin: var(--e2) 0;
   font-size: var(--letra);
 }
 
@@ -2538,7 +2600,7 @@ button.ficha-rolar-grupo:hover {
 /* fundo do "Word" no tom do app; as páginas continuam brancas como no original */
 .docx-corpo .docx-wrapper {
   background: var(--fundo);
-  padding: 20px 16px 48px;
+  padding: 20px var(--e4) 48px;
   align-items: safe center; /* página mais larga que o painel: dá pra rolar até a margem */
 }
 
@@ -2552,7 +2614,7 @@ button.ficha-rolar-grupo:hover {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px 16px 48px;
+  padding: 20px var(--e4) 48px;
 }
 
 .docx-folha {
@@ -2613,12 +2675,12 @@ button.ficha-rolar-grupo:hover {
 .docx-fixo {
   background: #ececec;
   color: #555;
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   cursor: default;
 }
 
 .docx-peca {
-  padding: 0 4px;
+  padding: 0 var(--e1);
 }
 
 .docx-peca.com-texto {
@@ -2626,7 +2688,7 @@ button.ficha-rolar-grupo:hover {
 }
 
 .docx-fixo {
-  padding: 4px 8px;
+  padding: var(--e1) var(--e2);
   margin: 2px 0;
 }
 
@@ -2654,7 +2716,7 @@ button.ficha-rolar-grupo:hover {
 
 .pdf-zoom {
   display: flex;
-  gap: 4px;
+  gap: var(--e1);
 }
 
 .pdf-zoom .botao {
@@ -2665,11 +2727,11 @@ button.ficha-rolar-grupo:hover {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: var(--e4);
 }
 
 .pdf-pagina {
-  margin: 0 auto 16px;
+  margin: 0 auto var(--e4);
   background: #fff;
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
 }
@@ -2703,11 +2765,11 @@ button.ficha-rolar-grupo:hover {
 }
 
 .busca-resultados {
-  padding: 0 4px 16px;
+  padding: 0 var(--e1) var(--e4);
 }
 
 .busca-grupo {
-  margin: 10px 6px 4px;
+  margin: 10px 6px var(--e1);
   font-size: var(--letra-pequena);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2727,9 +2789,9 @@ button.ficha-rolar-grupo:hover {
   display: block;
   text-align: left;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: none;
-  padding: 5px 8px;
+  padding: 5px var(--e2);
 }
 
 .busca-acao:disabled {
@@ -2786,12 +2848,12 @@ button.ficha-rolar-grupo:hover {
 }
 
 .busca-status {
-  margin: 8px 8px;
+  margin: var(--e2) var(--e2);
   font-size: var(--letra);
 }
 
 .busca-doc + .busca-doc {
-  margin-top: 4px;
+  margin-top: var(--e1);
 }
 
 /* termo destacado no painel (CSS Custom Highlight API, ver busca/destaque.js) */
@@ -2819,7 +2881,7 @@ button.ficha-rolar-grupo:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: var(--e1) var(--e3);
   border-bottom: 1px solid var(--borda);
   background: color-mix(in srgb, var(--destaque) 10%, var(--superficie));
   font-size: var(--letra);
@@ -2837,7 +2899,7 @@ button.ficha-rolar-grupo:hover {
   min-width: 28px;
   height: 26px;
   border: 1px solid var(--borda);
-  border-radius: 6px;
+  border-radius: var(--raio);
   background: var(--superficie);
   font-size: var(--letra-pequena);
 }
@@ -2854,10 +2916,10 @@ button.ficha-rolar-grupo:hover {
   flex: none;
   width: 24px;
   height: 24px;
-  margin-right: 4px;
+  margin-right: var(--e1);
   background: none;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   color: var(--apagado);
   font-size: 1rem;
   line-height: 1;
@@ -2886,9 +2948,9 @@ button.ficha-rolar-grupo:hover {
 .busca-escopo {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 2px 2px 8px;
-  border-radius: 4px;
+  gap: var(--e1);
+  padding: 2px 2px 2px var(--e2);
+  border-radius: var(--raio-pequeno);
   background: var(--superficie);
   font-size: var(--letra-pequena);
   color: var(--apagado);
@@ -2914,7 +2976,7 @@ button.ficha-rolar-grupo:hover {
   height: 20px;
   background: none;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--raio-pequeno);
   color: var(--apagado);
 }
 
@@ -2929,13 +2991,13 @@ button.ficha-rolar-grupo:hover {
 .formulario {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--e3);
 }
 
 .formulario label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--e1);
   font-size: var(--letra);
   color: var(--apagado);
 }
@@ -3013,7 +3075,7 @@ select.campo {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: var(--e5);
   background: var(--fundo);
   cursor: pointer;
   user-select: none;
@@ -3176,7 +3238,7 @@ select.campo {
   left: -2000px;
   z-index: -1;
   pointer-events: none;
-  border-radius: 6px;
+  border-radius: var(--raio);
   overflow: hidden;
   font-family: system-ui, "Segoe UI", sans-serif;
 }
@@ -3184,13 +3246,13 @@ select.campo {
 .fantasma-imagem canvas {
   display: block;
   border: 1px solid var(--borda);
-  border-radius: 6px;
+  border-radius: var(--raio);
 }
 
 .fantasma-texto {
   width: 170px;
   max-height: 230px;
-  padding: 12px 12px 10px;
+  padding: var(--e3) var(--e3) 10px;
   background: var(--superficie);
   border: 1px solid var(--destaque);
   color: var(--texto);
@@ -3202,7 +3264,7 @@ select.campo {
   display: block;
   font-family: var(--fonte-titulo);
   font-weight: normal;
-  font-size: 13px;
+  font-size: var(--letra-pequena);
   margin-bottom: 6px;
   color: var(--destaque);
 }
@@ -3213,11 +3275,11 @@ select.campo {
 }
 
 .fantasma-nome {
-  padding: 6px 12px;
+  padding: 6px var(--e3);
   background: var(--superficie);
   border: 1px solid var(--destaque);
   color: var(--texto);
-  font-size: 13px;
+  font-size: var(--letra-pequena);
   white-space: nowrap;
 }
 
@@ -3527,7 +3589,8 @@ h3.secao::after {
   .barra,
   .modal,
   .vazio,
-  .dock-vazio {
+  .dock-vazio,
+  .arvore .gaveta-conteudo {
     background-image: none;
   }
 }
@@ -3663,7 +3726,7 @@ h3.secao::after {
 }
 
 .molde-editor legend {
-  padding: 0 4px;
+  padding: 0 var(--e1);
   font-size: var(--letra-pequena);
   font-weight: 600;
   letter-spacing: 0.08em;

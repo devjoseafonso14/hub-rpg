@@ -1,7 +1,7 @@
 /* ---------- guia ---------- */
 
 .guia {
-  padding: 16px 20px 24px;
+  padding: var(--e4) 20px var(--e5);
 }
 
 .modal .guia {
@@ -12,14 +12,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 16px;
+  margin-bottom: var(--e4);
 }
 
 .guia-temas button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 5px var(--e3);
   font-size: var(--letra);
   color: var(--apagado);
   background: none;
@@ -41,7 +41,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--e2) var(--e4);
   font-size: var(--letra);
 }
 
@@ -55,11 +55,11 @@
 }
 
 .guia-corpo p {
-  margin: 0 0 12px;
+  margin: 0 0 var(--e3);
 }
 
 .guia-corpo :is(ol, ul) {
-  margin: 0 0 12px;
+  margin: 0 0 var(--e3);
   padding-left: 22px;
 }
 
@@ -79,7 +79,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--e2) var(--e4);
   margin-bottom: 14px;
 }
 
@@ -134,12 +134,12 @@ kbd {
 /* telas vazias que ensinam */
 .passos {
   list-style: none;
-  margin: 24px 0;
+  margin: var(--e5) 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 24px;
+  gap: var(--e5);
 }
 
 .passos li {
@@ -172,7 +172,7 @@ kbd {
 .dica-balao {
   position: absolute;
   width: 300px;
-  padding: 16px;
+  padding: var(--e4);
   background: var(--superficie);
   border: 1px solid var(--borda);
   border-radius: var(--raio);

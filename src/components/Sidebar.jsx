@@ -232,7 +232,7 @@ function No({ no, nivel, ctx }) {
         </div>
         {/* gaveta: a altura anima de 0 até o conteúdo (grid 0fr → 1fr), sem medir nada no JS */}
         <div className={aberta ? "gaveta gaveta-aberta" : "gaveta"} inert={!aberta}>
-          <ul role="group" className="gaveta-conteudo">
+          <ul role="group" className="gaveta-conteudo" style={{ "--nivel": nivel }}>
             {visitadas.has(no.caminho) &&
               no.filhos.map((filho) => <No key={filho.caminho} no={filho} nivel={nivel + 1} ctx={ctx} />)}
           </ul>
