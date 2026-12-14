@@ -2,7 +2,11 @@
 
 Escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o conteúdo em painéis que você monta, redimensiona e salva. App de desktop feito com Tauri (Rust + React). Não tem servidor: tudo fica nas suas pastas, e a internet só é usada se você abrir um site pelo botão "Sites".
 
-Feito pro mestre de mesa, e serve pra qualquer sistema: o app não tem nada de um RPG específico. Junta num lugar só os textos, PDFs, Word e imagens do seu RPG, as fichas (com molde em cima do PDF ou da imagem da ficha), o combate, a mesa de som e os portraits pra live. Windows, Tauri 2 + Rust + React/Vite.
+Feito pro mestre de mesa, e serve pra qualquer sistema: o app não tem nada de um RPG específico. Junta num lugar só os textos, PDFs, Word e imagens do seu RPG, as fichas (com molde em cima do PDF ou da imagem da ficha), o combate, a mesa de som e os portraits pra live. Stack: Tauri 2 + Rust + React/Vite.
+
+> **Só pra Windows (10 e 11).** O app usa peças do Windows (o motor WebView2 e o modo escuro dos sites nos painéis) e hoje não compila no Linux nem no macOS.
+>
+> O instalador não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu o computador". Pra instalar mesmo assim, clique em **Mais informações** › **Executar assim mesmo**.
 
 ![Sessão com o combate, a magia e um monstro abertos lado a lado](docs/capturas/sessao.png)
 
