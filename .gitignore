@@ -21,6 +21,8 @@ src-tauri/gen/schemas/
 !.vscode/extensions.json
 .idea/
 .DS_Store
+Thumbs.db
+desktop.ini
 
 # Configuração local do Claude Code
 .claude/

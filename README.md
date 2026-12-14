@@ -2,7 +2,13 @@
 
 Escudo de mestre que roda no PC. Lê pastas de documentos de RPG e mostra o conteúdo em painéis que você monta, redimensiona e salva. App de desktop feito com Tauri (Rust + React). Não tem servidor: tudo fica nas suas pastas, e a internet só é usada se você abrir um site pelo botão "Sites".
 
-O plano completo está no [BRIEFING.md](BRIEFING.md).
+Feito pro mestre de mesa, e serve pra qualquer sistema: o app não tem nada de um RPG específico. Junta num lugar só os textos, PDFs, Word e imagens do seu RPG, as fichas (com molde em cima do PDF ou da imagem da ficha), o combate, a mesa de som e os portraits pra live. Windows, Tauri 2 + Rust + React/Vite.
+
+![Sessão com o combate, a magia e um monstro abertos lado a lado](docs/capturas/sessao.png)
+
+![Editor de molde da ficha](docs/capturas/molde.png)
+
+O plano completo está no [BRIEFING.md](BRIEFING.md). Licença: [MIT](LICENSE).
 
 ## Usar (app instalado)
 
