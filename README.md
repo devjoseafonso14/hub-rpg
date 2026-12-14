@@ -8,7 +8,7 @@ Feito pro mestre de mesa, e serve pra qualquer sistema: o app não tem nada de u
 
 ![Editor de molde da ficha](docs/capturas/molde.png)
 
-O plano completo está no [BRIEFING.md](BRIEFING.md). Licença: [MIT](LICENSE).
+O plano completo está no [BRIEFING.md](BRIEFING.md). Como o projeto foi feito, com IA agêntica (agentes de dev, revisão e QA): [docs/processo](docs/processo/README.md). Licença: [MIT](LICENSE).
 
 ## Usar (app instalado)
 
