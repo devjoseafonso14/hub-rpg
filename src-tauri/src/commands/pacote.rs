@@ -277,8 +277,8 @@ fn id_ok(s: &str) -> bool {
 /// Link de ver a câmera do VDO.Ninja (espelho de `linkDeCamera` em `src/som/portraits.js`, mesma
 /// tabela de casos em `src/som/casos-link-camera.json`): só `https://vdo.ninja` ou o reserva
 /// `https://backup.vdo.ninja`, sem usuário/senha,
-/// sem `#`, sem porta, sem `%`, um `view` só e `password` opcional, sem convite (`push`).
-/// Devolve `https://HOST/?view=ID[&password=S]`; o resto é jogado fora.
+/// sem `#`, sem porta, sem `%`, um `view` só, `password` e `room` opcionais, sem convite (`push`).
+/// Devolve `https://HOST/?view=ID[&room=R&solo=1][&password=S]`; o resto é jogado fora.
 pub(super) fn ler_url_camera(texto: &str) -> Option<String> {
     let t = texto.trim();
     if t.is_empty() || t.len() > MAX_URL || t.chars().any(|c| c.is_whitespace() || c.is_control() || c == '#') {
@@ -292,19 +292,26 @@ pub(super) fn ler_url_camera(texto: &str) -> Option<String> {
     if !matches!(host, "vdo.ninja" | "backup.vdo.ninja") || url.query().unwrap_or_default().contains('%') {
         return None;
     }
-    let (mut view, mut senha) = (Vec::new(), Vec::new());
+    let (mut view, mut senha, mut sala) = (Vec::new(), Vec::new(), Vec::new());
     for (k, v) in url.query_pairs() {
         match k.as_ref() {
             "push" => return None,
             "view" => view.push(v.into_owned()),
             "password" => senha.push(v.into_owned()),
+            "room" => sala.push(v.into_owned()),
             _ => {}
         }
     }
-    if view.len() != 1 || !id_ok(&view[0]) || senha.len() > 1 || senha.iter().any(|s| !id_ok(s)) {
+    let ruim = |lista: &[String]| lista.len() > 1 || lista.iter().any(|s| !id_ok(s));
+    if view.len() != 1 || !id_ok(&view[0]) || ruim(&senha) || ruim(&sala) {
         return None;
     }
     let mut saida = format!("https://{host}/?view={}", view[0]);
+    if let Some(s) = sala.first() {
+        saida.push_str("&room=");
+        saida.push_str(s);
+        saida.push_str("&solo=1");
+    }
     if let Some(s) = senha.first() {
         saida.push_str("&password=");
         saida.push_str(s);

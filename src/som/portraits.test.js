@@ -70,7 +70,7 @@ test("endereço do iframe: sempre mudo e limpo; relay só com privacidade", () =
     "https://vdo.ninja/?view=abc&password=S1&noaudio=&cleanoutput=&relay=",
   );
   // o que vier a mais no link é jogado fora antes
-  assert.equal(srcDaCamera("https://vdo.ninja/?view=abc&webcam&room=x", false), "https://vdo.ninja/?view=abc&noaudio=&cleanoutput=");
+  assert.equal(srcDaCamera("https://vdo.ninja/?view=abc&webcam&room=x", false), "https://vdo.ninja/?view=abc&room=x&solo=1&noaudio=&cleanoutput=");
   assert.equal(srcDaCamera("https://evil.com/?view=abc", true), null);
 });
 

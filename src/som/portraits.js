@@ -38,7 +38,8 @@ const PADRAO = { l: 16, a: 28 };
  * Link de ver a câmera do VDO.Ninja que pode ser guardado: só `https://vdo.ninja` ou o servidor reserva
  * `https://backup.vdo.ninja` (quando o principal cai), sem usuário/senha,
  * sem `#`, sem porta, sem `%` na query, um `view` só (letras, números, `_`, `-`) e `password` opcional
- * com as mesmas letras. Link de convite (`push`) não serve. Devolve `https://HOST/?view=ID[&password=S]`
+ * com as mesmas letras, e `room` opcional (câmera de quem está numa sala só abre com ele; vai com `solo`).
+ * Link de convite (`push`) não serve. Devolve `https://HOST/?view=ID[&room=R&solo=1][&password=S]`
  * (o resto é jogado fora) ou null.
  */
 /** Servidores do VDO.Ninja aceitos (os mesmos em `ler_url_camera` e no `frame-src` da live). */
@@ -61,8 +62,10 @@ export function linkDeCamera(texto) {
   if (p.has("push")) return null;
   const view = p.getAll("view");
   const senha = p.getAll("password");
-  if (view.length !== 1 || !ID.test(view[0]) || senha.length > 1 || senha.some((s) => !ID.test(s))) return null;
-  return `https://${host}/?view=${view[0]}${senha.length ? `&password=${senha[0]}` : ""}`;
+  const sala = p.getAll("room");
+  const ruim = (lista) => lista.length > 1 || lista.some((s) => !ID.test(s));
+  if (view.length !== 1 || !ID.test(view[0]) || ruim(senha) || ruim(sala)) return null;
+  return `https://${host}/?view=${view[0]}${sala.length ? `&room=${sala[0]}&solo=1` : ""}${senha.length ? `&password=${senha[0]}` : ""}`;
 }
 
 /** Por que o link não serve, em palavras simples (null = serve ou está vazio). */

@@ -11,7 +11,9 @@
     ["https://vdo.ninja/?view=abc&label=Ana&bitrate=500&webcam", "https://vdo.ninja/?view=abc"],
     ["https://vdo.ninja/v25/?view=abc", "https://vdo.ninja/?view=abc"],
     ["https://backup.vdo.ninja/?view=abc&password=s3", "https://backup.vdo.ninja/?view=abc&password=s3"],
-    ["https://Backup.VDO.Ninja./?password=s3&view=abc&room=x", "https://backup.vdo.ninja/?view=abc&password=s3"]
+    ["https://Backup.VDO.Ninja./?password=s3&view=abc&room=x", "https://backup.vdo.ninja/?view=abc&room=x&solo=1&password=s3"],
+    ["https://backup.vdo.ninja/?view=CmZ_1&solo=1&room=Sala_Qi-2&password=s3", "https://backup.vdo.ninja/?view=CmZ_1&room=Sala_Qi-2&solo=1&password=s3"],
+    ["https://vdo.ninja/?room=r1&view=abc", "https://vdo.ninja/?view=abc&room=r1&solo=1"]
   ],
   "ruins": [
     "",
@@ -24,6 +26,10 @@
     "https://backup.vdo.ninja.evil.com/?view=abc",
     "http://backup.vdo.ninja/?view=abc",
     "https://backup.vdo.ninja/?push=abc",
+    "https://vdo.ninja/?view=abc&room=",
+    "https://vdo.ninja/?view=abc&room=a&room=b",
+    "https://vdo.ninja/?view=abc&room=a.b",
+    "https://vdo.ninja/?view=abc&room=a%26b",
     "https://user@vdo.ninja/?view=abc",
     "https://user:senha@vdo.ninja/?view=abc",
     "https://vdo.ninja:8443/?view=abc",
