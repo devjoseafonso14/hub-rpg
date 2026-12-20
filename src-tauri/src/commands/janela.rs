@@ -52,15 +52,15 @@ pub fn opcoes_webview(app: &tauri::AppHandle) -> String {
     principal.and_then(|j| j.additional_browser_args.clone()).unwrap_or_default()
 }
 
-/// Quem pode abrir em `<iframe>` na live: só o VDO.Ninja (câmeras dos portraits).
+/// Quem pode abrir em `<iframe>` na live: só o VDO.Ninja e o servidor reserva dele (câmeras dos portraits).
 /// O iframe não chega aos comandos do HUB porque a ACL do Tauri recusa origem remota: nenhuma
 /// capability pode ganhar `remote.urls` (no Windows o script do Tauri entra também nos subquadros).
-const FRAME_DA_LIVE: &str = "https://vdo.ninja";
+const FRAME_DA_LIVE: [&str; 2] = ["https://vdo.ninja", "https://backup.vdo.ninja"];
 
 /// CSP da tela da live: o mesmo do `tauri.conf.json`, mais `https:` em `img-src` e `media-src`
 /// (links de imagem e vídeo da internet). Só acrescenta em diretiva que já existe: sem ela o
 /// navegador cai no `default-src 'self'`, que é fechado. Nada muda em `connect-src`, `script-src`...
-/// Única exceção: cria `frame-src https://vdo.ninja` (portraits com câmera).
+/// Única exceção: cria `frame-src https://vdo.ninja https://backup.vdo.ninja` (portraits com câmera).
 pub fn csp_da_live(csp: &str) -> String {
     let mut mapa: HashMap<String, CspDirectiveSources> = Csp::Policy(csp.to_string()).into();
     mapa.remove(""); // `;` sobrando no fim
@@ -74,8 +74,10 @@ pub fn csp_da_live(csp: &str) -> String {
     }
     let frame = mapa.entry("frame-src".into()).or_insert_with(|| CspDirectiveSources::List(Vec::new()));
     let mut lista: Vec<String> = frame.clone().into();
-    if !lista.iter().any(|f| f == FRAME_DA_LIVE) {
-        lista.push(FRAME_DA_LIVE.into());
+    for site in FRAME_DA_LIVE {
+        if !lista.iter().any(|f| f == site) {
+            lista.push(site.into());
+        }
     }
     *frame = CspDirectiveSources::List(lista);
     Csp::from(mapa).to_string()
@@ -209,7 +211,7 @@ mod testes {
         let original = mapa(&csp_do_config());
         let mut live = mapa(&csp_da_live(&csp_do_config()));
         // a única diretiva nova: o iframe das câmeras (portraits), só o VDO.Ninja
-        assert_eq!(live.remove("frame-src"), Some(vec!["https://vdo.ninja".to_string()]));
+        assert_eq!(live.remove("frame-src"), Some(vec!["https://vdo.ninja".to_string(), "https://backup.vdo.ninja".to_string()]));
         assert_eq!(original.keys().collect::<Vec<_>>(), live.keys().collect::<Vec<_>>());
         for (nome, fontes) in &original {
             let mut esperado = fontes.clone();
@@ -229,12 +231,12 @@ mod testes {
         let live = mapa(&csp_da_live("default-src 'self'; script-src 'self';"));
         assert_eq!(live.len(), 3);
         assert_eq!(live["default-src"], vec!["'self'"]);
-        assert_eq!(live["frame-src"], vec!["https://vdo.ninja"]);
+        assert_eq!(live["frame-src"], vec!["https://vdo.ninja", "https://backup.vdo.ninja"]);
         // aplicar duas vezes não repete
         let duas = mapa(&csp_da_live(&csp_da_live("img-src 'self'")));
         assert_eq!(duas["img-src"], vec!["'self'", "https:"]);
-        assert_eq!(duas["frame-src"], vec!["https://vdo.ninja"]);
+        assert_eq!(duas["frame-src"], vec!["https://vdo.ninja", "https://backup.vdo.ninja"]);
         // frame-src que já existe só ganha o VDO.Ninja
-        assert_eq!(mapa(&csp_da_live("frame-src 'self'"))["frame-src"], vec!["'self'", "https://vdo.ninja"]);
+        assert_eq!(mapa(&csp_da_live("frame-src 'self'"))["frame-src"], vec!["'self'", "https://vdo.ninja", "https://backup.vdo.ninja"]);
     }
 }

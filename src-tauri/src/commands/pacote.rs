@@ -275,9 +275,10 @@ fn id_ok(s: &str) -> bool {
 }
 
 /// Link de ver a câmera do VDO.Ninja (espelho de `linkDeCamera` em `src/som/portraits.js`, mesma
-/// tabela de casos em `src/som/casos-link-camera.json`): só `https://vdo.ninja`, sem usuário/senha,
+/// tabela de casos em `src/som/casos-link-camera.json`): só `https://vdo.ninja` ou o reserva
+/// `https://backup.vdo.ninja`, sem usuário/senha,
 /// sem `#`, sem porta, sem `%`, um `view` só e `password` opcional, sem convite (`push`).
-/// Devolve `https://vdo.ninja/?view=ID[&password=S]`; o resto é jogado fora.
+/// Devolve `https://HOST/?view=ID[&password=S]`; o resto é jogado fora.
 pub(super) fn ler_url_camera(texto: &str) -> Option<String> {
     let t = texto.trim();
     if t.is_empty() || t.len() > MAX_URL || t.chars().any(|c| c.is_whitespace() || c.is_control() || c == '#') {
@@ -287,7 +288,8 @@ pub(super) fn ler_url_camera(texto: &str) -> Option<String> {
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
         return None;
     }
-    if url.host_str()?.trim_end_matches('.') != "vdo.ninja" || url.query().unwrap_or_default().contains('%') {
+    let host = url.host_str()?.trim_end_matches('.');
+    if !matches!(host, "vdo.ninja" | "backup.vdo.ninja") || url.query().unwrap_or_default().contains('%') {
         return None;
     }
     let (mut view, mut senha) = (Vec::new(), Vec::new());
@@ -302,7 +304,7 @@ pub(super) fn ler_url_camera(texto: &str) -> Option<String> {
     if view.len() != 1 || !id_ok(&view[0]) || senha.len() > 1 || senha.iter().any(|s| !id_ok(s)) {
         return None;
     }
-    let mut saida = format!("https://vdo.ninja/?view={}", view[0]);
+    let mut saida = format!("https://{host}/?view={}", view[0]);
     if let Some(s) = senha.first() {
         saida.push_str("&password=");
         saida.push_str(s);

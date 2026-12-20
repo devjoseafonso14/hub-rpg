@@ -9,7 +9,9 @@
     ["https://vdo.ninja./?view=abc", "https://vdo.ninja/?view=abc"],
     ["  https://vdo.ninja/?view=abc  ", "https://vdo.ninja/?view=abc"],
     ["https://vdo.ninja/?view=abc&label=Ana&bitrate=500&webcam", "https://vdo.ninja/?view=abc"],
-    ["https://vdo.ninja/v25/?view=abc", "https://vdo.ninja/?view=abc"]
+    ["https://vdo.ninja/v25/?view=abc", "https://vdo.ninja/?view=abc"],
+    ["https://backup.vdo.ninja/?view=abc&password=s3", "https://backup.vdo.ninja/?view=abc&password=s3"],
+    ["https://Backup.VDO.Ninja./?password=s3&view=abc&room=x", "https://backup.vdo.ninja/?view=abc&password=s3"]
   ],
   "ruins": [
     "",
@@ -18,6 +20,10 @@
     "https://vdo.ninja.evil.com/?view=abc",
     "https://evil.com/?view=abc",
     "https://evilvdo.ninja/?view=abc",
+    "https://x.vdo.ninja/?view=abc",
+    "https://backup.vdo.ninja.evil.com/?view=abc",
+    "http://backup.vdo.ninja/?view=abc",
+    "https://backup.vdo.ninja/?push=abc",
     "https://user@vdo.ninja/?view=abc",
     "https://user:senha@vdo.ninja/?view=abc",
     "https://vdo.ninja:8443/?view=abc",
